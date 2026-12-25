@@ -43,7 +43,7 @@ extension DocumentationRenderProbe {
             let folder = folders.defaultFolder(for: source)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let entry: [String: Any] = [
-                "type": "command", "command": installer.hookCommand(for: source).command, "timeout": 10,
+                "type": "command", "command": installer.hookCommand(for: source), "timeout": 10,
             ]
             try JSONSerialization.data(
                 withJSONObject: ["hooks": ["PreToolUse": [["matcher": "Bash", "hooks": [entry]]]]]

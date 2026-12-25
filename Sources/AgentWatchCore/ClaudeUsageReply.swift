@@ -3,17 +3,11 @@ import Foundation
 /// What one `get_usage` reply of Claude Code said. The core reads it (`claude_usage`).
 public enum ClaudeUsageReply: Equatable, Sendable {
     case limits(AgentUsageLimits)
-    /// The sign-in has no plan limits: an API key, Bedrock, Vertex, or a token without the
-    /// scope that reads them. Asking again will not change that.
-    case noPlanLimits
-    /// Claude Code refused the request — one too old to know it does that.
-    case refused
-    /// The sign-in has plan limits, but Claude Code could not read them this time —
-    /// offline, or held back after the server said "too many". The next run may succeed.
-    case unavailableNow
-    /// The reply to this request, in a shape the app does not know — a newer Claude Code
-    /// that changed it. The same Claude Code will answer the same way next time.
-    case unknownShape
+    /// Asking again cannot help until the app is restarted: the sign-in has no plan limits, or
+    /// this Claude Code does not know the request or words its reply in a way the core cannot read.
+    case endsAsking
+    /// Claude Code could not read the limits this time. The next run may succeed.
+    case notThisTime
     /// Not the reply to this request.
     case unrecognised
 }

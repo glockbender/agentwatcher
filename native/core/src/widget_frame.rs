@@ -295,6 +295,13 @@ pub struct HiddenRows {
     pub below: usize,
 }
 
+/// The space kept between the widget and a screen's edge.
+pub const SCREEN_MARGIN: f64 = 16.0;
+
+/// The most rows the widget's height follows until a person sizes it by hand: past them the list
+/// scrolls.
+pub const MOST_ROWS_FOLLOWED: usize = 8;
+
 /// How much of a row has to lie past an edge before it counts as hidden: nearly a third of a
 /// line gone is where a row stops being read and has to be scrolled to.
 pub const HIDDEN_ROW_FRACTION: f64 = 0.3;

@@ -5,6 +5,10 @@
 
 use crate::session_reach::EndAgentReason;
 
+/// The question's two buttons.
+pub const CANCEL: &str = "Cancel";
+pub const END: &str = "End";
+
 /// The question's heading.
 pub const fn heading(reason: EndAgentReason) -> &'static str {
     match reason {

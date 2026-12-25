@@ -46,8 +46,26 @@ final class AgentProcessScannerTests: XCTestCase {
             ])
         XCTAssertEqual(asked.arguments, [10, 20, 30])
         XCTAssertEqual(asked.folders, [20])
-        XCTAssertTrue(search.isClaudeRunning(withWords: ["attach", "3345bfdf"]))
-        XCTAssertFalse(search.isClaudeRunning(withWords: ["attach", "77777777"]))
+        XCTAssertEqual(search.isClaudeRunning(withWords: ["attach", "3345bfdf"]), true)
+        XCTAssertEqual(search.isClaudeRunning(withWords: ["attach", "77777777"]), false)
+    }
+
+    /// Only once the words of the helper are known does the Claude under its shell count, and only
+    /// then are the shell's wanted: a fourth pass.
+    func testASessionInAShellUnderAnAgentsHelperIsFound() {
+        let version = "/Users/me/.local/share/claude/versions/2.1.334"
+        let search = ProcessSearch(
+            processes: [
+                process(20, under: 1, path: version),
+                process(21, under: 20, path: "/bin/zsh"),
+                process(22, under: 21, path: version),
+            ],
+            records: [],
+            kernel: ProcessSearch.Kernel(
+                arguments: { [20: ["claude", "bg-spare"], 21: ["zsh"], 22: ["claude"]][$0] },
+                folder: { _ in "/Users/me/orchard" }))
+
+        XCTAssertEqual(search.liveSessions(ownProcessID: 42)?.map(\.processID), [22])
     }
 
     /// With no path — an update deleted the version it runs — the process is known by its own
@@ -56,13 +74,13 @@ final class AgentProcessScannerTests: XCTestCase {
         let record = """
             {"pid":20,"sessionId":"b95a16c1","startedAt":\(Int(started.timeIntervalSince1970 * 1000))}
             """
-        func sessions(startedAt: Date) -> [String?] {
+        func sessions(startedAt: Date) -> [String?]? {
             ProcessSearch(
                 processes: [process(20, under: 1, path: nil, startedAt: startedAt)],
                 records: [ProcessSearch.Record(processID: 20, text: record)],
                 kernel: ProcessSearch.Kernel(arguments: { _ in ["claude"] }, folder: { _ in nil })
             )
-            .liveSessions(ownProcessID: 42).map(\.knownSessionLabel)
+            .liveSessions(ownProcessID: 42)?.map(\.knownSessionLabel)
         }
 
         XCTAssertEqual(
@@ -71,9 +89,9 @@ final class AgentProcessScannerTests: XCTestCase {
     }
 
     /// The whole search over this machine: it answers, whatever runs here.
-    func testTheSearchOfThisMachineAnswers() {
+    func testTheSearchOfThisMachineAnswers() throws {
         let folders = AgentFolders(home: URL(fileURLWithPath: "/private/tmp/agent-watch-no-home"))
-        for process in AgentProcessScanner.liveAgentProcesses(in: folders) {
+        for process in try XCTUnwrap(AgentProcessScanner.liveAgentProcesses(in: folders)) {
             XCTAssertEqual(process.source, .claude)
             XCTAssertNotNil(process.clientKind)
         }

@@ -46,6 +46,10 @@ public enum WindowCore {
         public let cornerRun: Double
         public let cardRowGap: Double
         public let hiddenRowFraction: Double
+        /// The space kept between the widget and a screen's edge.
+        public let screenMargin: Double
+        /// The most rows the widget's height follows until a person sizes it by hand.
+        public let mostRowsFollowed: Int
         public let beaconSide: Double
     }
 

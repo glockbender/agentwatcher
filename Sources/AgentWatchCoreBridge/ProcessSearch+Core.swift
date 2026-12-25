@@ -60,22 +60,24 @@ public struct ProcessSearch {
 
     /// Every live session that can be found from its process, in the order of their numbers.
     /// Only Claude's count: one process of Codex holds many threads
-    /// (`docs/agent-processes.md`, «Почему живой агент находится только у Claude»).
-    public func liveSessions(ownProcessID: Int32) -> [DiscoveredAgentProcess] {
-        search(Search(search: "liveSessions", ownProcessID: ownProcessID))?.sessions ?? []
+    /// (`docs/agent-processes.md`, «Почему живой агент находится только у Claude»). `nil` when the
+    /// core gave no answer, which says nothing about what runs: an empty list says nothing does.
+    public func liveSessions(ownProcessID: Int32) -> [DiscoveredAgentProcess]? {
+        search(Search(search: "liveSessions", ownProcessID: ownProcessID))?.sessions
     }
 
     /// Whether some Claude was started with exactly these words after the program —
-    /// `["attach", "3345bfdf"]` for a viewer of that job.
-    public func isClaudeRunning(withWords words: [String]) -> Bool {
-        search(Search(search: "claudeRunning", words: words))?.isRunning ?? false
+    /// `["attach", "3345bfdf"]` for a viewer of that job. `nil` when the core gave no answer.
+    public func isClaudeRunning(withWords words: [String]) -> Bool? {
+        search(Search(search: "claudeRunning", words: words))?.isRunning
     }
 
-    /// Asks until the rules lack nothing. Two kinds of facts are ever wanted, so a search is three
-    /// passes at most; the core asking for more means the two sides disagree, and nothing is found.
+    /// Asks until the rules lack nothing. What a pass learns may lead it to a process it did not
+    /// ask about before, so the passes are not counted: each has to want a fact not yet given. One
+    /// that wants nothing new means the two sides disagree, and there is no answer.
     private func search(_ search: Search) -> Answer? {
         var answers = Answers()
-        for _ in 0..<3 {
+        while true {
             let question = Question(search: search, answers: answers)
             guard let answer = RustCore.ask(question, about: machine, answering: Answer.self) else {
                 return nil
@@ -83,13 +85,19 @@ public struct ProcessSearch {
             guard let need = answer.need else {
                 return answer
             }
-            answers.arguments += (need.arguments ?? []).map {
-                Answered(processID: $0, value: kernel.arguments($0))
+            let arguments = (need.arguments ?? []).filter { answers.arguments[$0] == nil }
+            let folders = (need.folders ?? []).filter { answers.folders[$0] == nil }
+            guard !arguments.isEmpty || !folders.isEmpty else {
+                assertionFailure("The core asks again for what it was told about the processes")
+                return nil
             }
-            answers.folders += (need.folders ?? []).map { Answered(processID: $0, value: kernel.folder($0)) }
+            for processID in arguments {
+                answers.arguments[processID] = Answered(processID: processID, value: kernel.arguments(processID))
+            }
+            for processID in folders {
+                answers.folders[processID] = Answered(processID: processID, value: kernel.folder(processID))
+            }
         }
-        assertionFailure("The core never had enough to say which processes are sessions")
-        return nil
     }
 
     // MARK: - Forms, under the labels the core reads
@@ -112,8 +120,18 @@ public struct ProcessSearch {
     }
 
     private struct Answers: Encodable {
-        var arguments: [Answered<[String]>] = []
-        var folders: [Answered<String>] = []
+        var arguments: [Int32: Answered<[String]>] = [:]
+        var folders: [Int32: Answered<String>] = [:]
+
+        private enum Key: CodingKey {
+            case arguments, folders
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var form = encoder.container(keyedBy: Key.self)
+            try form.encode(Array(arguments.values), forKey: .arguments)
+            try form.encode(Array(folders.values), forKey: .folders)
+        }
     }
 
     private struct Answered<Value: Encodable>: Encodable {

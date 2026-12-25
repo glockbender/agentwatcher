@@ -212,37 +212,6 @@ final class HUDRowLayoutTests: XCTestCase {
         )
     }
 
-    /// The tooling window is the only place a person can see how far Agent Watch got into
-    /// their tooling, so each answer has to be a different sentence — and the two that mean
-    /// something is wrong have to name what, not just that.
-    func testTheToolingPageSaysWhichStateEachIntegrationIsIn() {
-        let titles = [
-            ToolingRules.hookStateText(.absent),
-            ToolingRules.hookStateText(.installed),
-            ToolingRules.hookStateText(.unheard),
-            ToolingRules.hookStateText(.incomplete(missing: ["Stop"])),
-            ToolingRules.hookStateText(.stale(senderPaths: ["/gone/AgentWatchSend"])),
-            ToolingRules.hookStateText(.unreadable),
-        ]
-
-        XCTAssertEqual(Set(titles).count, 6, "six states, six answers")
-        // The one that must not read as the line above it. Records that have never delivered
-        // anything are not a working installation, and for Codex that is the ordinary state
-        // until a person approves the hooks there.
-        XCTAssertNotEqual(titles[2], titles[1])
-        XCTAssertTrue(titles[2].contains("nothing"), "\(titles[2]) does not say what is missing")
-        XCTAssertTrue(titles[3].contains("Stop"), "a missing hook is named, not counted")
-        XCTAssertTrue(titles[4].contains("/gone/AgentWatchSend"), "a stale entry shows where it points")
-
-        // A mark means "look here", so only the states that ask something of a person carry
-        // one: the owner asked for no more than that.
-        XCTAssertEqual(
-            titles.map { $0.first.map(String.init) },
-            ["N", "I", "◑", "!", "!", "!"],
-            "a mark only on waiting and on a problem: \(titles)"
-        )
-    }
-
     /// The one thing the widget is allowed to ask for. With no integration at all it can show
     /// nothing and would sit empty with no explanation; with one, it never mentions the rest,
     /// because choosing only Claude on a machine that also has Codex is a decision.

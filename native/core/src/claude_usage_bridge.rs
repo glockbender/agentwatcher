@@ -25,9 +25,12 @@ pub(crate) enum Rule {
 
 /// What one line of Claude Code's output said to the request named `id`.
 pub(crate) fn read_reply(line: &[u8], id: &str, now: f64) -> Option<Value> {
-    let kind = match reply(line, id, moment(now)?) {
+    let reply = reply(line, id, moment(now)?);
+    let kind = match &reply {
         ClaudeUsageReply::Limits(limits) => {
-            return Some(json!({ "kind": "limits", "limits": Limits::of(&limits)? }));
+            return Some(
+                json!({ "kind": "limits", "limits": Limits::of(limits)?, "endsAsking": reply.ends_asking() }),
+            );
         }
         ClaudeUsageReply::NoPlanLimits => "noPlanLimits",
         ClaudeUsageReply::Refused => "refused",
@@ -35,7 +38,7 @@ pub(crate) fn read_reply(line: &[u8], id: &str, now: f64) -> Option<Value> {
         ClaudeUsageReply::UnknownShape => "unknownShape",
         ClaudeUsageReply::Unrecognised => "unrecognised",
     };
-    Some(json!({ "kind": kind }))
+    Some(json!({ "kind": kind, "endsAsking": reply.ends_asking() }))
 }
 
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
@@ -91,12 +94,13 @@ mod tests {
         };
         assert_eq!(
             read(r#"{"rate_limits_available":false}"#),
-            json!({ "kind": "noPlanLimits" })
+            json!({ "kind": "noPlanLimits", "endsAsking": true })
         );
         let limits = read(
             r#"{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":21}}}"#,
         );
         assert_eq!(limits["kind"], "limits");
+        assert_eq!(limits["endsAsking"], false);
         assert_eq!(limits["limits"]["observedAt"], 10.0);
     }
 

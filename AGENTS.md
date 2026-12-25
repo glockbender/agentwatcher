@@ -9,7 +9,7 @@
 - Monitoring failures are fail-open and must not block an agent.
 - Avoid polling while there are no active sessions.
 - `AgentWatchLookup` and `native/lookup` ask the machine and answer; they send nothing. What an
-  answer means is the core's to say, and both ask it.
+  answer means is the core's to say, and both ask it (ADR-0072).
   `native/sender` builds a request — asking `native/lookup` about processes and reading the
   agent's own files by the core's rules — and sends it, as `AgentWatchIngress` sends the app's own
   reveal request. No lookup sends, and no sender keeps a lookup of its own beside those.
@@ -193,10 +193,9 @@ cases that open real windows on Windows are `#[ignore]`d. Run them by hand with
   Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of
   bounds. An exception is `#[expect(…, reason = "…")]` on the one expression, never `#[allow]`. The
   crate's tests are exempt: they read `Fixtures/`.
-- **Most rules live in the core alone, and Swift asks it; some still exist twice.** The plan lists
-  those (`docs/rust-core-plan.md`, «Что осталось сделать на Mac»). Change both sides of such a rule
-  and the plan in one commit, and write the case that pins it for `AgentWatchCoreTests` and for the
-  crate under the same name. A rule only the core has needs no Swift twin. Without the core's
+- **A shared rule lives in the core alone, and Swift asks it.** Its case is pinned in the crate, and
+  a Swift test checks only what crosses the bridge. What each shell still decides for itself is
+  listed in `docs/rust-core-plan.md`, «Что решает сама оболочка». Without the core's
   answer the app does nothing or shows what it was given; never write the rule again in Swift as a
   fallback (ADR-0071).
 - **A rule about what a row says is checked on recordings of real sessions too.**

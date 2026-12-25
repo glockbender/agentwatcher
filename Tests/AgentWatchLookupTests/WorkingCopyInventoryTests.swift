@@ -79,6 +79,24 @@ extension WorktreeDiskReportTests {
         XCTAssertTrue(try XCTUnwrap(measured.concern).contains("cache tag"))
     }
 
+    /// Git and an agent may spell one name as one character or as two; the disk takes both.
+    func testAChatInACopyIsSeenWhicheverWayItsFolderIsSpelled() throws {
+        let project = try fixture().repository
+        let copy = project.appendingPathComponent(".trees/й".precomposedStringWithCanonicalMapping)
+        try FileManager.default.createDirectory(
+            at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try git(["worktree", "add", "--quiet", "-b", "inner", copy.path], in: project)
+
+        for spelled in [
+            copy.path.precomposedStringWithCanonicalMapping, copy.path.decomposedStringWithCanonicalMapping,
+        ] {
+            let report = try WorktreeDiskScanner.scan(
+                in: project, activeFolders: [URL(fileURLWithPath: spelled, isDirectory: true)])
+            let inner = try XCTUnwrap(report.worktrees.first { $0.branch == "inner" })
+            XCTAssertTrue(inner.concerns.contains { $0.contains("observed chat") }, "\(inner.concerns)")
+        }
+    }
+
     func testStagedRemovalOfSubmoduleIsReported() throws {
         let project = try fixture().repository
         let gitlink = "160000,1111111111111111111111111111111111111111,external"

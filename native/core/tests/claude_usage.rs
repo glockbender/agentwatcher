@@ -447,6 +447,18 @@ fn a_file_of_an_odd_shape_is_read_as_foundation_read_it() {
             None,
         ),
         (
+            "no fetch time",
+            file(r#""a""#, r#""accountUuid":"a""#, window),
+            None,
+        ),
+        (
+            "a fetch time before 1970",
+            file(r#""a""#, r#""fetchedAtMs":-1,"accountUuid":"a""#, window),
+            None,
+        ),
+        ("a window that is a list", file(r#""a""#, &ours, "[18]"), None),
+        ("a window left empty", file(r#""a""#, &ours, "null"), None),
+        (
             "the snapshot written twice, the stale one first",
             file(r#""a""#, &ours, window).replacen(
                 '{',

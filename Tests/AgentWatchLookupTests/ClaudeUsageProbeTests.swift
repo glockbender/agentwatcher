@@ -47,7 +47,7 @@ final class ClaudeUsageProbeTests: XCTestCase {
             echo "{\\"type\\":\\"control_response\\",\\"response\\":{\\"subtype\\":\\"error\\",\\"request_id\\":\\"$id\\",\\"error\\":\\"Unsupported\\"}}"
             """)
         XCTAssertEqual(
-            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .refused)
+            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .endsAsking)
     }
 
     /// A run that never answers is ended at the deadline, not waited for.
@@ -79,7 +79,7 @@ final class ClaudeUsageProbeTests: XCTestCase {
         let started = Date()
 
         XCTAssertEqual(
-            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .unknownShape)
+            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .endsAsking)
         XCTAssertLessThan(Date().timeIntervalSince(started), 20)
     }
 

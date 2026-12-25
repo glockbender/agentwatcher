@@ -122,9 +122,12 @@ final class ToolingCoordinatorTests: XCTestCase {
         )
         XCTAssertEqual(try hookFiles.map { try Data(contentsOf: $0) }, originalHooks)
         for source in AgentSource.allCases {
-            let document = try JSONDecoder().decode(
-                JSONValue.self, from: Data(contentsOf: installer.hooksPath(for: source)))
-            XCTAssertEqual(Set(ToolingInstallation.senderPaths(inHooks: document, source: source).values), [link.path])
+            let written = try Data(contentsOf: installer.hooksPath(for: source))
+            guard case let .found(senders)? = AgentInstallCore.senders(in: written, of: source) else {
+                XCTFail("\(source): the installed file does not read back")
+                continue
+            }
+            XCTAssertEqual(Set(senders.values), [link.path])
         }
     }
 
@@ -187,7 +190,7 @@ final class ToolingCoordinatorTests: XCTestCase {
             let work = home.appendingPathComponent(".agent-work", isDirectory: true)
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             list.paths[source] = [work.path]
-            let command = list.gitHook.hookCommand(for: source).command
+            let command = list.gitHook.hookCommand(for: source)
             let profile = work.appendingPathComponent(source == .claude ? "settings.json" : "hooks.json")
             func write(_ entries: [[String: Any]]) throws {
                 let groups: [[String: Any]] = [["matcher": "Bash", "hooks": entries]]
@@ -227,7 +230,7 @@ final class ToolingCoordinatorTests: XCTestCase {
             }
             let file = source == .claude ? "settings.json" : "hooks.json"
             let entry: [String: Any] = [
-                "type": "command", "command": list.gitHook.hookCommand(for: source).command, "timeout": 10,
+                "type": "command", "command": list.gitHook.hookCommand(for: source), "timeout": 10,
             ]
             let groups: [[String: Any]] = [["matcher": "Bash", "hooks": [entry]]]
             try JSONSerialization.data(withJSONObject: ["hooks": ["PreToolUse": groups]])
@@ -312,7 +315,7 @@ final class ToolingCoordinatorTests: XCTestCase {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         list.paths[.claude] = [work.path]
         let entry: [String: Any] = [
-            "type": "command", "command": list.gitHook.hookCommand(for: .claude).command, "timeout": 10,
+            "type": "command", "command": list.gitHook.hookCommand(for: .claude), "timeout": 10,
         ]
         let groups: [[String: Any]] = [["matcher": "Bash", "hooks": [entry]]]
         try JSONSerialization.data(withJSONObject: ["hooks": ["PreToolUse": groups]])

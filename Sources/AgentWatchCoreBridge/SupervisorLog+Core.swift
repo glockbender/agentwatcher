@@ -19,9 +19,11 @@ public enum SupervisorLogCore {
         case noSignal(id: String)
         case desktopAppClosed(source: AgentSource, sessions: Int)
         case restored(restored: Int, remembered: Int)
+        /// The name an unreadable settings file was kept under.
+        case settingsKept(name: String)
 
         private enum Keys: String, CodingKey {
-            case kind, source, id, refusal, sessions, restored, remembered
+            case kind, source, id, refusal, sessions, restored, remembered, name
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -47,6 +49,9 @@ public enum SupervisorLogCore {
                 try container.encode("restored", forKey: .kind)
                 try container.encode(restored, forKey: .restored)
                 try container.encode(remembered, forKey: .remembered)
+            case let .settingsKept(file):
+                try container.encode("settingsKept", forKey: .kind)
+                try container.encode(file, forKey: .name)
             }
             func name(_ kind: String, _ id: String) throws {
                 try container.encode(kind, forKey: .kind)

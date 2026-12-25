@@ -227,31 +227,9 @@ final class ToolingRulesFixtureTests: XCTestCase {
         for (said, state) in states {
             cases.append(
                 Case(
-                    name: "state text: \(said)", rule: ["rule": .string("hookStateText"), "state": .state(state)],
-                    answer: .string(ToolingRules.hookStateText(state))))
-            cases.append(
-                Case(
-                    name: "action title: \(said)", rule: ["rule": .string("hookActionTitle"), "state": .state(state)],
-                    answer: .text(ToolingRules.hookActionTitle(state: state))))
-            cases.append(
-                Case(
                     name: "guide connection: \(said)",
                     rule: ["rule": .string("setupConnectionText"), "state": .state(state)],
                     answer: .string(ToolingRules.setupConnectionText(state))))
-            for source in AgentSource.allCases {
-                for folder in [nil, "/Volumes/Work/.\(source.rawValue)"] {
-                    let path = folder.map { "\($0)/hooks.json" } ?? hooksPath(source)
-                    cases.append(
-                        Case(
-                            name: "next step: \(said), \(source.rawValue), \(folder == nil ? "default" : "listed")",
-                            rule: [
-                                "rule": .string("hookNextStep"), "state": .state(state),
-                                "agent": .string(source.rawValue), "path": .string(path), "folder": .text(folder),
-                            ],
-                            answer: .text(
-                                ToolingRules.hookNextStep(state: state, source: source, path: path, folder: folder))))
-                }
-            }
         }
         for source in AgentSource.allCases {
             for folder in [nil, "/Volumes/Work/.\(source.rawValue)"] {
@@ -271,13 +249,6 @@ final class ToolingRulesFixtureTests: XCTestCase {
                     name: "agent installation: \(path == nil ? "not found" : "found")",
                     rule: ["rule": .string("agentInstallationText"), "path": .text(path)],
                     answer: .string(ToolingRules.agentInstallationText(path))))
-        }
-        for shortcut in [nil, "⌥⌘W"] {
-            cases.append(
-                Case(
-                    name: "widget toggle: \(shortcut == nil ? "no shortcut" : "a shortcut")",
-                    rule: ["rule": .string("setupWidgetToggleText"), "shortcut": .text(shortcut)],
-                    answer: .string(ToolingRules.setupWidgetToggleText(shortcut: shortcut))))
         }
         return cases
     }
@@ -455,14 +426,10 @@ final class ToolingRulesFixtureTests: XCTestCase {
     }
 
     func testTheCoreAnswersEachRule() {
-        XCTAssertEqual(ToolingCore.hookStateText(.absent), "Not installed")
         XCTAssertEqual(ToolingCore.complaint(states: [.installed]), .some(nil))
-        XCTAssertEqual(ToolingCore.hookActionTitle(.unreadable), .some(nil))
-        XCTAssertEqual(ToolingCore.hookNextStep(.installed, source: .codex, path: "/x", folder: nil), .some(nil))
         XCTAssertEqual(ToolingCore.senderNote(senderPath: "/x", isTiedToThisBuild: false), .some(nil))
         XCTAssertNotNil(ToolingCore.hooksInstalledMessage(for: .claude, folder: nil))
         XCTAssertNotNil(ToolingCore.agentInstallationText(nil))
-        XCTAssertNotNil(ToolingCore.setupWidgetToggleText(shortcut: nil))
         XCTAssertNotNil(ToolingCore.setupConnectionText(.absent))
         XCTAssertNotNil(
             ToolingCore.agentSections(

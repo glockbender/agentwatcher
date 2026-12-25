@@ -138,13 +138,8 @@ final class ClaudeUsageFeed {
                 switch reply {
                 case let .limits(limits)?:
                     deliver(limits)
-                case .noPlanLimits?, .refused?, .unknownShape?:
-                    // Asking again cannot help: the sign-in has no plan limits, or this Claude
-                    // Code does not know the request or answers it in a shape the app cannot
-                    // read. A restart asks once more.
-                    self.policy.stop()
-                case .unavailableNow?, .unrecognised?, nil:
-                    break
+                case .endsAsking?: self.policy.stop()
+                case .notThisTime?, .unrecognised?, nil: break
                 }
             }
         }

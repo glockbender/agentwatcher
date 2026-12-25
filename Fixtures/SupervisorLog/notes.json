@@ -787,6 +787,14 @@
       "line" : "restored 3 of 3 session(s) from the last launch"
     }
   ],
+  "settingsKept" : [
+    {
+      "input" : {
+        "id" : "settings.unreadable.json"
+      },
+      "line" : "Settings · the settings file could not be read; kept as settings.unreadable.json"
+    }
+  ],
   "silent" : [
     {
       "input" : {

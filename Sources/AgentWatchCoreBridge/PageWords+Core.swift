@@ -41,6 +41,9 @@ public enum PageWordsCore {
         public let heading: String
         public let explanation: String
         public let shortQuestion: String
+        /// The two buttons.
+        public let cancel: String
+        public let end: String
     }
 
     public static func resourcesWords() -> ResourcesWords {

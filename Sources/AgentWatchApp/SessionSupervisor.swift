@@ -31,7 +31,7 @@ final class SessionSupervisor {
     /// How the app finds agents nobody has told it about. Injected so the rules around it
     /// can be exercised without a machine that happens to be running one; `nil` asks the
     /// machine, reading the records of every folder the agents are known to keep.
-    private let liveAgentProcessesOverride: (() -> [DiscoveredAgentProcess])?
+    private let liveAgentProcessesOverride: (() -> [DiscoveredAgentProcess]?)?
     /// When a process started, asked of the system. Injected for the same reason, and used
     /// for one thing: half the identity of a pairing, since macOS reuses process numbers.
     private let agentProcessStartedAt: (Int32) -> Date?
@@ -193,7 +193,7 @@ final class SessionSupervisor {
         history: SessionHistoryStore,
         workspaceNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter,
         now: @escaping () -> Date = { .now },
-        liveAgentProcesses: (() -> [DiscoveredAgentProcess])? = nil,
+        liveAgentProcesses: (() -> [DiscoveredAgentProcess]?)? = nil,
         agentProcessStartedAt: @escaping (Int32) -> Date? = AgentProcessLocator.startTime(of:),
         terminalState: @escaping (Int32) -> AgentProcessLocator.TerminalState? = AgentProcessLocator.terminalState(of:),
         terminalDevicePath: @escaping (Int32) -> String? = AgentProcessLocator.terminalDevicePath(of:),
@@ -759,7 +759,12 @@ final class SessionSupervisor {
     /// silent. The menu already says when an agent has never been heard from, which is the
     /// honest answer to that case.
     func discoverAgentProcesses() {
-        let live = liveAgentProcessesOverride?() ?? AgentProcessScanner.liveAgentProcesses(in: agentFolders)
+        // A search without an answer changes nothing: taken for an empty list, it would drop every
+        // row found by its process and forget which session each agent belongs to.
+        let search = liveAgentProcessesOverride ?? { AgentProcessScanner.liveAgentProcesses(in: self.agentFolders) }
+        guard let live = search() else {
+            return
+        }
         let pairingsBefore = engine.agentProcesses
         // The core passes over a dismissed row itself, and forgets the pairings of the processes
         // that are gone.

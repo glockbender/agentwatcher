@@ -154,19 +154,20 @@ public enum TranscriptLocator {
 
     // MARK: - The walk
 
-    /// The two newest `year/month/day` folders under a Codex root. Two, because a turn can run
-    /// over midnight.
+    /// The newest `year/month/day` folders under a Codex root, as many as the core says may hold a
+    /// subagent that asks now.
     private static func newestDays(in root: URL, fileManager: FileManager) -> [URL] {
         func newest(in folder: URL) -> [URL] {
             ((try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? [])
                 .filter { !$0.isEmpty && $0.allSatisfy(\.isWholeNumber) }.sorted(by: >)
                 .map { folder.appendingPathComponent($0, isDirectory: true) }
         }
+        let most = SessionFilesCore.names.newestDays
         var days: [URL] = []
         for year in newest(in: root) {
             for month in newest(in: year) {
-                days += newest(in: month).prefix(2 - days.count)
-                if days.count == 2 { return days }
+                days += newest(in: month).prefix(most - days.count)
+                if days.count == most { return days }
             }
         }
         return days

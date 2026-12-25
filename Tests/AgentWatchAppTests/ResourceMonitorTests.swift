@@ -32,10 +32,10 @@ final class ResourceMonitorTests: XCTestCase {
         let closed = row("a", phase: .sessionClosed)
         let desktopThread = row("t", source: .codex)
 
-        XCTAssertFalse(ResourceMonitor.shouldSample(isEnabled: false, sessions: [desktopThread]))
-        XCTAssertFalse(ResourceMonitor.shouldSample(isEnabled: true, sessions: []))
-        XCTAssertFalse(ResourceMonitor.shouldSample(isEnabled: true, sessions: [closed]))
-        XCTAssertTrue(ResourceMonitor.shouldSample(isEnabled: true, sessions: [closed, desktopThread]))
+        XCTAssertFalse(ResourceMonitorSchedule.shouldSample(isEnabled: false, sessions: [desktopThread]))
+        XCTAssertFalse(ResourceMonitorSchedule.shouldSample(isEnabled: true, sessions: []))
+        XCTAssertFalse(ResourceMonitorSchedule.shouldSample(isEnabled: true, sessions: [closed]))
+        XCTAssertTrue(ResourceMonitorSchedule.shouldSample(isEnabled: true, sessions: [closed, desktopThread]))
     }
 
     /// One real pass over this machine: the test's own process stands in for an agent's, and the

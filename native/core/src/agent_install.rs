@@ -267,7 +267,7 @@ pub fn adding_our_hooks_written_as(
 /// A group left with no entries goes, and an event left with no groups goes with it. Codex
 /// records the trust of a hook by its place (`path:event:group:hook`), so for Codex a group
 /// of ours that has a group of somebody else's after it stays, emptied, and theirs keeps its
-/// index. A group that was empty before is somebody else's and stays.
+/// index: moved, it would have to be approved again (Measured on Codex 0.140). A group that was empty before is somebody else's and stays.
 pub fn removing_our_hooks(document: &JsonValue, source: AgentSource) -> JsonValue {
     let JsonValue::Object(root) = document else {
         return document.clone();

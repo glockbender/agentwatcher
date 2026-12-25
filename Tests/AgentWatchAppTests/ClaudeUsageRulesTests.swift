@@ -44,10 +44,10 @@ final class ClaudeUsageRulesTests: XCTestCase {
         let answered = reply(#"{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":21}}}"#)
         guard case .limits(let limits) = answered else { return XCTFail("\(answered)") }
         XCTAssertEqual(limits.fiveHour, UsageWindow(usedPercentage: 21))
-        XCTAssertEqual(reply(#"{"rate_limits_available":false}"#), .noPlanLimits)
-        XCTAssertEqual(reply("{}", subtype: "error"), .refused)
-        XCTAssertEqual(reply(#"{"rate_limits_available":true,"rate_limits":null}"#), .unavailableNow)
-        XCTAssertEqual(reply(#"{"plan":{}}"#), .unknownShape)
+        XCTAssertEqual(reply(#"{"rate_limits_available":false}"#), .endsAsking)
+        XCTAssertEqual(reply("{}", subtype: "error"), .endsAsking)
+        XCTAssertEqual(reply(#"{"rate_limits_available":true,"rate_limits":null}"#), .notThisTime)
+        XCTAssertEqual(reply(#"{"plan":{}}"#), .endsAsking)
         XCTAssertEqual(reply(#"{"rate_limits_available":false}"#, to: "r-2"), .unrecognised)
     }
 

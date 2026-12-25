@@ -17,6 +17,7 @@ use crate::codex_trust::{
     question_text, reporting_hooks, still_the_shown_ones, trust_request,
 };
 use crate::foreign_json;
+use crate::git_hook_macos::hook_command;
 use crate::wire::AgentSource;
 
 #[derive(Deserialize)]
@@ -42,9 +43,9 @@ pub(crate) enum Rule {
         listing: String,
         #[serde(rename = "senderPath")]
         sender_path: String,
-        /// The whole command of Git protection's hook, as the shell writes it into the profile.
-        #[serde(rename = "gitCommand")]
-        git_command: String,
+        /// Where the script of Git protection's hook is; the core knows its command.
+        #[serde(rename = "gitScript")]
+        git_script: String,
         files: Vec<String>,
     },
     /// What the listed `hooks` come to for a row about those for `purpose`: `{"ask": […]}` with
@@ -135,11 +136,11 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::OurHooks {
             listing,
             sender_path,
-            git_command,
+            git_script,
             files,
         } => {
             let mut own: Vec<OwnHook> = reporting_hooks(&sender_path, HookCommandForm::PosixShell);
-            own.push(git_hook(git_command));
+            own.push(git_hook(hook_command(&git_script, AgentSource::Codex)));
             hooks_or_problem(our_hooks(&answered(&listing), &own, |file| {
                 files.iter().any(|known| known == file)
             }))
@@ -262,9 +263,11 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::engine_bridge::query;
+    use crate::git_hook_macos::hook_command;
+    use crate::wire::AgentSource;
 
     const SENDER: &str = "/Users/someone/Library/Application Support/AgentWatch/send";
-    const GIT: &str = "/bin/bash -c 'launcher' agent-watch-git '/App/git-guard.sh' --host codex";
+    const SCRIPT: &str = "/App/git-guard.sh";
     const FILE: &str = "/Users/someone/.codex/hooks.json";
 
     fn ask(rule: &Value) -> Value {
@@ -283,7 +286,7 @@ mod tests {
 
     fn listing() -> String {
         json!({ "id": 2, "result": { "data": [{ "hooks": [
-            listed("preToolUse", GIT, FILE),
+            listed("preToolUse", &hook_command(SCRIPT, AgentSource::Codex), FILE),
             listed("stop", &format!("'{SENDER}' --source codex --event Stop"), FILE),
             listed("stop", &format!("'{SENDER}' --source codex --event Stop"), "/elsewhere/hooks.json"),
             listed("stop", "echo somebody else", FILE),
@@ -293,7 +296,7 @@ mod tests {
     fn ours() -> Value {
         ask(
             &json!({ "rule": "ourHooks", "listing": listing(), "senderPath": SENDER,
-            "gitCommand": GIT, "files": [FILE] }),
+            "gitScript": SCRIPT, "files": [FILE] }),
         )["hooks"]
             .clone()
     }

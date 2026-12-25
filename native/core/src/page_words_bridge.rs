@@ -11,7 +11,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::end_agent_question::{explanation, heading, short_question};
+use crate::end_agent_question::{CANCEL, END, explanation, heading, short_question};
 use crate::resource_bridge::kept_report;
 use crate::resources_page::{
     self, CARD_SWITCH, MACHINE_HEADER, MACHINE_NOTE, MENU_SWITCH, SHOW_HEADER, TITLES, WATCH_NOTE,
@@ -168,6 +168,8 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 "heading": heading(reason),
                 "explanation": explanation(name.as_deref(), reason),
                 "shortQuestion": short_question(reason),
+                "cancel": CANCEL,
+                "end": END,
             })
         }
     })
@@ -264,6 +266,10 @@ mod tests {
                 .unwrap();
         assert_eq!(question["heading"], "Headless run");
         assert_eq!(question["shortQuestion"], "Headless run. End it?");
+        assert_eq!(
+            (&question["cancel"], &question["end"]),
+            (&json!("Cancel"), &json!("End"))
+        );
         assert!(
             question["explanation"]
                 .as_str()

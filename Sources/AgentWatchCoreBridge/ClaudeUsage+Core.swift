@@ -18,15 +18,12 @@ public enum ClaudeUsageCore {
     /// The reply to the request named `requestID`, from one line of Claude Code's output.
     /// `now` is when it arrived.
     public static func reply(in line: Data, requestID: String, now: Date) -> ClaudeUsageReply {
-        let answer = RustCore.ask(ReplyReading(id: requestID, now: now), about: line, answering: ReplyAnswer.self)
-        return switch (answer?.kind, answer?.limits) {
-        case (.limits, let limits?): .limits(limits)
-        case (.noPlanLimits, _): .noPlanLimits
-        case (.refused, _): .refused
-        case (.unavailableNow, _): .unavailableNow
-        case (.unknownShape, _): .unknownShape
-        case (.unrecognised, _), (.limits, nil), (nil, _): .unrecognised
-        }
+        guard
+            let answer = RustCore.ask(ReplyReading(id: requestID, now: now), about: line, answering: ReplyAnswer.self),
+            answer.kind != "unrecognised"
+        else { return .unrecognised }
+        if let limits = answer.limits { return .limits(limits) }
+        return answer.endsAsking ? .endsAsking : .notThisTime
     }
 
     private struct Asking<Rule: Encodable>: Encodable {
@@ -46,11 +43,9 @@ public enum ClaudeUsageCore {
     }
 
     private struct ReplyAnswer: Decodable {
-        enum Kind: String, Decodable {
-            case limits, noPlanLimits, refused, unavailableNow, unknownShape, unrecognised
-        }
-        let kind: Kind
+        let kind: String
         let limits: AgentUsageLimits?
+        let endsAsking: Bool
     }
 
     /// `nil` when the core gave no answer.

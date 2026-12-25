@@ -275,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Said out loud, because the alternative is a person's settings apparently reset for
         // no reason. The seeding above is the write that moves the old file aside.
         if let kept = preferences.unreadableFileKeptAt {
-            recordDebug("Settings · the settings file could not be read; kept as \(kept.lastPathComponent)")
+            SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
         }
         configureStatusItem()
         // Claimed at every launch, not only at install time. Hooks name the link, so the link

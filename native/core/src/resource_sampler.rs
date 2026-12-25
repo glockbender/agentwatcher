@@ -488,15 +488,16 @@ impl Pass<'_> {
     /// one the adopter took, on a system that has one; elsewhere one whose parent is gone or
     /// outside the application.
     fn desktop_application_start(&mut self, process_id: i32) -> Option<String> {
-        let application = self.desktop_application(process_id)?;
         let parent = self.basics.get(&process_id)?.parent_process_id;
-        let starts_here = match self.system.adopter {
-            Some(adopter) => parent == adopter,
-            None => {
-                self.parent_is_gone(process_id)
-                    || self.desktop_application(parent) != Some(application)
-            }
-        };
+        // Before the path, which the system has to be asked for: this is asked of every process of
+        // the person that belongs to nobody yet.
+        if self.system.adopter.is_some_and(|adopter| parent != adopter) {
+            return None;
+        }
+        let application = self.desktop_application(process_id)?;
+        let starts_here = self.system.adopter.is_some()
+            || self.parent_is_gone(process_id)
+            || self.desktop_application(parent) != Some(application);
         starts_here.then(|| application.to_owned())
     }
 

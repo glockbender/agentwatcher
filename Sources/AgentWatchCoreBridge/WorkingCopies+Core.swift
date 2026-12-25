@@ -53,12 +53,18 @@ public enum WorkingCopyRules {
             root: URL, ownerMarkers: [String], operations: [String], measured: Bool, changes: WorktreeChanges?,
             activeFolders: [URL]?
         ) {
-            self.root = root.pathComponents
+            self.root = Self.components(of: root)
             self.ownerMarkers = ownerMarkers
             self.operations = operations
             self.measured = measured
             self.changes = changes
-            self.activeFolders = activeFolders?.map(\.pathComponents)
+            self.activeFolders = activeFolders?.map(Self.components)
+        }
+
+        /// Git and an agent may spell one "й" as one character or as two, and the core compares
+        /// bytes, so both go over in one spelling.
+        private static func components(of folder: URL) -> [String] {
+            folder.pathComponents.map(\.precomposedStringWithCanonicalMapping)
         }
     }
 

@@ -7,7 +7,7 @@ use agent_watch_core::engine::EventIngestionError;
 use agent_watch_core::supervisor_log::{
     UNREADABLE, beacon_reset_note, desktop_app_closed_note, dialog_gone_note, ended_as_asked_note,
     ingestion_refusal, label_of_id, no_signal_note, refusal, refused_note, removed_note,
-    restored_note, terminal_closed_note, viewer_found_note, viewer_gone_note,
+    restored_note, settings_kept_note, terminal_closed_note, viewer_found_note, viewer_gone_note,
 };
 use agent_watch_core::time::Moment;
 use agent_watch_core::wire::AgentSource;
@@ -118,5 +118,8 @@ fn every_line_about_a_session_is_what_was_recorded() {
     });
     each(&notes, "restored", 2, |input| {
         restored_note(count(&input["restored"]), count(&input["remembered"]))
+    });
+    each(&notes, "settingsKept", 1, |input| {
+        settings_kept_note(text(&input["id"]))
     });
 }

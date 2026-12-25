@@ -797,6 +797,29 @@ final class SessionSupervisorTests: XCTestCase {
         )
     }
 
+    /// The search asks the core, and no answer is no sign that the agents are gone.
+    func testASearchWithoutAnAnswerKeepsTheRowsItFound() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let running = DiscoveredAgentProcess(
+            source: .claude, processID: ProcessInfo.processInfo.processIdentifier,
+            startedAt: Date(timeIntervalSince1970: 3_000), projectName: "sample-cli")
+        var found: [DiscoveredAgentProcess]? = [running]
+        let supervisor = try makeSupervisor(
+            history: SessionHistoryStore(directoryURL: directory), settings: makeSettings(), home: directory,
+            liveAgentProcesses: { found }, agentProcessStartedAt: { _ in running.startedAt })
+        defer { supervisor.stop() }
+
+        supervisor.discoverAgentProcesses()
+        XCTAssertEqual(supervisor.sessions.map(\.projectName), ["sample-cli"])
+        found = nil
+        supervisor.discoverAgentProcesses()
+        XCTAssertEqual(supervisor.sessions.map(\.projectName), ["sample-cli"])
+        found = []
+        supervisor.discoverAgentProcesses()
+        XCTAssertEqual(supervisor.sessions, [])
+    }
+
     /// A catch-up can be declined — the reader takes one read at a time, and at launch the
     /// restored sessions are already being read when the scan runs. Nothing else would ask
     /// again: a row whose silence is expected gets no scheduled reads. So every scan offers
@@ -1777,7 +1800,7 @@ final class SessionSupervisorTests: XCTestCase {
         workspaceNotifications: NotificationCenter = NotificationCenter(),
         // Nothing by default, and never the real scanner: a test that started the app would
         // otherwise find whatever agents happen to be running on the machine it runs on.
-        liveAgentProcesses: @escaping () -> [DiscoveredAgentProcess] = { [] },
+        liveAgentProcesses: @escaping () -> [DiscoveredAgentProcess]? = { [] },
         // No start time by default, and never the real one, for the same reason: a test's
         // process numbers are made up, and answering for them would pair a session with
         // whatever is running under that number on this machine.

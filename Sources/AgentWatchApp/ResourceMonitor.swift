@@ -89,13 +89,6 @@ final class ResourceMonitor {
         schedule = ResourceMonitorSchedule(isEnabled: isEnabled, interval: interval)
     }
 
-    /// Whether there is anything to sample: the monitor is on and a row is still open. A Codex
-    /// thread in ChatGPT.app counts without a process of its own — its commands are found under
-    /// the application's shared host.
-    static func shouldSample(isEnabled: Bool, sessions: [SessionSnapshot]) -> Bool {
-        ResourceMonitorSchedule.shouldSample(isEnabled: isEnabled, sessions: sessions)
-    }
-
     func setEnabled(_ enabled: Bool) {
         isEnabled = enabled
         let moment = now()

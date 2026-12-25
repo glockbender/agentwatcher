@@ -76,19 +76,17 @@ final class ClaudeUsageFeedTests: XCTestCase {
     }
 
     func testARefusalStopsTheRunsUntilARestart() async {
-        for reply: ClaudeUsageReply in [.refused, .noPlanLimits, .unknownShape] {
-            let asks = Counter()
-            let clock = Box(start)
-            let feed = makeFeed(asks: asks, reply: reply, now: { clock.value })
+        let asks = Counter()
+        let clock = Box(start)
+        let feed = makeFeed(asks: asks, reply: .endsAsking, now: { clock.value })
 
-            feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
-            await settle(feed)
-            clock.value = start.addingTimeInterval(10 * Self.interval)
-            feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
-            await settle(feed)
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+        await settle(feed)
+        clock.value = start.addingTimeInterval(10 * Self.interval)
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+        await settle(feed)
 
-            XCTAssertEqual(asks.value, 1, "after \(reply)")
-        }
+        XCTAssertEqual(asks.value, 1)
     }
 
     func testNothingRunsWhileNoClaudeSessionWorks() async {
@@ -140,7 +138,7 @@ final class ClaudeUsageFeedTests: XCTestCase {
     func testAReplyWithoutLimitsThisTimeDoesNotStopTheRuns() async {
         let asks = Counter()
         let clock = Box(start)
-        let feed = makeFeed(asks: asks, reply: .unavailableNow, now: { clock.value })
+        let feed = makeFeed(asks: asks, reply: .notThisTime, now: { clock.value })
 
         feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
         await settle(feed)

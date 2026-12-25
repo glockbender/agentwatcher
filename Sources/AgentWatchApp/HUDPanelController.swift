@@ -171,13 +171,6 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         refreshTimers(now: clock())
     }
 
-    /// Used until the widget has been resized once; after that the saved size wins.
-    ///
-    /// As tall as the empty state it is created with, so a first launch does not visibly
-    /// shrink the moment its first session arrives.
-    /// How far the widget grows on its own before it starts scrolling instead.
-    private static let maximumAutoSizedRowCount = 8
-
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         nil
@@ -615,7 +608,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         // Asked of the view that does the laying out, rather than re-derived from its
         // constants here. Two copies of one geometry drift the moment either is touched.
         let listHeight = HUDSessionListView.selfSizedHeight(
-            sessionCount: min(state.sessions.count, Self.maximumAutoSizedRowCount),
+            sessionCount: min(state.sessions.count, WindowConstants.current.mostRowsFollowed),
             usageLimits: state.usageLimits,
             background: background,
             style: style,
@@ -850,7 +843,6 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             return
         }
 
-        let margin: CGFloat = 16
         let hadSavedOrigin = frameStore.savedOrigin != nil
         guard
             let origin = HUDPlacement.origin(
@@ -858,7 +850,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
                 size: panel.frame.size,
                 visibleFrames: visibleFrames,
                 primaryVisibleFrame: primaryVisibleFrame,
-                margin: margin
+                margin: CGFloat(WindowConstants.current.screenMargin)
             )
         else { return }
         panel.setFrameOrigin(origin)

@@ -20,8 +20,7 @@ use crate::tooling_page::{
     offering_codex_trust, sender_note,
 };
 use crate::tooling_text::{
-    agent_installation_text, complaint, hook_action_title, hook_next_step, hook_state_text,
-    hooks_installed_message, setup_connection_text, setup_widget_toggle_text,
+    agent_installation_text, complaint, hooks_installed_message, setup_connection_text,
 };
 use crate::wire::AgentSource;
 
@@ -53,18 +52,6 @@ pub(crate) enum Rule {
     /// Every folder's state of every agent.
     #[serde(rename = "complaint")]
     Complaint { states: Vec<Value> },
-    #[serde(rename = "hookStateText")]
-    HookStateText { state: Value },
-    #[serde(rename = "hookActionTitle")]
-    HookActionTitle { state: Value },
-    /// `folder` is a listed folder, `null` for the agent's default one.
-    #[serde(rename = "hookNextStep")]
-    HookNextStep {
-        state: Value,
-        agent: String,
-        path: String,
-        folder: Option<String>,
-    },
     #[serde(rename = "hooksInstalledMessage")]
     HooksInstalledMessage {
         agent: String,
@@ -73,8 +60,6 @@ pub(crate) enum Rule {
     /// Where the agent's program was found, `null` when it was not.
     #[serde(rename = "agentInstallationText")]
     AgentInstallationText { path: Option<String> },
-    #[serde(rename = "setupWidgetToggleText")]
-    SetupWidgetToggleText { shortcut: Option<String> },
     #[serde(rename = "setupConnectionText")]
     SetupConnectionText { state: Value },
     /// One move of the guide: where it stands (`null` when it is not open), the reading it stands
@@ -206,19 +191,6 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             let states = states.iter().map(state_of).collect::<Option<Vec<_>>>()?;
             json!(complaint(&states))
         }
-        Rule::HookStateText { state } => json!(hook_state_text(&state_of(&state)?)),
-        Rule::HookActionTitle { state } => json!(hook_action_title(&state_of(&state)?)),
-        Rule::HookNextStep {
-            state,
-            agent,
-            path,
-            folder,
-        } => json!(hook_next_step(
-            &state_of(&state)?,
-            AgentSource::named(&agent)?,
-            &path,
-            folder.as_deref()
-        )),
         Rule::HooksInstalledMessage { agent, folder } => {
             json!(hooks_installed_message(
                 AgentSource::named(&agent)?,
@@ -227,12 +199,6 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         }
         Rule::AgentInstallationText { path } => {
             json!(agent_installation_text(path.as_deref(), IconHome::MenuBar))
-        }
-        Rule::SetupWidgetToggleText { shortcut } => {
-            json!(setup_widget_toggle_text(
-                shortcut.as_deref(),
-                IconHome::MenuBar
-            ))
         }
         Rule::SetupConnectionText { state } => json!(setup_connection_text(&state_of(&state)?)),
         Rule::Guide {
@@ -362,6 +328,22 @@ pub(crate) fn state_of(form: &Value) -> Option<InstallationState> {
         "unreadable" => InstallationState::Unreadable,
         _ => return None,
     })
+}
+
+/// The form `state_of` reads.
+pub(crate) fn state_form(state: &InstallationState) -> Value {
+    match state {
+        InstallationState::Absent => json!({ "kind": "absent" }),
+        InstallationState::Installed => json!({ "kind": "installed" }),
+        InstallationState::Unheard => json!({ "kind": "unheard" }),
+        InstallationState::Incomplete { missing } => {
+            json!({ "kind": "incomplete", "missing": missing })
+        }
+        InstallationState::Stale { sender_paths } => {
+            json!({ "kind": "stale", "senderPaths": sender_paths })
+        }
+        InstallationState::Unreadable => json!({ "kind": "unreadable" }),
+    }
 }
 
 fn reading_of(form: &FolderReadingForm) -> Option<FolderReading> {

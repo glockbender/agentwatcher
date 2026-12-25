@@ -82,12 +82,12 @@ public enum CodexTrustCore {
     }
 
     /// The hooks of an answered line that this copy of the app writes and that stand in one of
-    /// `files`. `gitCommand` is the whole command of Git protection's hook.
+    /// `files`. `gitScript` is the script of Git protection's hook in this copy.
     public static func ourHooks(
-        in listing: String, senderPath: String, gitCommand: String, files: [String]
+        in listing: String, senderPath: String, gitScript: String, files: [String]
     ) -> Result<[Hook], Problem>? {
         ask(
-            Rule(rule: "ourHooks", listing: listing, senderPath: senderPath, gitCommand: gitCommand, files: files),
+            Rule(rule: "ourHooks", listing: listing, senderPath: senderPath, gitScript: gitScript, files: files),
             Said.self)?.hooksOrProblem
     }
 
@@ -191,7 +191,7 @@ public enum CodexTrustCore {
         var line: String?
         var listing: String?
         var senderPath: String?
-        var gitCommand: String?
+        var gitScript: String?
         var files: [String]?
         var hooks: [Hook]?
         var purpose: String?

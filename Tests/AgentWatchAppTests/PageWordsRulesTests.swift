@@ -177,6 +177,7 @@ final class PageWordsRulesTests: XCTestCase {
                 terminal.explanation,
                 "\(closed): its terminal is gone, but the agent still runs. End it? The conversation is kept.")
             XCTAssertEqual(terminal.shortQuestion, "Broken session. End it?")
+            XCTAssertEqual([terminal.cancel, terminal.end], ["Cancel", "End"])
 
             let headless = EndAgentReason.headlessRun.words(naming: name)
             XCTAssertEqual(headless.heading, "Headless run")

@@ -80,6 +80,18 @@ pub enum ClaudeUsageReply {
     Unrecognised,
 }
 
+impl ClaudeUsageReply {
+    /// Whether asking again cannot help: the sign-in has no plan limits, or this Claude Code does
+    /// not know the request or answers it in a shape the core cannot read. None is started then
+    /// until the app is.
+    pub const fn ends_asking(&self) -> bool {
+        match self {
+            Self::NoPlanLimits | Self::Refused | Self::UnknownShape => true,
+            Self::Limits(_) | Self::UnavailableNow | Self::Unrecognised => false,
+        }
+    }
+}
+
 /// The reply to the `get_usage` request named `request_id`, from one line of Claude Code's
 /// standard output.
 ///

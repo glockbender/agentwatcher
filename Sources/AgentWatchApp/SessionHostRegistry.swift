@@ -278,6 +278,13 @@ final class SessionHostRegistry {
                 raised: false,
                 tab: .missing("the job identifier or the path of its Claude folder is not one that may be typed"))
         }
+        guard
+            let viewerIsRunning = AgentProcessScanner.isClaudeRunning(
+                withWords: typed.words, claudeFolders: claudeFolders)
+        else {
+            return FocusOutcome(
+                raised: false, tab: .missing("Agent Watch could not tell whether a viewer is already open"))
+        }
         // A viewer already on screen is brought forward rather than doubled. Ghostty answers
         // nothing when it is not running or not allowed to be asked, and an empty list then
         // leads to the tab being opened — which is also what launches Ghostty.
@@ -285,8 +292,7 @@ final class SessionHostRegistry {
             among: GhosttyScripting.terminals() ?? [],
             attach: typed.attach,
             line: typed.line,
-            viewerIsRunning: AgentProcessScanner.isClaudeRunning(
-                withWords: typed.words, claudeFolders: claudeFolders)
+            viewerIsRunning: viewerIsRunning
         )
         switch decision {
         case .focus(let terminalID):

@@ -23,6 +23,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::agent_install_bridge;
 use crate::background_session_bridge;
 use crate::card_bridge;
 use crate::catalog_bridge;
@@ -849,6 +850,12 @@ enum RuleQuery {
     /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
     #[serde(rename = "toolingRule")]
     Tooling { rule: tooling_bridge::Rule },
+    /// An agent's hooks and changing them (`agent_install_bridge`), asked about no file.
+    #[serde(rename = "agentInstallRule")]
+    AgentInstall { rule: agent_install_bridge::Rule },
+    /// The words of Git protection's hook (`git_hook_bridge`), asked about no file.
+    #[serde(rename = "gitHookRule")]
+    GitHook { rule: git_hook_bridge::Rule },
     /// What the guide that connects an agent says (`setup_guide_bridge`).
     #[serde(rename = "setupGuideRule")]
     SetupGuide { rule: setup_guide_bridge::Rule },
@@ -928,6 +935,8 @@ impl RuleQuery {
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
             RuleQuery::WorkingCopies { rule } => working_copies_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
+            RuleQuery::AgentInstall { rule } => agent_install_bridge::answer(rule)?,
+            RuleQuery::GitHook { rule } => git_hook_bridge::answer(rule),
             RuleQuery::SetupGuide { rule } => setup_guide_bridge::answer(rule)?,
             RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,
             RuleQuery::Window { rule } => window_bridge::answer(rule)?,
@@ -968,6 +977,11 @@ enum Reading {
     /// (`claude_usage_bridge`).
     #[serde(rename = "readClaudeUsageReply")]
     ClaudeUsageReply { id: String, now: f64 },
+    /// The file an agent's hooks stand in (`agent_install_bridge`).
+    #[serde(rename = "agentInstallFile")]
+    AgentInstall {
+        reading: agent_install_bridge::Reading,
+    },
     /// Git protection's hook in an agent's profile (`git_hook_bridge`).
     #[serde(rename = "gitHookProfile")]
     GitHookProfile { reading: git_hook_bridge::Reading },
@@ -1049,6 +1063,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
         Reading::GitRules { reading } => git_rules_bridge::read(reading, bytes)?,
+        Reading::AgentInstall { reading } => agent_install_bridge::read(reading, bytes)?,
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
         Reading::GitOutput { reading } => working_copies_bridge::read(&reading, bytes),
         Reading::SessionFile { reading } => session_files_bridge::read(reading, bytes)?,

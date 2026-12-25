@@ -15,7 +15,7 @@ use crate::session::SessionSnapshot;
 use crate::supervisor_log::{
     UNREADABLE, beacon_reset_note, desktop_app_closed_note, dialog_gone_note, ended_as_asked_note,
     ingestion_refusal, label_of_id, no_signal_note, refusal, refused_note, removed_note,
-    restored_note, terminal_closed_note, viewer_found_note, viewer_gone_note,
+    restored_note, settings_kept_note, terminal_closed_note, viewer_found_note, viewer_gone_note,
 };
 use crate::time::Moment;
 use crate::wire::AgentSource;
@@ -53,6 +53,9 @@ pub(crate) enum Note {
     },
     #[serde(rename = "restored")]
     Restored { restored: usize, remembered: usize },
+    /// The name an unreadable settings file was kept under.
+    #[serde(rename = "settingsKept")]
+    SettingsKept { name: String },
 }
 
 /// Why an event was refused, in the form the core's refused answer spells it
@@ -131,5 +134,6 @@ pub(crate) fn note(note: Note) -> Value {
             restored,
             remembered,
         } => restored_note(restored, remembered),
+        Note::SettingsKept { name } => settings_kept_note(&name),
     })
 }

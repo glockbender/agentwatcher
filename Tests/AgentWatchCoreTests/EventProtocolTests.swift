@@ -37,30 +37,6 @@ final class EventProtocolTests: XCTestCase {
         return try RustCore.event(for: request, observedAt: start).activityKind
     }
 
-    /// The Swift list of hook names asks the agents for hooks and lets them through the
-    /// redactor; the Rust core reads them. A name the core does not know would be asked for,
-    /// sent, and then refused in silence, so every name has to read for at least one agent.
-    func testEveryHookNameReadsThroughTheCore() throws {
-        let payload: JSONValue = .object([
-            "session_id": .string("s"), "tool_use_id": .string("t"), "tool_name": .string("Bash"),
-            "agent_id": .string("a"),
-        ])
-        for name in HookEventName.allCases {
-            let unsupported = AgentSource.allCases.allSatisfy { source in
-                do {
-                    _ = try RustCore.event(
-                        source: source, declaredEvent: name.rawValue, payload: payload, observedAt: Date())
-                    return false
-                } catch EventNormalizationError.unsupportedEvent {
-                    return true
-                } catch {
-                    return false
-                }
-            }
-            XCTAssertFalse(unsupported, "\(name.rawValue) is read by no agent")
-        }
-    }
-
     /// The identifier that tells a subagent's call from the main thread's, end to end.
     ///
     /// Through `RustCore.event(for:observedAt:)` rather than the normalizer alone, because

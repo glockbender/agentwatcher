@@ -279,6 +279,8 @@ fn constants(corner_radius: f64) -> Value {
         "cornerRun": widget_frame::CORNER_RUN,
         "cardRowGap": widget_frame::CARD_ROW_GAP,
         "hiddenRowFraction": widget_frame::HIDDEN_ROW_FRACTION,
+        "screenMargin": widget_frame::SCREEN_MARGIN,
+        "mostRowsFollowed": widget_frame::MOST_ROWS_FOLLOWED,
         "beaconSide": waiting_beacon::SIDE,
     })
 }

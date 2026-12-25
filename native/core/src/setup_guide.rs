@@ -28,6 +28,10 @@ pub const DONE: &str = "Done";
 pub const HOOKS_EXPLAINED: &str = "Hooks send small local signals when your agent starts work, needs an answer or finishes. This is what makes the widget useful.";
 pub const READ_THE_WIDGET: &str = "Read the widget";
 
+/// The button of the widget nothing can report to, which opens the guide, and how it is read out.
+pub const CONNECT_AGENT: &str = "Connect Agent →";
+pub const CONNECT_AGENT_SPOKEN: &str = "Connect an agent. Open guided setup";
+
 /// Which of `STEP_TITLES` is the current one: an agent heard from leaves the guide on its last.
 pub const fn step_index(step: SetupStep) -> usize {
     match step {
@@ -184,6 +188,11 @@ mod tests {
         let trusted = at(AgentSource::Codex, false, TrustOffer::Trusted);
         assert!(trusted.what_to_do.starts_with(TRUSTED));
         assert_eq!(trusted.problem, None);
+        let heard = at(AgentSource::Codex, true, TrustOffer::Trusted);
+        assert!(
+            heard.what_to_do.starts_with(TRUSTED),
+            "an event that arrived does not send the person back to a prompt they answered"
+        );
         assert!(
             trying(
                 AgentSource::Claude,

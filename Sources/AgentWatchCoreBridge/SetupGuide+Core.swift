@@ -9,6 +9,8 @@ public enum SetupGuideCore {
         public let heading, title, text: String
         public let stepTitles: [String]
         public let back, continueTitle, hooksExplained, readTheWidget: String
+        /// The empty widget's button that opens the guide, and how it is read out.
+        public let connectAgent, connectAgentSpoken: String
         private let stepIndexes: [String: Int]
         private let finish, choose: [String: String]
 

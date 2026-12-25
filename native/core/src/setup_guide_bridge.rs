@@ -9,9 +9,9 @@ use crate::codex_trust::TrustOffer;
 use crate::codex_trust_bridge::offer_named;
 use crate::settings_pages::IconHome;
 use crate::setup_guide::{
-    BACK, CONTINUE, HEADING, HOOKS_EXPLAINED, OVERVIEW_BUTTON, OVERVIEW_FOOTNOTE, OVERVIEW_TITLE,
-    READ_THE_WIDGET, STEP_TITLES, TEXT, TITLE, choose_title, connecting, finish_title, step_index,
-    trying, widget_explained,
+    BACK, CONNECT_AGENT, CONNECT_AGENT_SPOKEN, CONTINUE, HEADING, HOOKS_EXPLAINED, OVERVIEW_BUTTON,
+    OVERVIEW_FOOTNOTE, OVERVIEW_TITLE, READ_THE_WIDGET, STEP_TITLES, TEXT, TITLE, choose_title,
+    connecting, finish_title, step_index, trying, widget_explained,
 };
 use crate::tooling_bridge::state_of;
 use crate::wire::AgentSource;
@@ -105,6 +105,8 @@ fn words() -> Value {
         "choose": choose,
         "hooksExplained": HOOKS_EXPLAINED,
         "readTheWidget": READ_THE_WIDGET,
+        "connectAgent": CONNECT_AGENT,
+        "connectAgentSpoken": CONNECT_AGENT_SPOKEN,
     })
 }
 

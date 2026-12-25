@@ -127,21 +127,6 @@ public enum ToolingCore {
         ask(.complaint(states: states), String?.self)
     }
 
-    public static func hookStateText(_ state: ToolingInstallationState) -> String? {
-        ask(.hookStateText(state: state), String.self)
-    }
-
-    public static func hookActionTitle(_ state: ToolingInstallationState) -> String?? {
-        ask(.hookActionTitle(state: state), String?.self)
-    }
-
-    /// `folder`: a listed folder, `nil` for the agent's default one.
-    public static func hookNextStep(
-        _ state: ToolingInstallationState, source: AgentSource, path: String, folder: String?
-    ) -> String?? {
-        ask(.hookNextStep(state: state, source: source, path: path, folder: folder), String?.self)
-    }
-
     public static func hooksInstalledMessage(for source: AgentSource, folder: String?) -> String? {
         ask(.hooksInstalledMessage(source: source, folder: folder), String.self)
     }
@@ -149,10 +134,6 @@ public enum ToolingCore {
     /// `path`: where the agent's program was found, `nil` when it was not.
     public static func agentInstallationText(_ path: String?) -> String? {
         ask(.agentInstallationText(path: path), String.self)
-    }
-
-    public static func setupWidgetToggleText(shortcut: String?) -> String? {
-        ask(.setupWidgetToggleText(shortcut: shortcut), String.self)
     }
 
     public static func setupConnectionText(_ state: ToolingInstallationState) -> String? {
@@ -328,12 +309,27 @@ public enum ToolingCore {
     }
 
     /// A state as the core reads it: `kind`, with `missing` or `senderPaths` where it has them.
-    struct StateForm: Encodable {
+    struct StateForm: Codable {
         let state: ToolingInstallationState
 
         init(_ state: ToolingInstallationState) { self.state = state }
 
         private enum Keys: String, CodingKey { case kind, missing, senderPaths }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            let kind = try container.decode(String.self, forKey: .kind)
+            switch kind {
+            case "absent": state = .absent
+            case "installed": state = .installed
+            case "unheard": state = .unheard
+            case "incomplete": state = .incomplete(missing: try container.decode([String].self, forKey: .missing))
+            case "stale": state = .stale(senderPaths: try container.decode([String].self, forKey: .senderPaths))
+            case "unreadable": state = .unreadable
+            default:
+                throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: kind)
+            }
+        }
 
         func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: Keys.self)
@@ -358,12 +354,8 @@ public enum ToolingCore {
             codexTrust: [String: String])
         case senderNote(senderPath: String, isTiedToThisBuild: Bool)
         case complaint(states: [ToolingInstallationState])
-        case hookStateText(state: ToolingInstallationState)
-        case hookActionTitle(state: ToolingInstallationState)
-        case hookNextStep(state: ToolingInstallationState, source: AgentSource, path: String, folder: String?)
         case hooksInstalledMessage(source: AgentSource, folder: String?)
         case agentInstallationText(path: String?)
-        case setupWidgetToggleText(shortcut: String?)
         case setupConnectionText(state: ToolingInstallationState)
         case guide(
             journey: SetupJourney?, hookStates: [AgentSource: ToolingInstallationState],
@@ -371,7 +363,7 @@ public enum ToolingCore {
 
         private enum Keys: String, CodingKey {
             case rule, defaultFolders, folders, home, codexTrust, senderPath, isTiedToThisBuild, states, state, agent
-            case path, folder, shortcut, journey, hookStates, receivedSources, action, step, kind, sources
+            case path, folder, journey, hookStates, receivedSources, action, step, kind, sources
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -390,18 +382,6 @@ public enum ToolingCore {
             case let .complaint(states):
                 try container.encode("complaint", forKey: .rule)
                 try container.encode(states.map(StateForm.init), forKey: .states)
-            case let .hookStateText(state):
-                try container.encode("hookStateText", forKey: .rule)
-                try container.encode(StateForm(state), forKey: .state)
-            case let .hookActionTitle(state):
-                try container.encode("hookActionTitle", forKey: .rule)
-                try container.encode(StateForm(state), forKey: .state)
-            case let .hookNextStep(state, source, path, folder):
-                try container.encode("hookNextStep", forKey: .rule)
-                try container.encode(StateForm(state), forKey: .state)
-                try container.encode(source.rawValue, forKey: .agent)
-                try container.encode(path, forKey: .path)
-                try container.encode(folder, forKey: .folder)
             case let .hooksInstalledMessage(source, folder):
                 try container.encode("hooksInstalledMessage", forKey: .rule)
                 try container.encode(source.rawValue, forKey: .agent)
@@ -409,9 +389,6 @@ public enum ToolingCore {
             case let .agentInstallationText(path):
                 try container.encode("agentInstallationText", forKey: .rule)
                 try container.encode(path, forKey: .path)
-            case let .setupWidgetToggleText(shortcut):
-                try container.encode("setupWidgetToggleText", forKey: .rule)
-                try container.encode(shortcut, forKey: .shortcut)
             case let .setupConnectionText(state):
                 try container.encode("setupConnectionText", forKey: .rule)
                 try container.encode(StateForm(state), forKey: .state)

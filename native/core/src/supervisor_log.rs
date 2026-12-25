@@ -220,6 +220,12 @@ pub fn restored_note(restored: usize, remembered: usize) -> String {
     format!("restored {restored} of {remembered} session(s) from the last launch")
 }
 
+/// A settings file that could not be read was kept under `name`, and a new one begun. Said out loud,
+/// because the alternative is a person's settings apparently reset for no reason.
+pub fn settings_kept_note(name: &str) -> String {
+    format!("Settings · the settings file could not be read; kept as {name}")
+}
+
 /// An agent was found running that no hook has spoken for.
 pub fn unheard_agent_note(row: &SessionSnapshot) -> String {
     format!("{} · agent running, nothing heard from it", label(row))

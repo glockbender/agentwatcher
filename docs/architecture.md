@@ -98,11 +98,12 @@ Agent Watch — локальное приложение, а не облачны�
 Приложение macOS и его библиотеки — один Swift Package. Правила, общие с Windows, отправитель хуков и
 помощник защиты Git написаны на Rust и лежат в `native/`.
 
-- `AgentWatchCore` — типы состояния на Swift: сессия, событие, настройки, — и правила, которые ещё не
-  целиком в ядре. Не импортирует AppKit и не открывает сокетов, поэтому проверяется тестами без
-  запущенного приложения.
+- `AgentWatchCore` — записи на Swift: сессия, событие, настройки. Решений в нём нет. Не импортирует
+  AppKit и не открывает сокетов, поэтому проверяется тестами без запущенного приложения.
 - `AgentWatchCoreBridge` — вызовы ядра на Rust из Swift
-  ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md)). Менять
+  ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md)). Остальные
+  модули спрашивают ядро через него
+  ([ADR-0072](adr/0072-every-swift-module-but-the-records-asks-the-core.md)). Менять
   состояние сессий можно только через его `SessionStateEngine`
   ([ADR-0004](adr/0004-one-door-into-session-state.md)); сам движок — в ядре.
 - `AgentWatchApp` — жизнь приложения в macOS и всё, что видно: виджет, меню, окно

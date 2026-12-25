@@ -100,6 +100,16 @@ fn an_agents_helper_is_no_session_and_does_not_hide_the_one_under_it() {
         machine.sessions(&[]),
         [(21, Some(SessionClientKind::Background))]
     );
+
+    let through_a_shell = Machine::new(&[
+        (20, 1, VERSION, &["claude", "bg-spare"]),
+        (21, 20, "/bin/zsh", &["zsh"]),
+        (22, 21, VERSION, &["claude"]),
+    ]);
+    assert_eq!(
+        through_a_shell.sessions(&[]),
+        [(22, Some(SessionClientKind::Background))]
+    );
 }
 
 #[test]

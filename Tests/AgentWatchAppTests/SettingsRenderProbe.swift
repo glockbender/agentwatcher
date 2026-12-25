@@ -136,7 +136,7 @@ final class SettingsRenderProbe: XCTestCase {
         let rules = try GitRulesCore.changed(
             GitRulesCore.original, .save(.delete, .all, index: nil, patterns: "release/*", .name))
         try GitRulesFile.write(rules, to: url)
-        let command = GitHookInstaller(bundle: Bundle.main.bundleURL).hookCommand(for: .codex).command
+        let command = GitHookInstaller(bundle: Bundle.main.bundleURL).hookCommand(for: .codex)
         let entry: [String: Any] = ["type": "command", "command": command, "timeout": 10]
         let codex = folders.defaultFolder(for: .codex)
         try FileManager.default.createDirectory(at: codex, withIntermediateDirectories: true)

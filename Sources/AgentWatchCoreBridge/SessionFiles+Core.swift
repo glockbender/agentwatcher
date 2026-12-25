@@ -61,6 +61,7 @@ public enum SessionFilesCore {
         let agents: [Agent]
         let codexArchive: String
         let codexThreadIndex: String
+        let newestDays: Int
         let claudeRecords: String
         let maximumHookByteCount: Int
         let transcriptTailByteCount: Int

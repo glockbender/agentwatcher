@@ -11,9 +11,9 @@ import Foundation
 /// Code's records of its own; which of them is a session is the core's to say
 /// (`ClaudeProcessRules::live_sessions`, asked through `ProcessSearch`).
 ///
-/// Measured on a machine with 156 processes: listing them costs 0.03 ms and reading every
-/// executable path 0.9 ms, which is why this can be done wherever the app already has a reason
-/// to look rather than on a timer of its own.
+/// Measured on macOS 27.2 with 969 processes, in a release build: a search takes 19 ms, 12 of
+/// them reading what the kernel keeps of each process and 2 asking the core. That is little enough
+/// wherever the app already has a reason to look, and too much for a timer of its own.
 public enum AgentProcessScanner {
     /// Every live agent session that can be found from processes, as much as a row can
     /// honestly say about one.
@@ -21,15 +21,17 @@ public enum AgentProcessScanner {
     /// - Parameter folders: where each agent keeps its own records of its processes. Claude's
     ///   say which process is which session, and a Claude run from a listed folder keeps them
     ///   there rather than in the default one.
-    public static func liveAgentProcesses(in folders: AgentFolders) -> [DiscoveredAgentProcess] {
+    /// - Returns: `nil` when the search gave no answer. That is no sign that the agents are gone.
+    public static func liveAgentProcesses(in folders: AgentFolders) -> [DiscoveredAgentProcess]? {
         search(claudeFolders: folders.folders(for: .claude)).liveSessions(ownProcessID: getpid())
     }
 
     /// Whether some Claude process was started with exactly these words after the program.
     ///
     /// Asked before a background session's press opens a viewer of its own, so that a second
-    /// press finds the first viewer's tab instead of opening another.
-    public static func isClaudeRunning(withWords words: [String], claudeFolders: [URL]) -> Bool {
+    /// press finds the first viewer's tab instead of opening another. `nil` when the search gave no
+    /// answer.
+    public static func isClaudeRunning(withWords words: [String], claudeFolders: [URL]) -> Bool? {
         search(claudeFolders: claudeFolders).isClaudeRunning(withWords: words)
     }
 

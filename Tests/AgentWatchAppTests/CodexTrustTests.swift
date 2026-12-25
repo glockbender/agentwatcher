@@ -36,7 +36,7 @@ final class CodexTrustTests: XCTestCase {
         let hooks = try question(codex).look().get()
 
         let reporting = hooks.filter { $0.purpose == "reporting" }
-        XCTAssertEqual(reporting.count, ToolingHooks.hooks(for: .codex).count)
+        XCTAssertEqual(reporting.count, try eventsInstalled(in: codex))
         XCTAssertEqual(hooks.filter { $0.purpose == "gitProtection" }.count, 1)
         XCTAssertFalse(hooks.contains { $0.command.contains("somebody else") })
         XCTAssertEqual(CodexTrustCore.looked(hooks, purpose: "reporting"), .ask(hooks))
@@ -127,7 +127,7 @@ final class CodexTrustTests: XCTestCase {
     func testAProgramThatIsGoneIsTold() throws {
         let question = CodexTrustQuestion(
             program: home.appendingPathComponent("gone").path, home: home, folder: codex, isDefaultFolder: true,
-            senderPath: sender, gitCommand: "", gitScript: "")
+            senderPath: sender, gitScript: "")
         XCTAssertEqual(problem(question.look()), "didNotStart")
     }
 
@@ -147,7 +147,7 @@ final class CodexTrustTests: XCTestCase {
             let started = Date()
             let hooks = try asked.look().get()
             print(program, folder.lastPathComponent, hooks.count, Date().timeIntervalSince(started), hooks[0].key)
-            XCTAssertEqual(hooks.count, ToolingHooks.hooks(for: .codex).count + 1)
+            XCTAssertEqual(hooks.count, try eventsInstalled(in: folder) + 1)
             XCTAssertEqual(
                 CodexTrustCore.looked(hooks, purpose: "reporting"), .ask(hooks), "a new hook waits for trust")
         }
@@ -372,8 +372,7 @@ final class CodexTrustTests: XCTestCase {
     private func question(_ folder: URL) -> CodexTrustQuestion {
         CodexTrustQuestion(
             program: home.appendingPathComponent("codex").path, home: home, folder: folder,
-            isDefaultFolder: folder == codex, senderPath: sender, gitCommand: git.hookCommand(for: .codex).command,
-            gitScript: git.script)
+            isDefaultFolder: folder == codex, senderPath: sender, gitScript: git.script)
     }
 
     /// The real installer's file, Git protection's group as its writer spells it, and somebody
@@ -385,13 +384,20 @@ final class CodexTrustTests: XCTestCase {
 
         var groups: [[String: Any]] = [["hooks": [["type": "command", "command": "echo somebody else"]]]]
         if withGit {
-            let command = git.hookCommand(for: .codex).command
+            let command = git.hookCommand(for: .codex)
             groups.append(["matcher": "Bash", "hooks": [["type": "command", "command": command, "timeout": 10]]])
         }
         let file = folder.appendingPathComponent("hooks.json")
         try JSONSerialization.data(withJSONObject: ["hooks": ["PreToolUse": groups]]).write(to: file)
         try ToolingInstaller(home: home).installHooks(
-            for: .codex, in: folder, senderPath: sender ?? self.sender, hooks: ToolingHooks.hooks(for: .codex))
+            for: .codex, in: folder, senderPath: sender ?? self.sender)
+    }
+
+    /// How many events the installer registered in a folder.
+    private func eventsInstalled(in folder: URL) throws -> Int {
+        let data = try Data(contentsOf: folder.appendingPathComponent("hooks.json"))
+        guard case let .found(senders)? = AgentInstallCore.senders(in: data, of: .codex) else { return 0 }
+        return senders.count
     }
 
     private func read(_ name: String, in folder: URL? = nil) -> String {

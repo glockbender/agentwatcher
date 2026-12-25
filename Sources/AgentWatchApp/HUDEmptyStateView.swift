@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// What the widget shows when no session is running.
@@ -61,10 +62,11 @@ final class HUDEmptyStateView: NSView {
 
         let titleView: NSView
         if complaint != nil {
-            let connect = SetupButton(title: "Connect Agent →", target: self, action: #selector(connectPressed))
+            let connect = SetupButton(
+                title: SetupGuideCore.words.connectAgent, target: self, action: #selector(connectPressed))
             connect.bezelStyle = .rounded
             connect.font = style.emptyTitleFont
-            connect.setAccessibilityLabel("Connect an agent. Open guided setup")
+            connect.setAccessibilityLabel(SetupGuideCore.words.connectAgentSpoken)
             titleView = connect
         } else {
             titleView = title

@@ -127,6 +127,7 @@ final class SupervisorLogFixtureTests: XCTestCase {
                 input: Restored(restored: $0, remembered: $1),
                 line: Core.line(.restored(restored: $0, remembered: $1)))
         }
+        var settingsKept = about("settings.unreadable.json") { .settingsKept(name: $0) }
 
         private static func about(_ id: String, _ note: (String) -> Core.Note) -> [Line<ID>] {
             [Line(input: ID(id: id), line: Core.line(note(id)))]

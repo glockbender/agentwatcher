@@ -113,6 +113,7 @@
 
 pub mod agent_folders;
 pub mod agent_install;
+mod agent_install_bridge;
 pub mod agents_heard;
 pub mod background_session;
 mod background_session_bridge;
@@ -144,6 +145,7 @@ mod foreign_json;
 pub mod freshness;
 pub mod geometry;
 mod git_hook_bridge;
+pub mod git_hook_macos;
 pub mod git_hook_profile;
 pub mod git_rules;
 mod git_rules_bridge;
@@ -210,6 +212,7 @@ pub mod theme_store;
 mod theme_store_bridge;
 pub mod time;
 mod tooling_bridge;
+pub mod tooling_changes;
 pub mod tooling_page;
 pub mod tooling_text;
 pub mod transcript;

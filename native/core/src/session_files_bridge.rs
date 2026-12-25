@@ -23,7 +23,7 @@ use crate::session_description::{
     claude_description_in_transcript_tail, codex_thread_name,
 };
 use crate::text::sanitized_description;
-use crate::transcript_locator::{CODEX_ARCHIVE_NAME, CODEX_THREAD_INDEX_NAME};
+use crate::transcript_locator::{CODEX_ARCHIVE_NAME, CODEX_THREAD_INDEX_NAME, NEWEST_DAYS};
 use crate::wire::{AgentSource, SessionDescription};
 use crate::working_copies::codex_working_directory;
 
@@ -55,6 +55,7 @@ pub(crate) fn answer(rule: Rule) -> Value {
             })),
             "codexArchive": CODEX_ARCHIVE_NAME,
             "codexThreadIndex": CODEX_THREAD_INDEX_NAME,
+            "newestDays": NEWEST_DAYS,
             "claudeRecords": ClaudeSessionRecord::FOLDER,
             "maximumHookByteCount": MAXIMUM_INPUT_BYTE_COUNT,
             "transcriptTailByteCount": TRANSCRIPT_TAIL_BYTE_COUNT,
