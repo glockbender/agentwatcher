@@ -73,8 +73,18 @@ pub fn hooks(source: AgentSource) -> Vec<&'static str> {
 }
 
 /// How long an agent waits for one hook. Generous because the cost of a hook is starting a
-/// process: measured at 0.78 s on a machine whose security agent authorises every launch.
-pub const HOOK_TIMEOUT_SECONDS: u32 = 3;
+/// process: measured at 0.78 s on a machine whose security agent authorises every launch, and
+/// past 3 s nine times in a day on a loaded one.
+///
+/// Codex keeps 3: it trusts an entry by its content, so another number would ask every person to
+/// confirm the hooks again, and it cuts `SessionEnd` to 3 s with a warning. Measured on Codex
+/// 0.161.0.
+const fn hook_timeout_seconds(source: AgentSource) -> u32 {
+    match source {
+        AgentSource::Claude => 10,
+        AgentSource::Codex => 3,
+    }
+}
 
 /// A value as one POSIX shell word: in single quotes, with a single quote closed, escaped and
 /// reopened. Both agents run a hook through a shell, and the sender's folder has a space in it.
@@ -378,7 +388,7 @@ fn hook_entry(
         ("command".to_owned(), JsonValue::String(command)),
         (
             "timeout".to_owned(),
-            JsonValue::Number(f64::from(HOOK_TIMEOUT_SECONDS)),
+            JsonValue::Number(f64::from(hook_timeout_seconds(source))),
         ),
     ]);
     if form == HookCommandForm::ProgramAndArguments {

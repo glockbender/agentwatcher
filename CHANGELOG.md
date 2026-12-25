@@ -3,6 +3,12 @@
 What changed in each release of Agent Watch, for the person updating it. An installed copy shows
 the versions newer than itself in its update window.
 
+## [Unreleased]
+
+### Changed
+
+- After updating, press Remove and then Install beside the Claude Code hooks in Settings → Tooling, and start a new session. The hooks then get 10 seconds to answer instead of 3, so a busy computer loses fewer events.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added

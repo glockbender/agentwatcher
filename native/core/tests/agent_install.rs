@@ -250,7 +250,7 @@ fn expected_entry(event: &str) -> JsonValue {
                     "'/Applications/AgentWatch.app/Contents/MacOS/AgentWatchSend' --source claude --event {event}"
                 )),
             ),
-            ("timeout", JsonValue::Number(3.0)),
+            ("timeout", JsonValue::Number(10.0)),
         ])]),
     )])])
 }
