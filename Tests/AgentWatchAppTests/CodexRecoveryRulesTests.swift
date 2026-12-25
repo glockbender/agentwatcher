@@ -11,7 +11,7 @@ import XCTest
 /// The files are the core's own cases (`tests/codex_recovery.rs`) and an empty file, kept in
 /// memory.
 final class CodexRecoveryRulesTests: XCTestCase {
-    private let block = SessionDescriptionResolver.transcriptTailByteCount
+    private let block = SessionFilesCore.transcriptTailByteCount
     private let maximum = TranscriptReader.maximumIncrementByteCount
 
     private static let opening =

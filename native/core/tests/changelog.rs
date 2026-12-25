@@ -1,5 +1,4 @@
-//! The part of the changelog the update window shows: Swift's `ChangelogTests` under the same
-//! names.
+//! The part of the changelog the update window shows.
 
 use agent_watch_core::changelog::{logical_lines, unseen};
 

@@ -947,11 +947,11 @@ final class EventProtocolTests: XCTestCase {
         let request = HookIngressRequest(
             schemaVersion: 0,
             source: .codex,
-            declaredEvent: LocalAgentWatchControl.revealExistingInstanceEvent,
+            declaredEvent: LocalControl.revealRequest.declaredEvent,
             payload: .object([:])
         )
 
-        XCTAssertFalse(LocalAgentWatchControl.isRevealExistingInstance(request))
+        XCTAssertFalse(LocalControl.isReveal(request))
     }
 
     func testIngressKeepsDeclaredClaudeProcessIdentityOutsideRedactedPayload() throws {
@@ -1086,31 +1086,4 @@ private struct HookFixture: Decodable {
     let source: AgentSource
     let declaredEvent: String
     let payload: JSONValue
-
-    /// A refusal has to be sayable out loud, and the only interesting part of it — the event
-    /// name — arrives over a socket any process on this machine can write to. So the line is
-    /// built where the sanitiser already lives, and stays one line whatever was sent.
-    func testARefusalCanBeLoggedWithoutCarryingWhateverArrived() {
-        let hostile = EventNormalizationError.unsupportedEvent(
-            source: .claude,
-            name: "Pre\nToolUse\u{202E}" + String(repeating: "x", count: 500)
-        )
-        let line = hostile.safeDescription
-
-        XCTAssertFalse(line.contains("\n"), "one refusal is one line")
-        XCTAssertFalse(line.contains("\u{202E}"), "nothing that can make the rest read backwards")
-        XCTAssertLessThanOrEqual(line.count, 120)
-
-        // The three reasons read differently, because which one it is decides what to do.
-        XCTAssertEqual(
-            Set(
-                [
-                    EventNormalizationError.missingSessionID,
-                    .missingActivityID,
-                    .unsupportedEvent(source: .claude, name: "Whatever"),
-                ].map(\.safeDescription)
-            ).count,
-            3
-        )
-    }
 }

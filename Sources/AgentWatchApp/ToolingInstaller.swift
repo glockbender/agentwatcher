@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// Puts Agent Watch into the agents on this machine, and takes it back out.

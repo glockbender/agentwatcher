@@ -57,13 +57,6 @@ public struct UsageWindow: Codable, Equatable, Sendable {
         self.usedPercentage = usedPercentage
         self.resetsAt = resetsAt
     }
-
-    public static func resetDate(unixSeconds: Double?) -> Date? {
-        guard let unixSeconds, unixSeconds.rounded() == unixSeconds, (1...253_402_300_799).contains(unixSeconds) else {
-            return nil
-        }
-        return Date(timeIntervalSince1970: unixSeconds)
-    }
 }
 
 /// Account-level usage. It is intentionally separate from a session's context:

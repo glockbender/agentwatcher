@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// The changes since the running version, set as text for Sparkle's update window.
@@ -13,7 +14,7 @@ enum ChangelogText {
         let body = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         let bold = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
         var first = true
-        for line in Changelog.logicalLines(of: markdown) {
+        for line in ChangelogCore.logicalLines(of: markdown) {
             guard !line.isEmpty else {
                 continue
             }

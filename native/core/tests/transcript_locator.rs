@@ -1,11 +1,10 @@
 //! Which listed file is a session's transcript.
 //!
-//! The cases of `TranscriptLocatorTests` on the Swift side, under the same names, and after
-//! them the cases only this side has. The file names are copied from real folders: the whole
+//! `TranscriptLocatorTests` on the Swift side checks the walk through real folders. The file names are copied from real folders: the whole
 //! mechanism rests on the claim that an agent names a transcript after the session's own
 //! identifier, so a test that invented the names would be checking nothing but itself.
 //!
-//! The Swift cases make files on disk and let the system list them. Here a tree is a list of
+//! The Swift tests make files on disk and let the system list them. Here a tree is a list of
 //! paths, and a root's files are those that lie under it — what the caller's walk hands in.
 
 use std::collections::BTreeSet;

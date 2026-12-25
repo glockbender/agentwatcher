@@ -1,4 +1,4 @@
-//! The part of `CHANGELOG.md` a person updating has not seen, the twin of Swift's `Changelog`.
+//! The part of `CHANGELOG.md` a person updating has not seen.
 //! The update window shows it: the feed carries the whole file, and this cuts it to the versions
 //! after the one running, up to the one offered.
 

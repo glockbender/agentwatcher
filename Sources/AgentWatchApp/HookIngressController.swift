@@ -90,7 +90,7 @@ final class HookIngressController {
             return
         }
 
-        if LocalAgentWatchControl.isRevealExistingInstance(request) {
+        if LocalControl.isReveal(request) {
             reveal()
             return
         }

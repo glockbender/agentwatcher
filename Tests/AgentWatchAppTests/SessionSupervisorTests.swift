@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AgentWatchTestSupport
 import AppKit

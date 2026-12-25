@@ -189,8 +189,8 @@ final class SessionHostRegistry {
         }
         let route = tabRoute(of: snapshot, in: application, otherSessionNames: otherSessionNames)
         let desktop =
-            hostKind == .desktop || application.bundleIdentifier == DesktopSessionLink.claudeBundleIdentifier
-            || application.bundleIdentifier == DesktopSessionLink.codexBundleIdentifier
+            hostKind == .desktop || application.bundleIdentifier == DesktopClient.claude
+            || application.bundleIdentifier == DesktopClient.codex
         guard
             let plan = SupervisorCore.focusPlan(
                 hostKind: hostKind, route: route.kind, requireDesktopLink: requireDesktopLink,
@@ -319,9 +319,9 @@ final class SessionHostRegistry {
         case GhosttyScripting.bundleIdentifier:
             return ghosttyRoute(
                 of: snapshot, heldBy: application.processIdentifier, otherSessionNames: otherSessionNames)
-        case DesktopSessionLink.claudeBundleIdentifier:
+        case DesktopClient.claude:
             return claudeDesktopRoute(of: snapshot)
-        case DesktopSessionLink.codexBundleIdentifier:
+        case DesktopClient.codex:
             return codexDesktopRoute(of: snapshot)
         default:
             return .noTab(.unaddressable)
@@ -583,4 +583,10 @@ extension AgentSource {
         }
         self = match
     }
+}
+
+/// The desktop clients that answer a link to one of their own sessions.
+private enum DesktopClient {
+    static let claude = "com.anthropic.claudefordesktop"
+    static let codex = "com.openai.codex"
 }

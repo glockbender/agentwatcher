@@ -37,8 +37,7 @@ final class TranscriptWatcher {
         var isCatchUp = false
 
         func isDefaultCodexTranscript(_ url: URL) -> Bool {
-            guard source == .codex, let root = roots.first else { return false }
-            return TranscriptLocatorRules.root(containing: url, source: source, among: roots) == root
+            TranscriptWatchCore.isDefaultCodexTranscript(url, source: source, roots: roots)
         }
 
         func codexUsage(from data: Data, at url: URL) -> AgentUsageLimits? {
@@ -181,7 +180,7 @@ final class TranscriptWatcher {
         let stillListed = files.compactMap { id, url -> String? in
             guard let source = sources[id] else { return nil }
             let roots = TranscriptLocator.roots(for: source, in: folders)
-            return TranscriptLocatorRules.root(containing: url, source: source, among: roots) == nil ? nil : id
+            return TranscriptLocator.root(containing: url, source: source, among: roots) == nil ? nil : id
         }
         followTheSetting()
         apply(schedule.foldersChanged(stillListed: Set(stillListed), now: now()))
@@ -373,12 +372,12 @@ final class TranscriptWatcher {
     /// row's file.
     private nonisolated static func endedSubagents(of job: ReadJob, beside session: URL?) -> [TranscriptFact] {
         guard job.source == .codex, !job.askingSubagents.isEmpty else { return [] }
-        let files = TranscriptLocatorRules.locateRecentCodexThreads(
+        let files = TranscriptLocator.locateRecentCodexThreads(
             job.askingSubagents, beside: session, roots: job.roots)
         return job.askingSubagents.compactMap { label in
             guard let file = files[label],
                 let tail = TitleFileSystem.live.readTail(
-                    file.path, SessionDescriptionResolver.transcriptTailByteCount)
+                    file.path, SessionFilesCore.transcriptTailByteCount)
             else { return nil }
             return TranscriptWatchCore.subagentEnd(tail, label: label) ?? nil
         }
@@ -476,54 +475,35 @@ final class TranscriptWatcher {
     /// can show a reading even when every restored chat is idle.
     private nonisolated static func tailIfNeeded(at url: URL, for job: ReadJob) -> Data? {
         guard
-            job.source == .claude || job.rememberedWait?.dialogs.isEmpty == false
-                || job.isDefaultCodexTranscript(url)
+            TranscriptWatchCore.needsTail(
+                source: job.source, waitHasDialogs: job.rememberedWait?.dialogs.isEmpty == false,
+                isDefaultCodexTranscript: job.isDefaultCodexTranscript(url))
         else {
             return nil
         }
-        return TitleFileSystem.live.readTail(url.path, SessionDescriptionResolver.transcriptTailByteCount)
+        return TitleFileSystem.live.readTail(url.path, SessionFilesCore.transcriptTailByteCount)
     }
 
-    /// What the session calls itself right now, and where the two agents differ most.
+    /// What the session calls itself right now, read only while catching up.
     ///
-    /// Both are read only while catching up, and both are capped like the socket path's: these
-    /// are a model's own words out of a file anything can write to, and nothing about reading
-    /// them locally makes them safer than reading them off a socket. The socket path is capped
-    /// in Rust now, which counts code points rather than characters, so a character made of
-    /// several can be cut there and not here (`docs/rust-core-plan.md`).
+    /// Claude writes it into its transcript. Codex puts a thread's name nowhere near the
+    /// transcript but into the index of the folder the transcript lies in, one short record per
+    /// thread, small enough to read whole.
     private nonisolated static func currentDescription(
         tail: Data?,
         at url: URL,
         for job: ReadJob
     ) -> SessionDescription? {
-        let described =
+        let bytes: Data? =
             switch job.source {
-            case .claude: tail.flatMap(SessionDescriptionResolver.claudeDescription(inTranscriptTail:))
-            case .codex: codexDescription(for: job, transcript: url)
+            case .claude: tail
+            case .codex:
+                TranscriptLocator.root(containing: url, source: job.source, among: job.roots)
+                    .flatMap { try? Data(contentsOf: TranscriptLocator.codexThreadIndex(inRoot: $0)) }
             }
-        return HookIngressRequest.sanitized(described)
-    }
-
-    /// Codex puts a thread's name nowhere near its transcript, so this reads a different file
-    /// and takes nothing else from it: the branch comes from the transcript's own opening
-    /// record, which `locate` has already read, and the context size from its tail.
-    ///
-    /// The index is keyed by the raw session identifier, which the app never holds — so the
-    /// match is made the way `TranscriptLocator` makes it, by hashing every candidate. The
-    /// file is one short record per thread, small enough to read whole.
-    private nonisolated static func codexDescription(for job: ReadJob, transcript: URL) -> SessionDescription? {
-        // The index of the folder the transcript lies in: a thread in a listed folder is named
-        // in that folder's index and in no other.
-        guard
-            let root = TranscriptLocatorRules.root(containing: transcript, source: job.source, among: job.roots),
-            let index = try? Data(
-                contentsOf: TranscriptLocator.codexThreadIndex(inRoot: root)),
-            let threadName = CodexThreadIndex.threadName(
-                forSessionLabel: job.sessionLabel, inIndex: index)
-        else {
-            return nil
+        return bytes.flatMap {
+            SessionFilesCore.description(in: $0, source: job.source, sessionLabel: job.sessionLabel)
         }
-        return SessionDescription(title: threadName)
     }
 
     /// When the file was last written, which for a transcript is when its session last said
@@ -550,7 +530,9 @@ final class TranscriptWatcher {
             // The cap can land inside a record: the read skips that fragment and everything
             // dated before the watch began.
             let parsed = try step("parse") {
-                try TranscriptWatchCore.firstRead(data, start: start, source: job.source, boundary: boundary)?.found()
+                try TranscriptWatchCore.firstRead(
+                    data, start: start, source: job.source, boundary: boundary, opening: result.signals)?
+                    .found()
             }
             guard let found = parsed else { return nil }
             result = ReadResult(
@@ -560,7 +542,7 @@ final class TranscriptWatcher {
                 facts: found.facts,
                 fault: nil,
                 newestRecordAt: found.newestRecordAt,
-                signals: result.signals.merging(found.signals),
+                signals: found.signals,
                 codexUsage: job.codexUsage(from: completeLines(of: data, in: found), at: url)
             )
         } catch {
@@ -573,7 +555,7 @@ final class TranscriptWatcher {
 
     private nonisolated static func locate(_ job: ReadJob) -> ReadResult? {
         guard
-            let search = TranscriptLocatorRules.search(
+            let search = TranscriptLocator.search(
                 sessionLabel: job.sessionLabel, source: job.source, roots: job.roots)
         else { return nil }
         guard let url = search else {

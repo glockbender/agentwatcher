@@ -436,62 +436,6 @@ final class SessionLifecycleTests: XCTestCase {
         XCTAssertNil(codex.title)
     }
 
-    func testATitleIsCappedAndStrippedOfControlCharacters() {
-        let cap = HookIngressRequest.maximumSessionTitleLength
-        XCTAssertEqual(HookIngressRequest.sanitizedText("линия\nвторая\tтретья", limit: cap), "линия вторая третья")
-        XCTAssertEqual(HookIngressRequest.sanitizedText(String(repeating: "я", count: 400), limit: cap)?.count, cap)
-        XCTAssertEqual(HookIngressRequest.sanitizedText(String(repeating: "я", count: cap), limit: cap)?.count, cap)
-        XCTAssertNil(HookIngressRequest.sanitizedText("   ", limit: cap))
-        XCTAssertNil(HookIngressRequest.sanitizedText(nil, limit: cap))
-        XCTAssertNil(HookIngressRequest.sanitizedText("\u{0}\u{1}\u{7}", limit: cap))
-    }
-
-    /// A directory name and a branch name are short by nature, and they get a tighter cap
-    /// than the title.
-    func testTheOtherDescribedFieldsAreCappedAndChecked() throws {
-        let sanitized = try XCTUnwrap(
-            HookIngressRequest.sanitized(
-                SessionDescription(
-                    title: "Заголовок",
-                    projectName: String(repeating: "п", count: 200),
-                    gitBranch: "feature/\nветка"
-                )
-            )
-        )
-
-        XCTAssertEqual(sanitized.projectName?.count, HookIngressRequest.maximumShortFieldLength)
-        XCTAssertEqual(sanitized.gitBranch, "feature/ ветка")
-        XCTAssertNil(HookIngressRequest.sanitized(SessionDescription()), "nothing known is not a description")
-    }
-
-    /// ADR-0001 promises the app never receives a path. This field skips
-    /// the redactor entirely — it travels beside the payload, not inside it — so the promise
-    /// is kept here or nowhere.
-    func testAProjectNameThatIsActuallyAPathIsRefused() {
-        let described = HookIngressRequest.sanitized(
-            SessionDescription(title: "Заголовок", projectName: "/Users/name/CommonProjects/agent-watch")
-        )
-
-        XCTAssertNil(described?.projectName)
-        XCTAssertEqual(described?.title, "Заголовок", "the rest of the description still stands")
-        XCTAssertEqual(
-            HookIngressRequest.sanitized(SessionDescription(projectName: "agent-watch"))?.projectName,
-            "agent-watch"
-        )
-    }
-
-    /// A right-to-left override makes a label read backwards, which is the one thing this
-    /// sanitiser exists to prevent. The zero-width joiner is a format character too and has
-    /// to survive, or a composed emoji falls apart.
-    func testTextThatWouldReverseItsOwnReadingOrderIsStripped() {
-        let cap = HookIngressRequest.maximumSessionTitleLength
-        let reversed = "\u{202E}gnp.exe"
-
-        XCTAssertEqual(HookIngressRequest.sanitizedText(reversed, limit: cap), "gnp.exe")
-        XCTAssertEqual(HookIngressRequest.sanitizedText("a\u{2066}b\u{2069}c", limit: cap), "a b c")
-        XCTAssertEqual(HookIngressRequest.sanitizedText("👨‍👩‍👧", limit: cap)?.count, 1)
-    }
-
     /// The socket decodes `HookIngressRequest` with a synthesized `Decodable`, which never
     /// runs the memberwise initialiser. Sanitising there would therefore have applied only
     /// to data the app built itself. This asserts the cap on the path bytes actually take.
@@ -512,16 +456,6 @@ final class SessionLifecycleTests: XCTestCase {
 
         XCTAssertEqual(event.description?.title?.count, 120)
         XCTAssertFalse(event.description?.title?.contains("\n") ?? true)
-    }
-
-    func testAComposedEmojiInATitleSurvivesSanitising() {
-        // The zero-width joiner is a format character, not a control character. Stripping
-        // it would split one family emoji into three separate people.
-        let family = "👨‍👩‍👧"
-
-        let cap = HookIngressRequest.maximumSessionTitleLength
-        XCTAssertEqual(HookIngressRequest.sanitizedText("Ветка \(family)", limit: cap), "Ветка \(family)")
-        XCTAssertEqual(HookIngressRequest.sanitizedText(family, limit: cap)?.count, 1)
     }
 
     // MARK: - A process that moved on to another session

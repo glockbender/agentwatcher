@@ -57,6 +57,7 @@ use crate::session::{
 };
 use crate::session_bridge;
 use crate::session_facts_bridge;
+use crate::session_files_bridge;
 use crate::session_reach::AgentProcessPairs;
 use crate::settings_bridge;
 use crate::settings_window_bridge;
@@ -73,6 +74,7 @@ use crate::transcript_watch;
 use crate::transcript_watch_bridge;
 use crate::transcript_watcher::TranscriptWatcher;
 use crate::transcript_watcher_bridge;
+use crate::update_bridge;
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::waiting_bridge;
 use crate::window_bridge;
@@ -823,6 +825,12 @@ enum RuleQuery {
     /// What a row's fields mean (`session_facts_bridge`).
     #[serde(rename = "sessionFactsRule")]
     SessionFacts { rule: session_facts_bridge::Rule },
+    /// An agent's folders and the labels its identifiers go by (`session_files_bridge`).
+    #[serde(rename = "sessionFilesRule")]
+    SessionFiles { rule: session_files_bridge::Rule },
+    /// The list of changes and the message between two copies of the app (`update_bridge`).
+    #[serde(rename = "updateRule")]
+    Update { rule: update_bridge::Rule },
     /// The rules about a background session's door and window (`background_session_bridge`).
     #[serde(rename = "backgroundSessionRule")]
     BackgroundSession {
@@ -882,6 +890,8 @@ impl RuleQuery {
             RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
             RuleQuery::BackgroundSession { rule } => background_session_bridge::answer(rule)?,
             RuleQuery::SessionFacts { rule } => session_facts_bridge::answer(rule)?,
+            RuleQuery::SessionFiles { rule } => session_files_bridge::answer(rule),
+            RuleQuery::Update { rule } => update_bridge::answer(&rule),
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
             RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,
@@ -927,6 +937,11 @@ enum Reading {
     /// Git protection's rules file (`git_rules_bridge`).
     #[serde(rename = "gitRules")]
     GitRules { reading: git_rules_bridge::Reading },
+    /// What one of an agent's own files says (`session_files_bridge`).
+    #[serde(rename = "readSessionFile")]
+    SessionFile {
+        reading: session_files_bridge::Reading,
+    },
     /// `sessions-remembered.json` read back (`memory_bridge`).
     #[serde(rename = "readSessionMemory")]
     ReadSessionMemory,
@@ -985,6 +1000,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
         Reading::GitRules { reading } => git_rules_bridge::read(reading, bytes)?,
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
+        Reading::SessionFile { reading } => session_files_bridge::read(reading, bytes)?,
         Reading::ReadSessionMemory => memory_bridge::read_sessions(bytes)?,
         Reading::ReadResourceHistory => memory_bridge::read_resources(bytes)?,
         Reading::CodexRecoveryStep { state } => codex_recovery_bridge::take(state, bytes)?,

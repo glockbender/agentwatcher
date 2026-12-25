@@ -53,66 +53,6 @@ public struct DiscoveredAgentProcess: Codable, Equatable, Sendable {
         self.knownSessionLabel = knownSessionLabel
         self.clientKind = clientKind
     }
-
-    /// The same process, now known to be a particular session.
-    public func knowing(sessionLabel: String) -> DiscoveredAgentProcess {
-        DiscoveredAgentProcess(
-            source: source,
-            processID: processID,
-            startedAt: startedAt,
-            projectName: projectName,
-            knownSessionLabel: sessionLabel,
-            clientKind: clientKind
-        )
-    }
-
-    /// This run of this process, named so that it can be recognised again.
-    ///
-    /// The start time is part of it because macOS reuses process numbers. Keyed on the
-    /// number alone, a row would survive its own process: the number comes back attached to
-    /// something else, the reconcile sees it still running, and a dead session stays on the
-    /// widget wearing a stranger's age.
-    public var processLabel: String {
-        Self.processLabel(processID: processID, startedAt: startedAt)
-    }
-
-    /// The same name, for a caller holding the two numbers and no process to go with them.
-    public static func processLabel(processID: Int32, startedAt: Date) -> String {
-        "process-\(processID)-\(Int(startedAt.timeIntervalSince1970))"
-    }
-
-    /// The session label a row built from this process carries: the session's own, when one
-    /// is known, and otherwise the process's — which is all this row is.
-    public var sessionLabel: String {
-        knownSessionLabel ?? processLabel
-    }
-
-    /// How this process is identified among sessions, once it becomes a row.
-    public var snapshotID: String {
-        SessionSnapshot.id(source: source, sessionLabel: sessionLabel)
-    }
-
-    /// The row this process is worth on its own.
-    ///
-    /// `disconnected` — "no signal" — rather than any phase that claims work, and that is
-    /// not a formality. A phase claiming work with an empty activity list and an age of
-    /// hours is exactly the shape the core's silence rule reports as a fault, so
-    /// every discovered row would arrive wearing a warning triangle. `disconnected` says
-    /// precisely what is known: something is running here and nothing has been heard from
-    /// it.
-    public func row(arrivalIndex: Int) -> SessionSnapshot {
-        SessionSnapshot(
-            id: snapshotID,
-            source: source,
-            arrivalIndex: arrivalIndex,
-            projectName: projectName,
-            phase: .disconnected,
-            lastObservedAt: startedAt,
-            agentProcessID: processID,
-            clientKind: clientKind ?? .cli,
-            discoveredProcess: self
-        )
-    }
 }
 
 /// Which session a live agent process is, as one of that session's hooks once said.
@@ -142,11 +82,6 @@ public struct RememberedAgentProcess: Codable, Equatable, Sendable {
         self.processID = processID
         self.startedAt = startedAt
         self.sessionLabel = sessionLabel
-    }
-
-    /// The run of the process this pairing is about, named the way a scan names it.
-    public var processLabel: String {
-        DiscoveredAgentProcess.processLabel(processID: processID, startedAt: startedAt)
     }
 }
 

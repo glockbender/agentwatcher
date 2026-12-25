@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 import XCTest
@@ -28,10 +29,8 @@ final class DesktopFocusProbe: XCTestCase {
         let processID = try XCTUnwrap(named.flatMap { Int32($0) }, "not a process number")
         let record = try XCTUnwrap(
             ClaudeSessionRegistry().record(ofLiveProcess: processID), "no live record for process \(processID)")
-        let sessionID = try XCTUnwrap(record.sessionID)
         let snapshot = SessionSnapshot(
-            id: SessionSnapshot.id(
-                source: .claude, sessionLabel: HookCaptureRedactor.label(forRawIdentifier: sessionID)),
+            id: SessionSnapshot.id(source: .claude, sessionLabel: try XCTUnwrap(record.sessionLabel)),
             source: .claude,
             arrivalIndex: 0,
             lastObservedAt: Date(),

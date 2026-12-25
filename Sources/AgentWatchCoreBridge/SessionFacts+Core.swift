@@ -20,13 +20,22 @@ public struct SessionFacts: Decodable, Equatable, Sendable {
     public let runsInASharedServer: Bool
     /// A thread whose agent is a shared host: a reading of memory holds only its commands.
     public let ownsOnlyCommands: Bool
+    /// A thread of ChatGPT.app, which has no process of its own.
+    public let isAppThread: Bool
+    /// Nothing of the session is left: its window or its agent is gone.
+    public let isClosed: Bool
+    /// A person's own chat in a desktop client that can still be opened there.
+    public let isProjectCandidate: Bool
+    /// Many chats share the process it runs in, so its folder is read from its own files.
+    public let sharesItsProcess: Bool
     /// The label the session's transcript is currently written under.
     public let transcriptLabel: String
 
     /// What is said of a session the core could not read: nothing.
     static let unknown = SessionFacts(
         attention: .quiet, hostKind: nil, hostProcessID: nil, livingProcessID: nil, rootProcessIDs: [],
-        runsInASharedServer: false, ownsOnlyCommands: false, transcriptLabel: "")
+        runsInASharedServer: false, ownsOnlyCommands: false, isAppThread: false, isClosed: false,
+        isProjectCandidate: false, sharesItsProcess: false, transcriptLabel: "")
 }
 
 extension SessionSnapshot {
@@ -145,6 +154,7 @@ private struct FactsSession: Encodable {
     let phase: SessionPhase
     let hasOpenCodexQuestion: Bool
     let clientKind: SessionClientKind?
+    let threadKind: SessionThreadKind?
     let agentProcessID: Int32?
     let sharedHostProcessID: Int32?
     let viewerProcessID: Int32?
@@ -156,6 +166,7 @@ private struct FactsSession: Encodable {
         phase = session.phase
         hasOpenCodexQuestion = session.pendingCodexQuestions?.isEmpty == false
         clientKind = session.clientKind
+        threadKind = session.threadKind
         agentProcessID = session.agentProcessID
         sharedHostProcessID = session.sharedHostProcessID
         viewerProcessID = session.viewerProcessID

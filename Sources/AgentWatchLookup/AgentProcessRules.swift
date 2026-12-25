@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 
 /// What one agent's sessions look like from the kernel's side, as the app asks: whether its
 /// processes can be counted as sessions, which variable names a session in the environment of the

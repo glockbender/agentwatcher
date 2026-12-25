@@ -590,17 +590,24 @@ pub fn is_project_candidate(session: &SessionSnapshot) -> bool {
         )
 }
 
-fn is_closed(session: &SessionSnapshot) -> bool {
+/// Whether nothing of the session is left to use a folder.
+pub fn is_closed(session: &SessionSnapshot) -> bool {
     matches!(
         session.phase,
         SessionPhase::SessionClosed | SessionPhase::TerminalClosed
     )
 }
 
+/// Whether many chats share the process the session runs in, so its folder is read from the
+/// chat's own files: a chat in a desktop client or in the server Codex's terminals share.
+pub fn shares_its_process(session: &SessionSnapshot) -> bool {
+    session.host_kind() == Some(SessionClientKind::Desktop) || session.runs_in_a_shared_server()
+}
+
 /// The folders the open sessions work in, or `None` when one of them is not known: a cleanup
-/// decided without it could take a folder a chat is using. A chat in a desktop client or in the
-/// server Codex's terminals share has its folder from its own files (`chat_folder`), because many
-/// chats share one process; any other session has its own process's (`process_folder`).
+/// decided without it could take a folder a chat is using. A chat that shares its process has its
+/// folder from its own files (`chat_folder`); any other session has its own process's
+/// (`process_folder`).
 pub fn open_working_folders<T: Ord>(
     sessions: &[SessionSnapshot],
     mut chat_folder: impl FnMut(&SessionSnapshot) -> Option<T>,
@@ -610,9 +617,7 @@ pub fn open_working_folders<T: Ord>(
         .iter()
         .filter(|session| !is_closed(session))
         .map(|session| {
-            if session.host_kind() == Some(SessionClientKind::Desktop)
-                || session.runs_in_a_shared_server()
-            {
+            if shares_its_process(session) {
                 chat_folder(session)
             } else {
                 process_folder(session)

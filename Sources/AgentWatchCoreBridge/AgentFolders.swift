@@ -1,3 +1,4 @@
+import AgentWatchCore
 import Foundation
 
 /// The folders each agent keeps its configuration, hooks and history in.
@@ -7,7 +8,8 @@ import Foundation
 /// reads hooks only from its own folder (measured on Codex 0.153.4 and 0.161.0 and on Claude
 /// Code 2.1.294) and writes its transcripts there (measured on Codex 0.161.0 and Claude Code
 /// 2.1.294), so nothing in the default folder tells the app that the others exist. A person
-/// names them; ADR-0022 says why the app does not guess.
+/// names them; ADR-0022 says why the app does not guess. The names and which folders count are the
+/// core's (`agent_folders`); resolving links and joining names onto a folder happen here.
 public struct AgentFolders: Equatable, Sendable {
     public let home: URL
     private let extra: [AgentSource: [URL]]
@@ -19,33 +21,24 @@ public struct AgentFolders: Equatable, Sendable {
     public init(home: URL, extra: [AgentSource: [String]] = [:]) {
         self.home = home
         var kept: [AgentSource: [URL]] = [:]
-        for source in AgentSource.allCases {
-            var seen: Set<String> = [Self.canonicalPath(of: Self.defaultFolder(for: source, home: home))]
-            kept[source] = (extra[source] ?? []).compactMap { path in
-                guard path.hasPrefix("/") else {
-                    return nil
-                }
-                let folder = URL(fileURLWithPath: path, isDirectory: true)
-                return seen.insert(Self.canonicalPath(of: folder)).inserted ? folder : nil
-            }
+        for (source, paths) in extra {
+            let added = paths.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            kept[source] = SessionFilesCore.listed(
+                besides: Self.canonicalPath(of: Self.defaultFolder(for: source, home: home)),
+                added: added.map(Self.canonicalPath(of:))
+            ).filter(added.indices.contains).map { added[$0] }
         }
         self.extra = kept
     }
 
     /// The folder an agent uses when nothing in its environment names another.
     public static func defaultFolder(for source: AgentSource, home: URL) -> URL {
-        switch source {
-        case .claude: home.appendingPathComponent(".claude", isDirectory: true)
-        case .codex: home.appendingPathComponent(".codex", isDirectory: true)
-        }
+        home.appendingPathComponent(SessionFilesCore.names.agent(source).folder, isDirectory: true)
     }
 
     /// The variable that moves an agent's folder.
     public static func variableName(for source: AgentSource) -> String {
-        switch source {
-        case .claude: "CLAUDE_CONFIG_DIR"
-        case .codex: "CODEX_HOME"
-        }
+        SessionFilesCore.names.agent(source).variable
     }
 
     public func defaultFolder(for source: AgentSource) -> URL {
@@ -75,7 +68,7 @@ public struct AgentFolders: Equatable, Sendable {
     /// `TranscriptLocator` gives: anything on this machine can connect to the socket, and a
     /// field carrying a path would be a field telling the app which folder to open.
     public static func label(of folder: URL) -> String {
-        HookCaptureRedactor.label(forRawIdentifier: canonicalPath(of: folder))
+        SessionFilesCore.folderLabel(ofCanonicalPath: canonicalPath(of: folder))
     }
 
     /// The one spelling of a folder both sides hash.
@@ -87,47 +80,5 @@ public struct AgentFolders: Equatable, Sendable {
     /// same folder spelled twice.
     public static func canonicalPath(of folder: URL) -> String {
         folder.resolvingSymlinksInPath().standardizedFileURL.path
-    }
-
-    /// The folder a transcript belongs to, read from where it lies, or `nil` for a path of
-    /// neither agent's shape.
-    ///
-    /// Claude writes `<folder>/projects/<project>/<session>.jsonl` and Codex
-    /// `<folder>/sessions/<year>/<month>/<day>/rollout-….jsonl` — measured on Claude Code
-    /// 2.1.294 and Codex 0.161.0 in folders named by the variable.
-    public static func folder(ofTranscriptAt path: String, source: AgentSource) -> URL? {
-        let components = URL(fileURLWithPath: path).pathComponents
-        let (depth, marker) =
-            switch source {
-            case .claude: (3, "projects")
-            case .codex: (5, "sessions")
-            }
-        guard components.count > depth + 1, components[components.count - depth] == marker else {
-            return nil
-        }
-        return URL(
-            fileURLWithPath: NSString.path(withComponents: Array(components.dropLast(depth))),
-            isDirectory: true
-        )
-    }
-
-    /// The folder the agent that ran a hook was started with.
-    ///
-    /// The transcript's path first, because that is the agent itself saying where it writes.
-    /// The variable is the fallback for a hook that names no transcript, and the default
-    /// folder the fallback for an agent started without the variable.
-    public static func reportingFolder(
-        source: AgentSource,
-        transcriptPath: String?,
-        environment: [String: String],
-        home: URL
-    ) -> URL {
-        if let transcriptPath, let folder = folder(ofTranscriptAt: transcriptPath, source: source) {
-            return folder
-        }
-        if let variable = environment[variableName(for: source)], variable.hasPrefix("/") {
-            return URL(fileURLWithPath: variable, isDirectory: true)
-        }
-        return defaultFolder(for: source, home: home)
     }
 }

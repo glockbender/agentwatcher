@@ -1,4 +1,4 @@
-//! How two releases are told apart: Swift's `ReleaseVersionTests` under the same names.
+//! How two releases are told apart.
 
 use agent_watch_core::release_version::is_newer;
 

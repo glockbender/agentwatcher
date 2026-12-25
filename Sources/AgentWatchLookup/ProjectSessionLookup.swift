@@ -63,26 +63,24 @@ public struct ProjectSessionLookup: Sendable {
     }
 
     public static func isCandidate(_ session: SessionSnapshot) -> Bool {
-        session.facts.hostKind == .desktop && session.phase != .sessionClosed && session.phase != .terminalClosed
-            && session.threadKind != .subagent && session.threadKind != .review
+        session.facts.isProjectCandidate
     }
 
     /// A missing location must keep the cleanup decision open. In desktop clients and in the
     /// server Codex's terminals share, many chats have one process, so its current directory
     /// cannot stand in for a chat's folder.
     public func openWorkingFolders(of snapshots: [SessionSnapshot]) -> Set<URL>? {
-        let open = snapshots.filter { $0.phase != .sessionClosed && $0.phase != .terminalClosed }
-        guard !open.isEmpty else { return [] }
-        let sharesProcess = { (session: SessionSnapshot) in
-            let facts = session.facts
-            return facts.hostKind == .desktop || facts.runsInASharedServer
-        }
-        let sharing = open.filter(sharesProcess)
+        guard !snapshots.isEmpty else { return [] }
+        let facts = snapshots.facts
+        // Without an answer no folder is known, and a cleanup must not be offered.
+        guard facts.count == snapshots.count else { return nil }
+        let open = zip(snapshots, facts).filter { !$0.1.isClosed }
+        let sharing = open.filter(\.1.sharesItsProcess).map(\.0)
         let directories = sharing.isEmpty ? [:] : locationsByFile(of: sharing)
         var folders: Set<URL> = []
-        for session in open {
+        for (session, facts) in open {
             guard !Task.isCancelled else { return nil }
-            if sharesProcess(session) {
+            if facts.sharesItsProcess {
                 guard let directory = directories[session.id]?.directory else { return nil }
                 folders.insert(directory.resolvingSymlinksInPath().standardizedFileURL)
             } else {
@@ -105,64 +103,57 @@ public struct ProjectSessionLookup: Sendable {
     }
 
     public func locations(of snapshots: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
-        locationsByFile(of: snapshots.filter(Self.isCandidate))
+        locationsByFile(of: zip(snapshots, snapshots.facts).filter(\.1.isProjectCandidate).map(\.0))
     }
 
     private func locationsByFile(of candidates: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
-        let labels = Set(candidates.filter { $0.source == .codex }.facts.map(\.transcriptLabel))
+        let labelled = Array(zip(candidates, candidates.facts.map(\.transcriptLabel)))
+        let labels = Set(labelled.filter { $0.0.source == .codex }.map(\.1))
         let files = TranscriptLocator.uniqueMatches(
             sessionLabels: labels, source: .codex, roots: TranscriptLocator.roots(for: .codex, in: folders))
         var found: [String: ProjectSessionLocation] = [:]
-        for session in candidates {
+        for (session, label) in labelled {
             guard !Task.isCancelled else { break }
-            found[session.id] = location(of: session, codexFile: files[session.facts.transcriptLabel])
+            found[session.id] = location(of: session, label: label, codexFile: files[label])
         }
         return found
     }
 
-    private func location(of session: SessionSnapshot, codexFile: URL?) -> ProjectSessionLocation? {
+    private func location(of session: SessionSnapshot, label: String, codexFile: URL?) -> ProjectSessionLocation? {
         switch session.source {
         case .claude:
             guard let pid = session.agentProcessID, let record = registry.record(ofLiveProcess: pid),
-                let link = DesktopSessionLink.claude(record: record, sessionLabel: session.facts.transcriptLabel)
+                let link = record.link(toSession: label)
             else { return nil }
             let directory = workingDirectory(pid).flatMap(Self.absoluteDirectory)
             guard registry.record(ofLiveProcess: pid) == record else { return nil }
             return ProjectSessionLocation(link: link, directory: directory)
         case .codex:
             guard let file = codexFile, Self.isRegularTranscript(file),
-                let link = DesktopSessionLink.codex(transcript: file, sessionLabel: session.facts.transcriptLabel)
+                let link = DesktopLinkCore.link(
+                    .codex(
+                        transcriptStem: file.deletingPathExtension().lastPathComponent, sessionLabel: label))?.link
+                    .flatMap(URL.init(string:))
             else { return nil }
             // The link and archive check need only a file name. With transcript reading off,
             // the app has no source for this chat's working folder.
             guard let transcriptFiles, !Task.isCancelled else {
                 return ProjectSessionLocation(link: link, directory: nil)
             }
-            let directory = Self.codexFolder(
-                transcript: file, sessionLabel: session.facts.transcriptLabel, files: transcriptFiles)
+            let directory = Self.codexFolder(transcript: file, sessionLabel: label, files: transcriptFiles)
             return ProjectSessionLocation(link: link, directory: directory)
         }
     }
 
     /// The folder a Codex thread was started for, as its own transcript says.
     public static func codexFolder(transcript: URL, sessionLabel: String, files: TitleFileSystem) -> URL? {
-        files.readHead(transcript.path, SessionDescriptionResolver.codexSessionMetaByteCount)
-            .flatMap { codexDirectory(in: $0, sessionLabel: sessionLabel) }
+        files.readHead(transcript.path, SessionFilesCore.codexSessionMetaByteCount)
+            .flatMap { SessionFilesCore.codexFolder(inHead: $0, sessionLabel: sessionLabel) }
     }
 
     static func isRegularTranscript(_ file: URL) -> Bool {
         let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         return values?.isRegularFile == true && values?.isSymbolicLink == false
-    }
-
-    private static func codexDirectory(in head: Data, sessionLabel: String) -> URL? {
-        guard let end = head.firstIndex(of: 10),
-            let record = try? JSONSerialization.jsonObject(with: head.prefix(upTo: end)) as? [String: Any],
-            record["type"] as? String == "session_meta", let meta = record["payload"] as? [String: Any],
-            let id = meta["id"] as? String, HookCaptureRedactor.label(forRawIdentifier: id) == sessionLabel,
-            let path = meta["cwd"] as? String
-        else { return nil }
-        return absoluteDirectory(path)
     }
 
     private static func absoluteDirectory(_ path: String) -> URL? {

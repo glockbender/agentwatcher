@@ -1,5 +1,5 @@
-//! What a session says about itself in its own files, as the hook sender reads it: the twin of
-//! `SessionDescriptionResolver` in Swift.
+//! What a session says about itself in its own files, as the hook sender and both apps read
+//! it.
 //!
 //! The hook process holds the raw `session_id`, `cwd` and `transcript_path`; all three are
 //! redacted before anything reaches the app, so only what is read out of them travels, and of

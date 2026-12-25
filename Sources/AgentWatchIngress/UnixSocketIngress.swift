@@ -17,7 +17,7 @@ public enum UnixSocketIngressError: Error, Equatable, Sendable {
 }
 
 public final class UnixSocketIngress: @unchecked Sendable {
-    public static let maximumMessageByteCount = HookCaptureRedactor.maximumInputByteCount + 65_536
+    public static let maximumMessageByteCount = SessionFilesCore.maximumHookByteCount + 65_536
 
     /// Called once per connection, in the order the connections arrived.
     ///

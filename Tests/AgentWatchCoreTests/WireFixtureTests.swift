@@ -53,8 +53,8 @@ final class WireFixtureTests: XCTestCase {
             HookIngressRequest.self,
             from: Data(try XCTUnwrap(messages.last).utf8)
         )
-        XCTAssertTrue(LocalAgentWatchControl.isRevealExistingInstance(reveal))
-        XCTAssertEqual(reveal, LocalAgentWatchControl.revealExistingInstanceRequest())
+        XCTAssertTrue(LocalControl.isReveal(reveal))
+        XCTAssertEqual(reveal, LocalControl.revealRequest)
     }
 
     /// `readings.jsonl` holds requests the system decoder reads in its own way — a key written
@@ -153,22 +153,11 @@ final class WireFixtureTests: XCTestCase {
             payload: .object([:]),
             clientKind: .headless
         )
-        return [full, background, stop, headless, LocalAgentWatchControl.revealExistingInstanceRequest()]
+        return [full, background, stop, headless, LocalControl.revealRequest]
     }
 
     private func label(_ raw: String) -> JSONValue {
         .string(HookCaptureRedactor.labelOnTheSocket(forRawIdentifier: raw))
-    }
-
-    /// `cuts.jsonl` holds text cut at a character made of several code points: a flag, a letter
-    /// with its accent written separately, a family joined by zero-width joiners. The rows are
-    /// what this side makes of them, and the core's `sanitized_text` must cut the same way.
-    func testEveryCutInTheFixtureKeepsWholeCharacters() throws {
-        let cuts = try lines(of: "cuts.jsonl").map { try decoded(Cut.self, $0) }
-        XCTAssertEqual(cuts.count, 5)
-        for cut in cuts {
-            XCTAssertEqual(HookIngressRequest.sanitizedText(cut.text, limit: cut.limit), cut.cutsTo, cut.name)
-        }
     }
 
     private func decoded<Value: Decodable>(_ type: Value.Type, _ text: String) throws -> Value {

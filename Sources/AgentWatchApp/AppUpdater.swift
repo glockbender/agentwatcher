@@ -15,7 +15,7 @@ import Sparkle
 /// - **One setting decides whether it looks by itself**, the one on the General page. Sparkle
 ///   never asks its own "check automatically?" on top of it.
 /// - **The list of changes is the part of `CHANGELOG.md` the person has not seen**: the feed
-///   carries the whole file and `Changelog.unseen` cuts it to the versions between the one
+///   carries the whole file and `ChangelogCore.unseen` cuts it to the versions between the one
 ///   running and the one offered.
 ///
 /// An update is accepted when its EdDSA signature matches the key in `Info.plist`
@@ -211,7 +211,7 @@ extension AppUpdater: SPUStandardUserDriverDelegate {
     ) -> NSAttributedString? {
         guard
             let changelog = update.itemDescription,
-            let unseen = Changelog.unseen(
+            let unseen = ChangelogCore.unseen(
                 in: changelog,
                 installed: bundleDisplayVersion,
                 offered: update.displayVersionString

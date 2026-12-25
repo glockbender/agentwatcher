@@ -54,11 +54,6 @@ public struct RowChange: Codable, Equatable, Sendable {
     /// What the engine decided about copies of this session, when it decided anything.
     public let note: IngestNote?
 
-    /// The rows that left for one reason, which is how a caller names what it is looking at.
-    public func rowsThatLeft(_ reason: Departure.Reason) -> [SessionSnapshot] {
-        rowsThatLeft.filter { $0.reason == reason }.map(\.row)
-    }
-
     public init(
         row: SessionSnapshot?,
         withheld: Withholding?,

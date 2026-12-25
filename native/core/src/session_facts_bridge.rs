@@ -11,13 +11,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::freshness::tracks_freshness;
+use crate::memory_files::Swift;
 use crate::resource_attribution::root_process_ids;
 use crate::session::{
-    SessionAttention, SessionAttentionCounts, SessionPhase, SessionSnapshot, is_shown,
+    SessionAttention, SessionAttentionCounts, SessionPhase, SessionSnapshot, SessionThreadKind,
+    is_shown,
 };
 use crate::time::Moment;
-use crate::widget_row::owns_only_commands;
+use crate::widget_row::{is_app_thread, owns_only_commands};
 use crate::wire::{AgentSource, SessionClientKind};
+use crate::working_copies::{is_closed, is_project_candidate, shares_its_process};
 
 #[derive(Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
@@ -45,6 +48,7 @@ pub(crate) struct Session {
     phase: String,
     has_open_codex_question: bool,
     client_kind: Option<SessionClientKind>,
+    thread_kind: Option<Swift<SessionThreadKind>>,
     #[serde(rename = "agentProcessID")]
     agent_process_id: Option<i32>,
     #[serde(rename = "sharedHostProcessID")]
@@ -102,6 +106,10 @@ fn facts(row: &SessionSnapshot) -> Value {
         "rootProcessIDs": root_process_ids(row),
         "runsInASharedServer": row.runs_in_a_shared_server(),
         "ownsOnlyCommands": owns_only_commands(row),
+        "isAppThread": is_app_thread(row),
+        "isClosed": is_closed(row),
+        "isProjectCandidate": is_project_candidate(row),
+        "sharesItsProcess": shares_its_process(row),
         "transcriptLabel": row.transcript_label(),
     })
 }
@@ -121,6 +129,7 @@ impl Session {
             )])));
         }
         row.client_kind = self.client_kind;
+        row.thread_kind = self.thread_kind.map(Into::into);
         row.agent_process_id = self.agent_process_id;
         row.shared_host_process_id = self.shared_host_process_id;
         row.viewer_process_id = self.viewer_process_id;
@@ -165,15 +174,39 @@ mod tests {
                     "attention": "quiet", "hostKind": "cli", "hostProcessID": 200,
                     "livingProcessID": 100, "rootProcessIDs": [100, 200],
                     "runsInASharedServer": false, "ownsOnlyCommands": false,
-                    "transcriptLabel": "s2",
+                    "isAppThread": false, "isClosed": false, "isProjectCandidate": false,
+                    "sharesItsProcess": false, "transcriptLabel": "s2",
                 },
                 {
                     "attention": "needsPerson", "hostKind": null, "hostProcessID": null,
                     "livingProcessID": 7, "rootProcessIDs": [], "runsInASharedServer": true,
-                    "ownsOnlyCommands": true, "transcriptLabel": "t",
+                    "ownsOnlyCommands": true, "isAppThread": false, "isClosed": false,
+                    "isProjectCandidate": false, "sharesItsProcess": true, "transcriptLabel": "t",
                 },
             ]))
         );
+    }
+
+    #[test]
+    fn a_projects_chat_is_a_persons_own_open_one_in_a_desktop_client() {
+        let chat = json!({ "id": "codex:t", "source": "codex", "clientKind": "desktop" });
+        for (change, candidate, closed) in [
+            (json!({}), true, false),
+            (json!({ "threadKind": "user" }), true, false),
+            (json!({ "threadKind": "subagent" }), false, false),
+            (json!({ "threadKind": "review" }), false, false),
+            (json!({ "phase": "sessionClosed" }), false, true),
+            (json!({ "phase": "terminalClosed" }), false, true),
+            (json!({ "clientKind": "cli" }), false, false),
+        ] {
+            let mut session = row(&chat);
+            for (key, value) in change.as_object().expect("an object") {
+                session[key] = value.clone();
+            }
+            let facts = ask(json!({ "rule": "facts", "sessions": [session] })).expect("facts");
+            assert_eq!(facts[0]["isProjectCandidate"], candidate, "{change}");
+            assert_eq!(facts[0]["isClosed"], closed, "{change}");
+        }
     }
 
     #[test]

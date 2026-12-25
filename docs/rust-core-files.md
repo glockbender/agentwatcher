@@ -128,11 +128,8 @@ Codex не идут нигде, кроме Swift. Не перенесено в �
 `ToolingInstallerTests` проверяют диск — копию, замок профиля и запись — и в ядро не перенесены: их
 девять случаев идут под теми же именами в `native/windows-app/tests/agent_install.rs`, у писателя
 на Windows ([установка в агентов](agent-install.md), «Запись на Windows»). Сравнение версий
-(`ReleaseVersion`, в ядре `release_version`) и непрочитанная часть списка изменений
-(`Changelog.unseen`, в ядре `changelog`) перенесены раньше, для окна обновления Windows: случаи
-`ReleaseVersionTests` и `ChangelogTests` идут под теми же именами в `native/core/tests/`, а Swift
-пока пользуется своими. Профили защиты Git — шаг 1.6
-[плана переноса на Windows](windows-plan.md).
+(`release_version`) и непрочитанную часть списка изменений (`changelog`) обе оболочки спрашивают у
+ядра. Профили защиты Git — шаг 1.6 [плана переноса на Windows](windows-plan.md).
 
 Файл приложение пишет так, как его пишет `JSONEncoder` с `.prettyPrinted` и `.sortedKeys`: отступ в два
 пробела, ` : ` между ключом и значением, `/` экранирована, в конце нет перевода строки. Пустой

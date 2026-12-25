@@ -101,7 +101,7 @@ final class SessionSupervisor {
     /// Codex's folders are searched, because a thread archived in ChatGPT.app takes its file
     /// with it and its row stays. On the main thread, which the locator warns against for a
     /// timer: a click is one search of a person's history, 77 ms for 2049 Claude transcripts in
-    /// a debug build (`TranscriptLocatorRules`).
+    /// a debug build (`TranscriptLocator`).
     func transcriptOfSession(_ snapshot: SessionSnapshot) -> URL? {
         if let found = transcripts.transcriptURL(forSessionWithID: snapshot.id) {
             return found
@@ -109,7 +109,7 @@ final class SessionSupervisor {
         let roots = TranscriptLocator.roots(for: snapshot.source, in: agentFolders).flatMap { root in
             snapshot.source == .codex ? [root, TranscriptLocator.codexArchivedSessions(inRoot: root)] : [root]
         }
-        return TranscriptLocatorRules.locate(
+        return TranscriptLocator.locate(
             sessionLabel: snapshot.facts.transcriptLabel, source: snapshot.source, roots: roots)
     }
 

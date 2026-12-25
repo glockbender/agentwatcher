@@ -4,9 +4,11 @@ import AgentWatchTestSupport
 import Foundation
 import XCTest
 
-/// The Swift side of `Fixtures/DesktopLink/links.json`: the link `DesktopSessionLink` builds for
-/// a Claude.app session identifier and for a Codex transcript, as text, or none. The Rust core's
-/// `desktop_session_link` checks itself against it (`native/core/tests/desktop_link_fixture.rs`).
+/// `Fixtures/DesktopLink/links.json`: the link the core answers over the bridge for a Claude.app
+/// session identifier and for a Codex transcript, as text, or none. The core checks itself against
+/// the same file (`native/core/tests/desktop_link_fixture.rs`). A Swift copy of the rule was
+/// compared with it until it was deleted; the two differed only on names Codex never writes —
+/// fullwidth digits and letters, and a character that joins the thread's first digit into one.
 ///
 /// The threads here are invented.
 /// `AGENT_WATCH_RECORD_FIXTURES=DesktopLinkFixtureTests swift test --filter
@@ -97,50 +99,20 @@ final class DesktopLinkFixtureTests: XCTestCase {
         ]
     }
 
-    /// The names the core answers otherwise, none of which Codex writes. Swift's
-    /// `Character.isHexDigit` takes fullwidth digits and letters, and the address then carries
-    /// them percent-encoded; the core takes ASCII alone. Swift counts the last 36 characters,
-    /// the core the last 36 bytes, so a prepended character that joins the thread's first digit
-    /// into one character hides the thread from Swift alone.
-    private static let knownDifferences: Set<String> = [
-        "rollout-０１９a２b３c-４d５e-７f６０-８a９b-０c１d２e３f４a５b.jsonl",
-        "rollout-019\u{FF41}2b3c-4d5e-7f60-8\u{FF41}9b-0c1d2e3f4\u{FF41}5b.jsonl",
-        "rollout-\u{0600}019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
-    ]
-
-    /// The bridge answers each case itself — a link or an explicit none, never a refusal — and
-    /// with what Swift built.
-    func testTheCoreAnswersEveryCaseAsSwiftDoes() throws {
-        for id in Self.desktopSessionIDs {
-            let answer = try XCTUnwrap(DesktopLinkCore.link(.claude(desktopSessionID: id)), id)
-            XCTAssertEqual(answer.link, DesktopSessionLink.claude(desktopSessionID: id)?.absoluteString, id)
-        }
-        var differences: Set<String> = []
-        for transcript in Self.transcripts {
-            let file = URL(fileURLWithPath: "/Users/someone/.codex/sessions/2026/10/07/\(transcript.fileName)")
-            let label = HookCaptureRedactor.label(forRawIdentifier: transcript.labelOf)
-            let answer = try XCTUnwrap(
-                DesktopLinkCore.link(
-                    .codex(transcriptStem: file.deletingPathExtension().lastPathComponent, sessionLabel: label)))
-            if answer.link != DesktopSessionLink.codex(transcript: file, sessionLabel: label)?.absoluteString {
-                differences.insert(transcript.fileName)
-            }
-        }
-        XCTAssertEqual(differences, Self.knownDifferences)
-    }
-
     func testEveryLinkIsWhatWasRecorded() throws {
         let recording = Recording(
-            claude: Self.desktopSessionIDs.map {
-                ClaudeCase(desktopSessionID: $0, link: DesktopSessionLink.claude(desktopSessionID: $0)?.absoluteString)
+            claude: try Self.desktopSessionIDs.map {
+                let answer = try XCTUnwrap(DesktopLinkCore.link(.claude(desktopSessionID: $0)), $0)
+                return ClaudeCase(desktopSessionID: $0, link: answer.link)
             },
-            codex: Self.transcripts.map { transcript in
+            codex: try Self.transcripts.map { transcript in
                 let file = URL(fileURLWithPath: "/Users/someone/.codex/sessions/2026/10/07/\(transcript.fileName)")
                 let label = HookCaptureRedactor.label(forRawIdentifier: transcript.labelOf)
+                let stem = file.deletingPathExtension().lastPathComponent
+                let answer = try XCTUnwrap(
+                    DesktopLinkCore.link(.codex(transcriptStem: stem, sessionLabel: label)), transcript.fileName)
                 return CodexCase(
-                    fileName: transcript.fileName, stem: file.deletingPathExtension().lastPathComponent,
-                    sessionLabel: label,
-                    link: DesktopSessionLink.codex(transcript: file, sessionLabel: label)?.absoluteString)
+                    fileName: transcript.fileName, stem: stem, sessionLabel: label, link: answer.link)
             })
         let bytes = try FixtureFile.encoder().encode(recording)
         try FixtureFile.assertRecorded(bytes, at: Self.fixture, of: Self.self)

@@ -1,4 +1,4 @@
-import AgentWatchCore
+import AgentWatchCoreBridge
 import Darwin
 import Foundation
 
@@ -17,8 +17,7 @@ public enum LocalControlSender {
         to socketPath: String,
         onFirstFailure: (() -> Void)? = nil
     ) -> Bool {
-        let request = LocalAgentWatchControl.revealExistingInstanceRequest()
-        guard var message = try? JSONEncoder().encode(request) else {
+        guard var message = try? JSONEncoder().encode(LocalControl.revealRequest) else {
             return false
         }
         message.append(0x0A)

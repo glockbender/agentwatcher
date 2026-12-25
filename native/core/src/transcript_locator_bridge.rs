@@ -5,21 +5,30 @@
 //! search is no longer wanted — so it asks about names, one root's at a time, and resolves only
 //! a file whose name already matched before asking which root it belongs to.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::transcript_locator::{root_containing, transcript_label};
+use crate::transcript_locator::{root_containing, transcript_label, unique_matches};
 use crate::wire::AgentSource;
 
 #[derive(Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
 pub(crate) enum Rule {
-    /// Which of these file names, by their place in the list, are the transcript of the session
-    /// with this label: the answer is a few numbers, whatever the size of the folder.
+    /// Which of these file names, by their place in the list, are the transcript of one of these
+    /// sessions: the answer is a few numbers, whatever the size of the folder.
     Matching {
         source: AgentSource,
-        label: String,
+        labels: BTreeSet<String>,
         names: Vec<String>,
+    },
+    /// The one transcript of each session among the files under these roots, as the places of its
+    /// root and of the file under it. A session whose transcript was found twice has none.
+    UniqueMatches {
+        source: AgentSource,
+        labels: BTreeSet<String>,
+        searched: Vec<Searched>,
     },
     /// Which of these roots holds the file, each as the components of its canonical path, the
     /// system's root first.
@@ -30,20 +39,63 @@ pub(crate) enum Rule {
     },
 }
 
+/// One root and the files under it, each as the components of its canonical path.
+#[derive(Deserialize)]
+pub(crate) struct Searched {
+    root: Vec<String>,
+    files: Vec<Vec<String>>,
+}
+
+/// A file's path with its place among the ones asked about.
+struct Placed<'a> {
+    path: &'a [String],
+    place: [usize; 2],
+}
+
+impl AsRef<[String]> for Placed<'_> {
+    fn as_ref(&self) -> &[String] {
+        self.path
+    }
+}
+
 pub(crate) fn answer(rule: Rule) -> Value {
     match rule {
         Rule::Matching {
             source,
-            label,
+            labels,
             names,
         } => json!(
             names
                 .iter()
                 .enumerate()
-                .filter(|(_, name)| transcript_label(name, source).as_deref() == Some(&label))
-                .map(|(index, _)| index)
+                .filter(|(_, name)| {
+                    transcript_label(name, source).is_some_and(|label| labels.contains(&label))
+                })
+                .map(|(place, _)| place)
                 .collect::<Vec<_>>()
         ),
+        Rule::UniqueMatches {
+            source,
+            labels,
+            searched,
+        } => {
+            let listed = searched.iter().enumerate().map(|(root_place, root)| {
+                let files = root.files.iter().enumerate();
+                (
+                    &root.root,
+                    files.map(move |(file_place, path)| Placed {
+                        path,
+                        place: [root_place, file_place],
+                    }),
+                )
+            });
+            json!(
+                unique_matches(&labels, source, listed)
+                    .into_iter()
+                    .map(|(label, found)| (label, found.place))
+                    .collect::<BTreeMap<_, _>>()
+            )
+        }
         Rule::RootContaining {
             source,
             file,
@@ -68,7 +120,7 @@ mod tests {
     fn only_a_transcript_named_for_the_session_matches() {
         let session = "bfe119e1-b5de-45e1-9035-d58c671803d0";
         let answer = ask(&json!({ "rule": "matching", "source": "claude",
-            "label": crate::capture::label_for_raw_identifier(session), "names": [
+            "labels": [crate::capture::label_for_raw_identifier(session)], "names": [
             "agent-1234.jsonl",
             format!("{session}.jsonl"),
             format!("{session}.json"),
@@ -95,5 +147,33 @@ mod tests {
             json!(1)
         );
         assert_eq!(ask_root(json!([["/", "o", "projects"]])), Value::Null);
+    }
+
+    #[test]
+    fn a_session_with_two_transcripts_has_none() {
+        let names = [
+            "bfe119e1-b5de-45e1-9035-d58c671803d0",
+            "8e341560-0990-4ff5-89d9-02ad3ae9e315",
+        ];
+        let labels = names.map(crate::capture::label_for_raw_identifier);
+        let file =
+            |root: &str, name: &str| json!(["/", root, "projects", "p", format!("{name}.jsonl")]);
+
+        assert_eq!(
+            ask(
+                &json!({ "rule": "matching", "source": "claude", "labels": [labels[1]],
+                "names": [format!("{}.jsonl", names[0]), format!("{}.jsonl", names[1]), "x.jsonl"] })
+            ),
+            Some(json!([1]))
+        );
+        assert_eq!(
+            ask(
+                &json!({ "rule": "uniqueMatches", "source": "claude", "labels": labels, "searched": [
+                { "root": ["/", "a", "projects"], "files": [file("a", names[0])] },
+                { "root": ["/", "b", "projects"], "files": [file("b", names[0]), file("b", names[1])] },
+            ] })
+            ),
+            Some(json!({ labels[1].clone(): [1, 1] }))
+        );
     }
 }

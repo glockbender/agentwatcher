@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -59,11 +60,10 @@ final class ProjectSessionLookupTests: XCTestCase {
         XCTAssertFalse(ProjectSessionLookup.isCandidate(served), "it has no window of the application's")
 
         XCTAssertEqual(lookup.openWorkingFolders(of: [session(.codex, phase: .sessionClosed)]), [])
-        XCTAssertEqual(named.link, DesktopSessionLink.codex(transcript: file, sessionLabel: row.facts.transcriptLabel))
+        let threadLink = URL(string: "codex://threads/\(thread)")
+        XCTAssertEqual(named.link, threadLink)
         XCTAssertEqual(lookup.location(of: row)?.directory?.path, home.path)
-        XCTAssertEqual(
-            lookup.location(of: row)?.link,
-            DesktopSessionLink.codex(transcript: file, sessionLabel: row.facts.transcriptLabel))
+        XCTAssertEqual(lookup.location(of: row)?.link, threadLink)
         XCTAssertNil(lookup.location(of: session(.codex, phase: .sessionClosed)))
         try metadata(UUID().uuidString)
         XCTAssertNil(lookup.location(of: row)?.directory)
@@ -132,7 +132,7 @@ final class ProjectSessionLookupTests: XCTestCase {
         XCTAssertEqual(lookup.location(of: row)?.directory?.path, folder.path)
         XCTAssertEqual(
             try XCTUnwrap(lookup.location(of: row)).link,
-            try XCTUnwrap(DesktopSessionLink.claude(desktopSessionID: "local_example")))
+            URL(string: "claude://code/continue?session=local_example"))
         try record("other-session", seconds: 1_000)
         XCTAssertNil(lookup.location(of: row))
         try record(thread, seconds: 50)

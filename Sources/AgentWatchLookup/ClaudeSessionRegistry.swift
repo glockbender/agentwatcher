@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// Claude Code's own records of the processes it runs, `~/.claude/sessions/<pid>.json`, read
@@ -42,15 +43,14 @@ public struct ClaudeSessionRegistry: Sendable {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: URL = AgentWatchPaths.homeDirectory()
     ) -> [URL] {
-        [
-            directory(
-                inFolder: AgentFolders.reportingFolder(
-                    source: .claude, transcriptPath: nil, environment: environment, home: home))
-        ]
+        let named = environment[AgentFolders.variableName(for: .claude)].flatMap {
+            $0.hasPrefix("/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil
+        }
+        return [directory(inFolder: named ?? AgentFolders.defaultFolder(for: .claude, home: home))]
     }
 
     public static func directory(inFolder folder: URL) -> URL {
-        folder.appendingPathComponent("sessions", isDirectory: true)
+        folder.appendingPathComponent(SessionFilesCore.claudeRecordsFolder, isDirectory: true)
     }
 
     /// Whether a record says this live process is one of Claude Code's.
@@ -102,17 +102,9 @@ public struct ClaudeSessionRegistry: Sendable {
     private static func record(
         in file: URL, ofLiveProcess processID: Int32, startTime: (Int32) -> Date?
     ) -> ClaudeSessionRecord? {
-        guard
-            let data = try? Data(contentsOf: file),
-            let record = ClaudeSessionRecord(data: data),
-            record.processID == processID,
-            let recordedStart = record.startedAt,
-            let kernelStart = startTime(processID),
-            ClaudeSessionRecord.starts(recordedStart, match: kernelStart)
-        else {
-            return nil
+        (try? Data(contentsOf: file)).flatMap {
+            ClaudeSessionRecord($0, ofLiveProcess: processID, startedAt: startTime(processID))
         }
-        return record
     }
 
     /// Every process a record speaks for — one listing per folder holding a dozen files,
