@@ -269,7 +269,9 @@ final class MenuBarIconTests: XCTestCase {
         view.show(MenuBarIconCell.cells(for: SessionAttentionCounts(needsPerson: 4, working: 3, done: 0, quiet: 0)))
         let after = try XCTUnwrap(view.breathBeginTimes.first)
 
-        XCTAssertEqual(before, after, accuracy: 0.001, "the breath started over")
+        // Whole periods apart, not equal: on a busy machine one may end between the two drawings.
+        let periods = (after - before) / (try XCTUnwrap(view.breathPeriods.first))
+        XCTAssertEqual(periods, periods.rounded(), accuracy: 0.001, "the breath started over")
     }
 
     // MARK: - reading the pixels back
