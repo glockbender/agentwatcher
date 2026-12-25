@@ -7,12 +7,34 @@ import Foundation
 /// which without an answer writes nothing (ADR-0071).
 public enum AgentInstallCore {
     private struct Words: Decodable {
-        let pluginName: String
+        let pluginFolder, pluginManifest, pluginHooks: [String]
+        let codexHooks: String
     }
 
-    /// The folder of the plugin Claude Code gets, under its `skills`.
-    public static let pluginName = RustCore.require(Question(rule: Rule(rule: "words")), answering: Words.self)
-        .pluginName
+    private static let words = RustCore.require(Question(rule: Rule(rule: "words")), answering: Words.self)
+
+    /// The plugin Claude Code gets, in one of Claude's folders.
+    public static func pluginFolder(in folder: URL) -> URL {
+        words.pluginFolder.reduce(folder) { $0.appendingPathComponent($1, isDirectory: true) }
+    }
+
+    public static func pluginManifest(in folder: URL) -> URL {
+        file(words.pluginManifest, in: pluginFolder(in: folder))
+    }
+
+    public static func pluginHooks(in folder: URL) -> URL {
+        file(words.pluginHooks, in: pluginFolder(in: folder))
+    }
+
+    /// Codex's hooks, in one of Codex's folders.
+    public static func codexHooks(in folder: URL) -> URL {
+        file([words.codexHooks], in: folder)
+    }
+
+    private static func file(_ names: [String], in folder: URL) -> URL {
+        names.dropLast().reduce(folder) { $0.appendingPathComponent($1, isDirectory: true) }
+            .appendingPathComponent(names.last ?? "", isDirectory: false)
+    }
 
     // MARK: - What a file says
 
@@ -116,6 +138,59 @@ public enum AgentInstallCore {
         }
     }
 
+    /// One folder of an agent, links resolved: the folder, what installing puts in it, and the
+    /// profile Git protection's hook is in.
+    public struct Place: Encodable, Equatable, Sendable {
+        public let folder, hooks, profile: String
+
+        public init(folder: String, hooks: String, profile: String) {
+            (self.folder, self.hooks, self.profile) = (folder, hooks, profile)
+        }
+    }
+
+    /// Whether a folder is one of the agent's already. All are canonical paths.
+    public static func isListed(_ folder: String, known: [String]) -> Bool? {
+        ask(Rule(rule: "isListed", known: .paths(known), folder: folder), Bool.self)
+    }
+
+    /// What becomes of a file in a folder that leaves the list. `sharedWith` is the place, among
+    /// the known folders, of one that uses the file too, when the log says so.
+    public struct Leaving: Decodable, Equatable, Sendable {
+        public let takeOut: Bool
+        public let sharedWith: Int?
+    }
+
+    public enum Forgetting: Equatable, Sendable {
+        /// The default folder is never forgotten.
+        case nothing
+        /// `kept` are the places of the listed folders that stay listed.
+        case forget(hooks: Leaving, profile: Leaving, kept: [Int])
+    }
+
+    /// What taking `place` off the list comes to. `known` holds every folder of the agent, the
+    /// default one first; `listed` the canonical path of every entry of the list.
+    public static func forgetting(_ place: Place, known: [Place], listed: [String]) -> Forgetting? {
+        let rule = Rule(rule: "forgetting", known: .places(known), place: place, listed: listed)
+        guard let answer = ask(rule, ForgettingAnswer.self) else { return nil }
+        guard let kept = answer.kept else { return .nothing }
+        guard let hooks = answer.hooks, let profile = answer.profile else { return nil }
+        return .forget(hooks: hooks, profile: profile, kept: kept)
+    }
+
+    /// What is done with the app's hooks in a folder that leaves the list.
+    public enum HooksLeaving: String, Decodable, Sendable {
+        case remove
+        /// None are there, but a removal that stopped halfway may have left the plugin's folder.
+        case clearRemains
+        case nothing
+        /// Never written over: the file stays, and the log says so.
+        case leaveUnread
+    }
+
+    public static func hooksLeaving(_ state: ToolingInstallationState, of source: AgentSource) -> HooksLeaving? {
+        ask(Rule(rule: "hooksLeaving", agent: source.rawValue, state: .init(state)), HooksLeaving.self)
+    }
+
     /// The reason in words, naming the file or folder.
     public static func text(of failure: Failure, at path: String) -> String? {
         ask(Rule(rule: "failure", failure: failure.rawValue, path: path), String.self)
@@ -153,6 +228,23 @@ public enum AgentInstallCore {
 
     private static func ask<Answer: Decodable>(_ rule: Rule, _ answer: Answer.Type) -> Answer? {
         RustCore.ask(Question(rule: rule), answering: answer)
+    }
+
+    private struct ForgettingAnswer: Decodable {
+        let hooks, profile: Leaving?
+        let kept: [Int]?
+    }
+
+    private enum Known: Encodable {
+        case paths([String])
+        case places([Place])
+
+        func encode(to encoder: any Encoder) throws {
+            switch self {
+            case .paths(let paths): try paths.encode(to: encoder)
+            case .places(let places): try places.encode(to: encoder)
+            }
+        }
     }
 
     private struct SendersAnswer: Decodable {
@@ -201,6 +293,10 @@ public enum AgentInstallCore {
         var file: String?
         var at: Double?
         var attempt: Int?
+        var known: Known?
+        var folder: String?
+        var place: Place?
+        var listed: [String]?
     }
 
     private struct LineForm: Encodable {

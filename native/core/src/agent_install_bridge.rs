@@ -8,12 +8,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agent_install::{
-    CLAUDE_PLUGIN_NAME, HookDelivery, HooksFileChange, Unreadable, adding_our_hooks, backup_name,
-    change_codex_hooks, claude_hooks_document, claude_plugin_manifest, configuration_file, hooks,
-    installation_state, is_our_plugin_manifest, read_codex_hooks_file, read_hooks_file,
-    removing_our_hooks, sender_paths,
+    CLAUDE_PLUGIN_FOLDER, CLAUDE_PLUGIN_HOOKS, CLAUDE_PLUGIN_MANIFEST, CODEX_HOOKS_FILE,
+    HookDelivery, HooksFileChange, Unreadable, adding_our_hooks, backup_name, change_codex_hooks,
+    claude_hooks_document, claude_plugin_manifest, configuration_file, hooks, installation_state,
+    is_our_plugin_manifest, read_codex_hooks_file, read_hooks_file, removing_our_hooks,
+    sender_paths,
 };
 use crate::json::JsonValue;
+use crate::listed_folders::{
+    Forgetting, HooksLeaving, Leaving, Place, forgetting, hooks_leaving, is_listed,
+};
 use crate::memory_files::moment_at;
 use crate::tooling_bridge::{state_form, state_of};
 use crate::tooling_changes::{Failure, Line, Step, failed_in_the_log, failed_on_the_page, step};
@@ -22,7 +26,9 @@ use crate::wire::AgentSource;
 #[derive(Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
 pub(crate) enum Rule {
-    /// `{"pluginName": …}`: the folder of the plugin Claude Code gets.
+    /// Where the app's files lie in an agent's folder, name by name: `{"pluginFolder": […],
+    /// "pluginManifest": […], "pluginHooks": […], "codexHooks": …}`. The plugin's two are inside
+    /// its folder.
     Words,
     /// The plugin's two files: `{"manifest": …, "hooks": …}`.
     ClaudePlugin { sender: String },
@@ -43,6 +49,19 @@ pub(crate) enum Rule {
         exists: bool,
         allows_removal: bool,
     },
+    /// Whether a folder is one of the agent's already. All are canonical paths.
+    IsListed { folder: String, known: Vec<String> },
+    /// What taking a folder off the list comes to: `{"hooks": …, "profile": …, "kept": […]}`, each
+    /// file `{"takeOut": true}` or `{"takeOut": false, "sharedWith": …}` with a place in `known`
+    /// when the log says so. `{"kept": null}` for the default folder, `known`'s first.
+    Forgetting {
+        place: PlaceForm,
+        known: Vec<PlaceForm>,
+        listed: Vec<String>,
+    },
+    /// What is done with the hooks in such a folder: `remove`, `clearRemains`, `nothing` or
+    /// `leaveUnread`.
+    HooksLeaving { agent: AgentSource, state: Value },
     /// A reason in words.
     Failure { failure: FailureName, path: String },
     /// `{"page": …, "log": …}` about a change that failed for `reason`.
@@ -51,6 +70,23 @@ pub(crate) enum Rule {
     Line { agent: AgentSource, line: LineForm },
     /// The name of a copy of `file` made `at` seconds after 2001 began; `attempt` counts from one.
     BackupName { file: String, at: f64, attempt: u32 },
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PlaceForm {
+    folder: String,
+    hooks: String,
+    profile: String,
+}
+
+impl PlaceForm {
+    fn place(&self) -> Place<'_> {
+        Place {
+            folder: &self.folder,
+            hooks: &self.hooks,
+            profile: &self.profile,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -107,7 +143,12 @@ impl LineForm {
 
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
     Some(match rule {
-        Rule::Words => json!({ "pluginName": CLAUDE_PLUGIN_NAME }),
+        Rule::Words => json!({
+            "pluginFolder": CLAUDE_PLUGIN_FOLDER,
+            "pluginManifest": CLAUDE_PLUGIN_MANIFEST,
+            "pluginHooks": CLAUDE_PLUGIN_HOOKS,
+            "codexHooks": CODEX_HOOKS_FILE,
+        }),
         Rule::ClaudePlugin { sender } => json!({
             "manifest": file_text(&claude_plugin_manifest())?,
             "hooks": file_text(&claude_hooks_document(&sender, &hooks(AgentSource::Claude)))?,
@@ -143,6 +184,23 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 Step::Refuse(failure) => failure_name(failure),
             }
         ),
+        Rule::IsListed { folder, known } => json!(is_listed(&folder, &texts(&known))),
+        Rule::Forgetting {
+            place,
+            known,
+            listed,
+        } => {
+            let known: Vec<_> = known.iter().map(PlaceForm::place).collect();
+            forgetting_form(forgetting(&place.place(), &known, &texts(&listed)).as_ref())
+        }
+        Rule::HooksLeaving { agent, state } => {
+            json!(match hooks_leaving(&state_of(&state)?, agent) {
+                HooksLeaving::Remove => "remove",
+                HooksLeaving::ClearRemains => "clearRemains",
+                HooksLeaving::Nothing => "nothing",
+                HooksLeaving::LeaveUnread => "leaveUnread",
+            })
+        }
         Rule::Failure { failure, path } => json!(
             match failure {
                 FailureName::NotOurs => Failure::NotOurs,
@@ -162,6 +220,22 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             json!(backup_name(&file, moment_at(at)?, attempt)?)
         }
     })
+}
+
+fn texts(all: &[String]) -> Vec<&str> {
+    all.iter().map(String::as_str).collect()
+}
+
+fn forgetting_form(forgetting: Option<&Forgetting>) -> Value {
+    let form = |leaving| match leaving {
+        Leaving::TakeOut => json!({ "takeOut": true }),
+        Leaving::SharedWith(other) => json!({ "takeOut": false, "sharedWith": other }),
+        Leaving::SaidAlready => json!({ "takeOut": false }),
+    };
+    forgetting.map_or_else(
+        || json!({ "kept": null }),
+        |all| json!({ "hooks": form(all.hooks), "profile": form(all.profile), "kept": all.kept }),
+    )
 }
 
 const fn failure_name(failure: Failure) -> &'static str {
@@ -309,6 +383,35 @@ mod tests {
         assert_eq!(removed["backUp"], json!(true));
         assert_eq!(change(true, None, b"{}"), json!({ "unchanged": true }));
         assert_eq!(change(true, None, b"{"), json!({ "unreadable": true }));
+    }
+
+    #[test]
+    fn a_folder_that_leaves_the_list_is_told_file_by_file() {
+        let place = |folder: &str, profile: &str| json!({ "folder": folder, "hooks": format!("{folder}/plugin"), "profile": profile });
+        let forgetting = |folder: Value| {
+            ask(
+                &json!({ "rule": "forgetting", "place": folder, "listed": ["/w", "/o"],
+                "known": [place("/h", "/h/s"), place("/w", "/h/s")] }),
+            )
+        };
+        assert_eq!(
+            forgetting(place("/w", "/h/s")),
+            json!({ "hooks": { "takeOut": true },
+                "profile": { "takeOut": false, "sharedWith": 0 }, "kept": [1] })
+        );
+        assert_eq!(forgetting(place("/h", "/h/s")), json!({ "kept": null }));
+        assert_eq!(
+            ask(&json!({ "rule": "isListed", "folder": "/w", "known": ["/h", "/w"] })),
+            json!(true)
+        );
+        assert_eq!(
+            ask(&json!({ "rule": "hooksLeaving", "agent": "claude",
+                "state": { "kind": "absent" } })),
+            json!("clearRemains")
+        );
+        let words = ask(&json!({ "rule": "words" }));
+        assert_eq!(words["pluginFolder"], json!(["skills", "agent-watch"]));
+        assert_eq!(words["codexHooks"], json!("hooks.json"));
     }
 
     #[test]

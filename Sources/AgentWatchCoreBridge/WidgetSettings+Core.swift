@@ -169,6 +169,17 @@ public enum WidgetSettingsCore {
         RustCore.ask(Envelope(Rule(rule: "write", settings: settings, change: change)), answering: Write?.self)
     }
 
+    /// The values the settings file holds, or `nil` for bytes that are no settings file, and
+    /// without an answer.
+    public static func values(inFile data: Data) -> [String: JSONValue]? {
+        RustCore.ask(["op": "readSettingsFile"], about: data, answering: [String: JSONValue]?.self) ?? nil
+    }
+
+    /// The file's bytes for these values. Without an answer nothing is written.
+    public static func file(holding values: [String: JSONValue]) -> Data? {
+        RustCore.ask(Envelope(FileText(settings: values)), answering: String.self).map { Data($0.utf8) }
+    }
+
     /// The name a settings file that does not read is kept under, beside it: the moment as a
     /// backup's and `id` as Foundation spells it.
     public static func unreadableFileName(_ fileName: String, at moment: Date, id: UUID) -> String? {
@@ -251,6 +262,11 @@ public enum WidgetSettingsCore {
     private struct FrameWrites: Encodable {
         let rule = "frameWrites"
         let change: FrameChange
+    }
+
+    private struct FileText: Encodable {
+        let rule = "fileText"
+        let settings: [String: JSONValue]
     }
 
     private struct Envelope<Question: Encodable>: Encodable {

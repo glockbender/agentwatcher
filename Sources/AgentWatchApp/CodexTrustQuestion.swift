@@ -58,7 +58,7 @@ struct CodexTrustQuestion: Sendable {
 
     func questionText(_ hooks: [Hook]) -> String? {
         CodexTrustCore.questionText(
-            hooks, senderPath: senderPath, executor: gitScript, file: folder.appendingPathComponent("hooks.json").path)
+            hooks, senderPath: senderPath, executor: gitScript, file: AgentInstallCore.codexHooks(in: folder).path)
     }
 
     private static var noAnswer: Problem { CodexTrustCore.problem(.noAnswer) }
@@ -75,7 +75,7 @@ struct CodexTrustQuestion: Sendable {
 
     private func list(_ server: Server) throws(Problem) -> [Hook] {
         let listing = try server.request(.list(folder: folder.path))
-        let own = AgentFolders.canonicalPath(of: folder.appendingPathComponent("hooks.json"))
+        let own = AgentFolders.canonicalPath(of: AgentInstallCore.codexHooks(in: folder))
         let files = (CodexTrustCore.listedFiles(in: listing) ?? []).filter {
             AgentFolders.canonicalPath(of: URL(fileURLWithPath: $0)) == own
         }

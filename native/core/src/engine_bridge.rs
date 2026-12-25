@@ -979,14 +979,17 @@ enum Reading {
     /// What `agents-heard.json` says, in the form the shell holds (`heard_bridge::read`).
     #[serde(rename = "readAgentsHeard")]
     ReadAgentsHeard,
-    /// Claude's plan limits in a `.claude.json` (`claude_usage::limits_in_config_file`), `null`
-    /// when it holds none the app can trust.
+    /// What one reading of a `.claude.json` brought (`claude_usage::read_config_file`):
+    /// `{"limits": …, "isWhole": …}`.
     #[serde(rename = "readClaudeUsage")]
     ReadClaudeUsage { now: f64 },
     /// What a line of Claude Code's output says to the `get_usage` request named `id`
     /// (`claude_usage_bridge`).
     #[serde(rename = "readClaudeUsageReply")]
     ClaudeUsageReply { id: String, now: f64 },
+    /// The settings file (`settings_bridge::read_file`).
+    #[serde(rename = "readSettingsFile")]
+    ReadSettingsFile,
     /// The file an agent's hooks stand in (`agent_install_bridge`).
     #[serde(rename = "agentInstallFile")]
     AgentInstall {
@@ -1073,6 +1076,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
         Reading::GitRules { reading } => git_rules_bridge::read(reading, bytes)?,
+        Reading::ReadSettingsFile => settings_bridge::read_file(bytes),
         Reading::AgentInstall { reading } => agent_install_bridge::read(reading, bytes)?,
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
         Reading::GitOutput { reading } => working_copies_bridge::read(&reading, bytes),

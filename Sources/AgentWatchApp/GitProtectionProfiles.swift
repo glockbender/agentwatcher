@@ -45,24 +45,25 @@ private struct GitProtectionProfile: View {
     }
 
     private var color: Color {
-        switch state {
-        case .registered: .green
-        case .needsRepair: .orange
-        case .absent, nil: .secondary
+        switch row.tone {
+        case .good: .green
+        case .warning: .orange
+        case .plain: .secondary
         }
     }
 
-    private var action: GitHookInstaller.Action {
-        state == nil ? .status : .install
-    }
-
-    /// What the row offers about Codex's trust in the hook: only a hook that is there.
-    private var trust: CodexTrust.Offer {
-        source == .codex && state == .registered ? codexTrust.offer(for: profile, .gitProtection) : .unavailable
+    private func press(_ press: GitRulesCore.Profile.Press) {
+        switch press {
+        case .askToRemove: confirmsRemoval = true
+        case .install: start(.install)
+        case .readAgain: start(.status)
+        case .nothing: break
+        }
     }
 
     var body: some View {
         let row = row
+        let trust = row.speaksOfTrust ? codexTrust.offer(for: profile, .gitProtection) : .unavailable
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -85,9 +86,7 @@ private struct GitProtectionProfile: View {
                         .help(CodexTrustCore.words.hint)
                 }
                 if let button = row.button {
-                    Button(button) {
-                        if state == .registered { confirmsRemoval = true } else { start(action) }
-                    }
+                    Button(button) { press(row.press) }
                 } else {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                 }

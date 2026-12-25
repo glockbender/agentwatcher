@@ -14,6 +14,7 @@ use crate::geometry::{Point, Size};
 use crate::json::JsonValue;
 use crate::ordering::{SessionBlock, SessionOrder};
 use crate::session::SessionAttention;
+use crate::settings_file::{read_settings, settings_file, unreadable_file_name};
 use crate::widget_frame;
 use crate::widget_settings::{
     self, ClosedSessionRetention, MenuBarIconStyle, SettingWrite, WaitingBeaconScope,
@@ -57,6 +58,10 @@ pub(crate) enum Rule {
     },
     /// What a placement, a size chosen by hand or a reset writes into the file.
     FrameWrites { change: FrameChange },
+    /// The file's text for the values it is to hold (`settings_file::settings_file`).
+    FileText {
+        settings: BTreeMap<String, JsonValue>,
+    },
     /// The name a file that does not read is kept under (`settings_file::unreadable_file_name`):
     /// the clock and the id are the app's.
     #[serde(rename_all = "camelCase")]
@@ -65,6 +70,11 @@ pub(crate) enum Rule {
         at: f64,
         id: [u8; 16],
     },
+}
+
+/// The values the settings file holds, `null` for bytes that are no settings file.
+pub(crate) fn read_file(bytes: &[u8]) -> Value {
+    json!(read_settings(bytes))
 }
 
 /// `widgetSettingRule`: the rule's answer, or `None` when it refuses.
@@ -95,13 +105,14 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             }))
         }
         Rule::FrameWrites { change } => Some(change.writes()),
-        Rule::UnreadableFileName { file_name, at, id } => {
-            Some(json!(crate::settings_file::unreadable_file_name(
-                &file_name,
-                crate::engine_bridge::moment(at)?,
-                id
-            )?))
+        Rule::FileText { settings } => {
+            Some(json!(String::from_utf8(settings_file(settings)?).ok()?))
         }
+        Rule::UnreadableFileName { file_name, at, id } => Some(json!(unreadable_file_name(
+            &file_name,
+            crate::engine_bridge::moment(at)?,
+            id
+        )?)),
     }
 }
 
@@ -369,6 +380,23 @@ mod tests {
     fn write(settings: &Value, change: &Value) -> Option<Value> {
         ask(&json!({ "op": "widgetSettingRule",
             "rule": { "rule": "write", "settings": settings, "change": change } }))
+    }
+
+    #[test]
+    fn the_file_is_read_and_written_whole() {
+        let read = |bytes: &[u8]| {
+            let answer = crate::engine_bridge::query_about(br#"{"op":"readSettingsFile"}"#, bytes);
+            serde_json::from_slice::<Value>(&answer.unwrap()).unwrap()["result"].clone()
+        };
+        let text = ask(&json!({ "op": "widgetSettingRule", "rule": {
+            "rule": "fileText", "settings": { "widgetScale": 1.25, "lockWidgetSize": true } } }))
+        .unwrap();
+        assert_eq!(
+            read(text.as_str().unwrap().as_bytes()),
+            json!({ "widgetScale": 1.25, "lockWidgetSize": true })
+        );
+        assert_eq!(read(b"{}"), json!({}));
+        assert_eq!(read(b"{"), Value::Null);
     }
 
     #[test]

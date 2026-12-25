@@ -831,6 +831,30 @@ impl ProfileHook {
         }
     }
 
+    /// How the row's mark is coloured.
+    pub const fn tone(self) -> HookTone {
+        match self {
+            Self::Registered => HookTone::Good,
+            Self::NeedsRepair => HookTone::Warning,
+            Self::Absent | Self::Checking | Self::Unavailable => HookTone::Plain,
+        }
+    }
+
+    /// What the row's button does.
+    pub const fn press(self) -> HookPress {
+        match self {
+            Self::Registered => HookPress::AskToRemove,
+            Self::NeedsRepair | Self::Absent => HookPress::Install,
+            Self::Unavailable => HookPress::ReadAgain,
+            Self::Checking => HookPress::Nothing,
+        }
+    }
+
+    /// Whether the row says anything of Codex's trust in the hook: only of a hook that is there.
+    pub fn speaks_of_trust(self, codex: bool) -> bool {
+        codex && self == Self::Registered
+    }
+
     /// The line under the row, for the agent the profile is of.
     pub fn note(self, codex: bool) -> Option<&'static str> {
         match self {
@@ -844,6 +868,22 @@ impl ProfileHook {
             _ => None,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookTone {
+    Good,
+    Warning,
+    Plain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookPress {
+    /// The removal is asked about first.
+    AskToRemove,
+    Install,
+    ReadAgain,
+    Nothing,
 }
 
 /// The Windows switch of ADR-0037, which the Mac page does not have: it lets voice control and

@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::git_rules::{
-    self, CheckLevel, DefaultRule, DeletionPreview, GitRules, Operation, ProfileHook, RuleChange,
-    RulesError, editor_level, editor_levels, saved_rule, typed_patterns,
+    self, CheckLevel, DefaultRule, DeletionPreview, GitRules, HookPress, HookTone, Operation,
+    ProfileHook, RuleChange, RulesError, editor_level, editor_levels, saved_rule, typed_patterns,
 };
 use crate::wire::AgentSource;
 
@@ -300,11 +300,24 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 "unavailable" => ProfileHook::Unavailable,
                 _ => return None,
             };
+            let codex = source == AgentSource::Codex;
             json!({
                 "client": source.shown_name(),
+                "tone": match hook.tone() {
+                    HookTone::Good => "good",
+                    HookTone::Warning => "warning",
+                    HookTone::Plain => "plain",
+                },
+                "press": match hook.press() {
+                    HookPress::AskToRemove => "askToRemove",
+                    HookPress::Install => "install",
+                    HookPress::ReadAgain => "readAgain",
+                    HookPress::Nothing => "nothing",
+                },
+                "speaksOfTrust": hook.speaks_of_trust(codex),
                 "status": hook.status(),
                 "button": hook.button(),
-                "note": hook.note(source == AgentSource::Codex),
+                "note": hook.note(codex),
                 "removeMessage": git_rules::remove_hook_message(source.shown_name()),
             })
         }
@@ -678,6 +691,21 @@ mod tests {
             row("codex", "registered").unwrap()["note"]
         );
         assert_eq!(row("codex", "checking").unwrap()["button"], Value::Null);
+        for (hook, tone, press) in [
+            ("registered", "good", "askToRemove"),
+            ("needsRepair", "warning", "install"),
+            ("absent", "plain", "install"),
+            ("unavailable", "plain", "readAgain"),
+            ("checking", "plain", "nothing"),
+        ] {
+            let codex = row("codex", hook).unwrap();
+            assert_eq!(
+                (&codex["tone"], &codex["press"]),
+                (&json!(tone), &json!(press))
+            );
+            assert_eq!(codex["speaksOfTrust"], hook == "registered");
+            assert_eq!(row("claude", hook).unwrap()["speaksOfTrust"], false);
+        }
         assert_eq!(row("codex", "elsewhere"), None);
         assert_eq!(row("nobody", "absent"), None);
     }

@@ -119,7 +119,15 @@ public enum GitRulesCore {
 
     /// What a profile's row says of its Git hook.
     public struct Profile: Decodable, Sendable {
+        public enum Tone: String, Decodable, Sendable { case good, warning, plain }
+        /// What the button does; a removal is asked about first.
+        public enum Press: String, Decodable, Sendable { case askToRemove, install, readAgain, nothing }
+
         public let client: String
+        public let tone: Tone
+        public let press: Press
+        /// Whether the row says anything of Codex's trust in the hook.
+        public let speaksOfTrust: Bool
         public let status: String
         public let button: String?
         public let note: String?

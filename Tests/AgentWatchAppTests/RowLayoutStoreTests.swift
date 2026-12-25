@@ -221,11 +221,12 @@ final class RowLayoutStoreTests: XCTestCase {
         XCTAssertEqual(preferences.flag(forKey: "rowLayout.reservesDismissColumn"), true)
     }
 
-    /// A value of another type, however deep, is no value: it cannot cost the row its parts.
+    /// A value of another type is no value: it cannot cost the row its parts, not even one as deep
+    /// as a settings file may hold, which is deeper than a question to the core may carry.
     func testAValueNestedDeepByHandLeavesThePartsAsWritten() throws {
-        let preferences = try isolatedPreferences()
-        let deep = (0..<200).reduce(JSONValue.string("title")) { inner, _ in .array([inner]) }
-        preferences.replace(["rowLayout.parts": .string("lamp,name,gap"), "rowLayout.nameStyle": deep])
+        let deep = String(repeating: "[", count: 126) + String(repeating: "]", count: 126)
+        let preferences = try isolatedPreferences(
+            holding: #"{"rowLayout.parts": "lamp,name,gap", "rowLayout.nameStyle": \#(deep)}"#)
 
         let layout = RowLayoutStore(preferences: preferences).layout
 

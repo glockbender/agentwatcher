@@ -160,11 +160,9 @@ final class PreferenceFile {
         guard let fileURL else {
             return
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         // Fail open, like every other write the app makes: losing a preference costs the
         // widget its appearance until it is set again, and it must never cost an event.
-        guard let data = try? encoder.encode(values) else {
+        guard let data = WidgetSettingsCore.file(holding: values) else {
             return
         }
         // The folder is created by whichever collaborator gets there first, and on a first
@@ -225,7 +223,7 @@ final class PreferenceFile {
         guard let fileURL else { return .none }
         do {
             let data = try Data(contentsOf: fileURL)
-            return .values(try JSONDecoder().decode([String: JSONValue].self, from: data))
+            return WidgetSettingsCore.values(inFile: data).map(StoredValues.values) ?? .unreadable
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return .none
         } catch {

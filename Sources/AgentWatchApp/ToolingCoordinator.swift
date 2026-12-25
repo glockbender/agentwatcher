@@ -227,8 +227,11 @@ final class ToolingCoordinator {
         guard let chosen = chooseFolder(source) else {
             return
         }
-        let canonical = AgentFolders.canonicalPath(of: chosen)
-        if agentFolders.folders(for: source).contains(where: { AgentFolders.canonicalPath(of: $0) == canonical }) {
+        let known = agentFolders.folders(for: source).map(AgentFolders.canonicalPath(of:))
+        guard let isListed = AgentInstallCore.isListed(AgentFolders.canonicalPath(of: chosen), known: known) else {
+            return perform { throw ToolingChangeUnanswered() }
+        }
+        if isListed {
             log(.alreadyListed(folder: chosen.path), about: source)
         } else {
             setExtraFolders(source, (extraFolders()[source] ?? []) + [chosen.path])
@@ -245,65 +248,63 @@ final class ToolingCoordinator {
     /// that says what went wrong stays.
     private func forgetFolder(_ folder: URL, for source: AgentSource) {
         let folders = agentFolders
-        guard !folders.isDefault(folder, for: source) else {
-            return
-        }
+        let known = folders.folders(for: source)
+        let listed = extraFolders()[source] ?? []
+        let forgetting = AgentInstallCore.forgetting(
+            place(of: folder, for: source), known: known.map { place(of: $0, for: source) },
+            listed: listed.map { AgentFolders.canonicalPath(of: URL(fileURLWithPath: $0, isDirectory: true)) })
+        if forgetting == .nothing { return }
         if source == .codex { codexTrust.hooksChanged(in: folder) }
-        let canonical = AgentFolders.canonicalPath(of: folder)
-        let others = folders.folders(for: source).filter { AgentFolders.canonicalPath(of: $0) != canonical }
         perform {
+            guard case let .forget(hooks, profile, kept)? = forgetting else { throw ToolingChangeUnanswered() }
             if !FileManager.default.fileExists(atPath: folder.path) {
                 log(.folderIsGone(folder.path), about: source)
             }
-            // A link can make one file serve two folders, and the other one keeps its hooks.
-            let item = installer.installedItem(for: source, in: folder)
-            if let other = others.first(where: { installer.installedItem(for: source, in: $0).path == item.path }) {
-                log(.sharedWith(file: item.path, other: other.path), about: source)
-            } else {
-                try removeHooks(for: source, fromForgotten: folder, folders: folders)
-            }
-            let profile = GitHookInstaller.profileFile(for: source, in: folder)
-            if let other = others.first(where: {
-                GitHookInstaller.profileFile(for: source, in: $0).path == profile.path
-            }) {
-                if profile.path != item.path {
-                    log(.sharedWith(file: profile.path, other: other.path), about: source)
-                }
-            } else {
-                try removeGitHook(for: source, in: folder)
-            }
+            if hooks.takeOut { try removeHooks(for: source, fromForgotten: folder, folders: folders) }
+            say(hooks, of: installer.installedItem(for: source, in: folder), among: known, about: source)
+            if profile.takeOut { try removeGitHook(for: source, in: folder) }
+            say(profile, of: GitHookInstaller.profileFile(for: source, in: folder), among: known, about: source)
             heard.forgetInstall(source, folder: heardFolder(folder, for: source, in: folders))
-            setExtraFolders(
-                source,
-                (extraFolders()[source] ?? []).filter {
-                    AgentFolders.canonicalPath(of: URL(fileURLWithPath: $0, isDirectory: true)) != canonical
-                })
+            setExtraFolders(source, kept.filter(listed.indices.contains).map { listed[$0] })
             log(.noLongerListed(folder: folder.path), about: source)
         }
+    }
+
+    /// A folder and the files in it the app writes to, where links lead.
+    private func place(of folder: URL, for source: AgentSource) -> AgentInstallCore.Place {
+        AgentInstallCore.Place(
+            folder: AgentFolders.canonicalPath(of: folder),
+            hooks: installer.installedItem(for: source, in: folder).path,
+            profile: GitHookInstaller.profileFile(for: source, in: folder).path)
+    }
+
+    /// The log's line for a file another folder uses too.
+    private func say(_ leaving: AgentInstallCore.Leaving, of file: URL, among known: [URL], about source: AgentSource) {
+        guard let other = leaving.sharedWith, known.indices.contains(other) else { return }
+        log(.sharedWith(file: file.path, other: known[other].path), about: source)
     }
 
     private func removeHooks(for source: AgentSource, fromForgotten folder: URL, folders: AgentFolders) throws {
         guard
             let state = installer.answeredHookState(
                 for: source, in: folder,
-                delivery: heard.delivery(for: source, folder: heardFolder(folder, for: source, in: folders)))
+                delivery: heard.delivery(for: source, folder: heardFolder(folder, for: source, in: folders))),
+            let leaving = AgentInstallCore.hooksLeaving(state, of: source)
         else {
             throw ToolingChangeUnanswered()
         }
-        switch state {
-        case .absent:
-            guard source == .claude else { break }
+        switch leaving {
+        case .nothing: break
+        case .clearRemains:
             let plugin = installer.installedItem(for: source, in: folder).path
             if try installer.removeClaudeRemains(in: folder) {
                 log(.remainsRemoved(folder: folder.path), about: source)
             } else if FileManager.default.fileExists(atPath: plugin) {
                 log(.leftNotOurs(file: plugin), about: source)
             }
-        // Never written over, as everywhere: the folder leaves the list and the file stays
-        // as it was, which the log says.
-        case .unreadable:
+        case .leaveUnread:
             log(.leftUnread(file: installer.hooksPath(for: source, in: folder).path), about: source)
-        case .installed, .unheard, .incomplete, .stale:
+        case .remove:
             try installer.removeHooks(for: source, in: folder)
         }
     }

@@ -34,23 +34,11 @@ final class ToolingInstaller {
     /// The folder Claude Code loads a personal plugin from: `skills/` in whichever folder it
     /// was started with — measured on Claude Code 2.1.294, a Claude started with
     /// `CLAUDE_CONFIG_DIR` loads the plugins there and none under `~/.claude`.
-    private func claudePluginDirectory(in folder: URL) -> URL {
-        folder
-            .appendingPathComponent("skills", isDirectory: true)
-            .appendingPathComponent(AgentInstallCore.pluginName, isDirectory: true)
-    }
+    private func claudePluginDirectory(in folder: URL) -> URL { AgentInstallCore.pluginFolder(in: folder) }
 
-    private func claudeManifestURL(in folder: URL) -> URL {
-        claudePluginDirectory(in: folder)
-            .appendingPathComponent(".claude-plugin", isDirectory: true)
-            .appendingPathComponent("plugin.json")
-    }
+    private func claudeManifestURL(in folder: URL) -> URL { AgentInstallCore.pluginManifest(in: folder) }
 
-    private func claudeHooksURL(in folder: URL) -> URL {
-        claudePluginDirectory(in: folder)
-            .appendingPathComponent("hooks", isDirectory: true)
-            .appendingPathComponent("hooks.json")
-    }
+    private func claudeHooksURL(in folder: URL) -> URL { AgentInstallCore.pluginHooks(in: folder) }
 
     // MARK: - By agent, so the caller does not have to know which
 
@@ -208,11 +196,9 @@ final class ToolingInstaller {
 
     // MARK: - Codex hooks, which live in Codex's own file
 
-    /// `hooks.json` in whichever folder Codex was started with — measured on Codex 0.153.4 and
+    /// The file in whichever folder Codex was started with — measured on Codex 0.153.4 and
     /// 0.161.0, a Codex started with `CODEX_HOME` reads this file there and no other.
-    private func codexHooksURL(in folder: URL) -> URL {
-        folder.appendingPathComponent("hooks.json")
-    }
+    private func codexHooksURL(in folder: URL) -> URL { AgentInstallCore.codexHooks(in: folder) }
 
     /// Merges our hooks into Codex's own file, or takes them out when there is no `sender`.
     ///

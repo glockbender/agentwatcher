@@ -144,6 +144,16 @@ pub fn powershell_unquoted(word: &str) -> Option<String> {
 /// The plugin folder's name under Claude Code's `skills/`, and the plugin's own name.
 pub const CLAUDE_PLUGIN_NAME: &str = "agent-watch";
 
+/// Where the plugin lies in a folder of Claude's, name by name: Claude Code loads a personal plugin
+/// from `skills/` in whichever folder it was started with.
+pub const CLAUDE_PLUGIN_FOLDER: [&str; 2] = ["skills", CLAUDE_PLUGIN_NAME];
+/// The plugin's manifest and its hooks, inside the plugin's folder.
+pub const CLAUDE_PLUGIN_MANIFEST: [&str; 2] = [".claude-plugin", "plugin.json"];
+pub const CLAUDE_PLUGIN_HOOKS: [&str; 2] = ["hooks", "hooks.json"];
+
+/// Codex's hooks, in whichever folder it was started with.
+pub const CODEX_HOOKS_FILE: &str = "hooks.json";
+
 /// The plugin's `.claude-plugin/plugin.json`, which makes the folder a plugin.
 pub fn claude_plugin_manifest() -> JsonValue {
     JsonValue::object([

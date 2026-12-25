@@ -8,7 +8,7 @@
 //! What the hook process says to the app: the request (`wire`), the JSON it carries (`json`),
 //! the names of the hooks (`hook_event`) and the redaction every payload goes through before
 //! it crosses (`capture`, ADR-0001). The Swift app asks this crate and keeps no copy of its rules
-//! (ADR-0071); the few still on both sides are listed in `docs/rust-core-plan.md`, and the files
+//! (ADR-0071); what each app still decides alone is listed in `docs/rust-core-shells.md`, and the files
 //! under `Fixtures` keep them from drifting apart.
 //!
 //! `request` is what a sender is given to send: a request that cannot be built without the
@@ -39,7 +39,9 @@
 //! working copies from what Git answered: which belong to whom, what speaks against touching
 //! them, and which folder a chat works in. `agent_install` is what the app writes into each
 //! agent's configuration and what it reads back out of it, and `git_hook_profile` where Git
-//! protection's hook goes in an agent's profile.
+//! protection's hook goes in an agent's profile. `tooling_changes` is what a press on a folder's
+//! hooks comes to and `listed_folders` what adding or forgetting a folder does. `git_command` is how
+//! Git is called and `git_preview` what it is asked about a branch.
 //!
 //! `settings_file` reads the settings file as a table of values, and `widget_settings` says
 //! what the keys of the widget, the menu, the resources and the update check in it mean;
@@ -157,6 +159,7 @@ pub mod history;
 pub mod history_store;
 pub mod hook_event;
 pub mod json;
+pub mod listed_folders;
 mod memory_bridge;
 pub mod memory_files;
 pub mod menu;

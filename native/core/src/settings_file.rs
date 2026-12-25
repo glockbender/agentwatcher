@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::agent_install::configuration_file;
 use crate::json::JsonValue;
 use crate::time::Moment;
 
@@ -23,6 +24,12 @@ pub fn read_settings(bytes: &[u8]) -> Option<BTreeMap<String, JsonValue>> {
         JsonValue::Object(values) => Some(values),
         _ => None,
     }
+}
+
+/// The file's bytes for these values: indented and in the order of the keys, for a person to read
+/// and correct by hand. `None` when a number is not one JSON can hold; nothing is written then.
+pub fn settings_file(settings: BTreeMap<String, JsonValue>) -> Option<Vec<u8>> {
+    configuration_file(&JsonValue::Object(settings))
 }
 
 /// The text under `key`, or nothing when the key holds anything else.
