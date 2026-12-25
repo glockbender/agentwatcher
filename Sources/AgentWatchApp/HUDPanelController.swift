@@ -281,13 +281,18 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         guard placeEdited || sizeEdited || WidgetStyle(scale: scale).scale != style.scale else {
             return
         }
+        let edited = frameStore.savedOrigin
         moveToSavedFrame(scale: scale) { frame in
             var size = sizeEdited ? self.frameStore.size : frame.size
             if self.frameStore.sizeFollowsSessions {
                 size.height = frame.height
             }
-            let origin = placeEdited ? self.frameStore.savedOrigin : NSPoint(x: frame.minX, y: frame.maxY - size.height)
+            let origin = placeEdited ? edited : NSPoint(x: frame.minX, y: frame.maxY - size.height)
             return (origin, size)
+        }
+        // A new scale has made the widget grow downwards from there.
+        if placeEdited, let panel = window as? NSPanel, let edited {
+            position(panel, preferredOrigin: edited)
         }
     }
 

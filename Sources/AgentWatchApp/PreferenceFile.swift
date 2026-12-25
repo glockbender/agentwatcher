@@ -175,7 +175,7 @@ final class PreferenceFile {
         flush()
     }
 
-    /// Puts these values back whatever they are now, in one write. For a reset.
+    /// Puts several values in one write.
     func replace(_ values: [String: JSONValue]) {
         let changed = takeEditsByHand(before: values)
         self.values.merge(changed) { $1 }
@@ -208,11 +208,11 @@ final class PreferenceFile {
         return true
     }
 
-    /// The person came to the settings: takes in what they edited in the file, and tries once more a
-    /// write the disk refused.
+    /// The person came to the settings: takes in what they edited in the file, keeps aside an edit
+    /// that does not parse, and tries once more a write the disk refused.
     func lookAgain() {
         takeEditsByHand()
-        if !isSaved, !didNotOpen { flush() }
+        if !didNotOpen, !isSaved || hasUnreadableFile { flush() }
     }
 
     /// The edited keys, for the caller to apply now.

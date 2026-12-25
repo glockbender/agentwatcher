@@ -460,6 +460,8 @@ final class PreferenceFileTests: XCTestCase {
 
         let broken = #"{"widgetBackground": "mint",, }"#
         try Data(broken.utf8).write(to: fileURL)
+        preferences.lookAgain()
+        XCTAssertEqual(kept.count, 1, "a look is enough: the window has to say it")
         preferences.set("graphite", forKey: "widgetBackground")
         preferences.set("iris", forKey: "widgetBackground")
 

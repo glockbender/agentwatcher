@@ -14,6 +14,8 @@ struct WorktreeSessionReading {
 protocol SettingsHost: AnyObject {
     /// What is wrong with the settings file, for the top of every page.
     var settingsFileNote: String? { get }
+    /// Takes in what a person edited in the settings file.
+    func openSettingsFileAgain()
     var isWidgetVisible: Bool { get }
     var isEventDebugVisible: Bool { get }
     var checksForUpdatesOnLaunch: Bool { get set }
@@ -195,6 +197,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func restoreOrderDefaults() {
+        host?.openSettingsFileAgain()
         let defaults = SettingsWindowCore.orderDefaults()
         update {
             if let order = SessionOrder(rawValue: defaults.order) {
@@ -205,6 +208,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func restoreRowDefaults() {
+        host?.openSettingsFileAgain()
         listedParts = RowPartList.listed(for: .standard)
         setLayout(.standard)
     }

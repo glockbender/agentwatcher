@@ -263,12 +263,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.settingChanged(setting)
         }
         // Both once the run loop is free: the write that found the file changed is one step of
-        // somebody's own work.
+        // somebody's own work, and a menu that is open keeps its lines.
         preferences.onEditedByHand = { [weak self] in
-            DispatchQueue.main.async { self?.applyEditsByHand() }
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated { self?.applyEditsByHand() }
+            }
         }
         preferences.onKeptAside = { [weak self] kept in
-            DispatchQueue.main.async { self?.fileWasKeptAside(kept) }
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated { self?.fileWasKeptAside(kept) }
+            }
         }
         // Before anything reads a setting.
         seedDefaults()
@@ -535,7 +539,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferences.seed(everyDefault)
     }
 
-    private func openSettingsFileAgain() {
+    /// The person came to the settings, or is about to reset some: a reset has to know what the file
+    /// says now, or an edit made by hand would come back after it.
+    func openSettingsFileAgain() {
         if preferences.openAgain() { return applySettingsFile() }
         let wasSaved = preferences.isSaved
         preferences.lookAgain()
@@ -548,8 +554,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applyEditsByHand() {
         guard !preferences.editedByHand.isEmpty else { return }
         guard NSEvent.pressedMouseButtons == 0 else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.applyEditsByHand() }
-            return
+            let timer = Timer(timeInterval: 0.1, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.applyEditsByHand() }
+            }
+            return RunLoop.main.add(timer, forMode: .default)
         }
         applySettingsFile(edited: preferences.takeEditedKeys())
     }
@@ -1000,11 +1008,13 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     func resetWidgetPosition() {
+        openSettingsFileAgain()
         hudController.resetPosition()
         widgetWasShown()
     }
 
     func resetWidgetSize() {
+        openSettingsFileAgain()
         hudController.resetSize()
         widgetWasShown()
     }

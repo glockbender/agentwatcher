@@ -127,6 +127,12 @@ final class HUDSelfSizingTests: XCTestCase {
                 XCTAssertGreaterThan($0.height, 0)
             },
             Case(
+                name: "the place and the scale",
+                edit: [
+                    "widgetOriginX": .number(edited.x), "widgetOriginY": .number(edited.y), "widgetScale": .number(1.5),
+                ], scale: 1.5
+            ) { XCTAssertGreaterThan($1.height, $0.height) },
+            Case(
                 name: "the size",
                 edit: [
                     "widgetSizeFollowsSessions": .bool(false), "widgetWidth": .number(500),
