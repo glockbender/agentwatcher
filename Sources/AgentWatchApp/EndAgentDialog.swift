@@ -44,9 +44,10 @@ final class EndAgentDialog: NSView {
         // press on End would end the agent twice.
         let answer = OneAnswer()
         cancelButton = EndAgentDialogButton(
-            title: "Cancel", fill: NSColor(calibratedWhite: 1, alpha: 0.18), style: style,
+            title: words.cancel, fill: NSColor(calibratedWhite: 1, alpha: 0.18), style: style,
             perform: { answer.give(onCancel) })
-        endButton = EndAgentDialogButton(title: "End", fill: .systemRed, style: style, perform: { answer.give(onEnd) })
+        endButton = EndAgentDialogButton(
+            title: words.end, fill: .systemRed, style: style, perform: { answer.give(onEnd) })
         super.init(frame: .zero)
         // Dark whatever the widget's colour: the rows under it are darkened, and the card, its
         // text and its buttons are drawn for that.

@@ -14,7 +14,7 @@ use crate::history::RememberedWaitEvidence;
 use crate::memory_files::{Dialog, file_seconds};
 use crate::time::Moment;
 use crate::transcript_reader::TranscriptReadError;
-use crate::transcript_watch;
+use crate::transcript_watch::{self, TranscriptRead};
 use crate::wire::AgentSource;
 
 /// One rule, under `rule`.
@@ -25,27 +25,62 @@ pub(crate) enum Rule {
     Resynchronizes { offset: u64, end: u64 },
     /// Where the first live read of a file that ends at `end` starts.
     FirstReadStart { end: u64 },
+    /// Whether `file` is a transcript of the default Codex folder, the first of `roots`: only
+    /// that folder's quota is the account's own. Each is the components of a canonical path.
+    IsDefaultCodexTranscript {
+        source: AgentSource,
+        file: Vec<String>,
+        roots: Vec<Vec<String>>,
+    },
+    /// Whether catching up after a restart reads the file's tail.
+    #[serde(rename_all = "camelCase")]
+    NeedsTail {
+        source: AgentSource,
+        wait_has_dialogs: bool,
+        is_default_codex_transcript: bool,
+    },
 }
 
 /// The rule's answer.
 pub(crate) fn answer(rule: &Rule) -> Value {
-    match *rule {
+    match rule {
         Rule::Resynchronizes { offset, end } => {
-            json!(transcript_watch::resynchronized(offset, end).is_some())
+            json!(transcript_watch::resynchronized(*offset, *end).is_some())
         }
-        Rule::FirstReadStart { end } => json!(transcript_watch::first_read_start(end)),
+        Rule::FirstReadStart { end } => json!(transcript_watch::first_read_start(*end)),
+        Rule::IsDefaultCodexTranscript {
+            source,
+            file,
+            roots,
+        } => json!(transcript_watch::is_default_codex_transcript(
+            file, *source, roots
+        )),
+        Rule::NeedsTail {
+            source,
+            wait_has_dialogs,
+            is_default_codex_transcript,
+        } => json!(transcript_watch::needs_tail(
+            *source,
+            *wait_has_dialogs,
+            *is_default_codex_transcript
+        )),
     }
 }
 
 /// Which read the bytes are for.
-#[derive(Deserialize, Clone, Copy)]
+#[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Read {
     /// The bytes from `offset` to the end, read at `observedAt`.
     #[serde(rename_all = "camelCase")]
     Ordinary { offset: u64, observed_at: f64 },
-    /// The bytes from `start` to the end, read for what happened after `boundary`.
-    First { start: u64, boundary: f64 },
+    /// The bytes from `start` to the end, read for what happened after `boundary`. What the
+    /// file's opening said about the session stands where these bytes say nothing newer.
+    First {
+        start: u64,
+        boundary: f64,
+        opening: Signals,
+    },
 }
 
 /// What one read found, as `{"read": …}`, or `{"incrementTooLarge": count}` for bytes past the
@@ -57,9 +92,16 @@ pub(crate) fn read(read: Read, source: AgentSource, bytes: &[u8]) -> Option<Valu
             offset,
             observed_at,
         } => transcript_watch::ordinary(offset, bytes, source, moment(observed_at)?),
-        Read::First { start, boundary } => {
-            transcript_watch::first_read(start, bytes, source, moment(boundary)?)
-        }
+        Read::First {
+            start,
+            boundary,
+            opening,
+        } => transcript_watch::first_read(start, bytes, source, moment(boundary)?).map(|found| {
+            TranscriptRead {
+                signals: opening.signals().merging(&found.signals),
+                ..found
+            }
+        }),
     };
     Some(match found {
         Ok(read) => json!({ "read": {
@@ -166,9 +208,11 @@ mod tests {
         let bytes = b"cut\"}\n{\"timestamp\":\"2026-09-05T02:10:30Z\"}\n{\"half";
         let read = ask(
             &json!({ "op": "watchTranscript", "source": "claude",
-                "read": { "kind": "first", "start": 100, "boundary": 0.0 } }),
+                "read": { "kind": "first", "start": 100, "boundary": 0.0,
+                    "opening": { "gitBranch": "main" } } }),
             bytes,
         );
+        assert_eq!(read["read"]["signals"]["gitBranch"], "main");
         assert_eq!(read["read"]["parsedFrom"], 6);
         assert_eq!(read["read"]["parsedTo"], 6 + 37);
         assert_eq!(read["read"]["offset"], 100 + 6 + 37);

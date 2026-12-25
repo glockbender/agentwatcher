@@ -26,15 +26,13 @@ final class SenderPathHandoverTests: XCTestCase {
         for source in AgentSource.allCases {
             try installer.installHooks(
                 for: source,
-                senderPath: handedOver.path,
-                hooks: ToolingHooks.hooks(for: source)
-            )
+                senderPath: handedOver.path)
 
             let written = try Self.commands(inHooksAt: installer.hooksPath(for: source))
             XCTAssertFalse(written.isEmpty, "\(source) wrote no hook commands at all")
             for command in written {
                 XCTAssertTrue(
-                    command.hasPrefix(ShellWord.quoted(handedOver.path) + " "),
+                    command.hasPrefix("'\(handedOver.path)'" + " "),
                     "\(source) registered \(command) instead of the stable link as one shell word"
                 )
             }
@@ -59,9 +57,7 @@ final class SenderPathHandoverTests: XCTestCase {
         let installer = ToolingInstaller(home: home)
         try installer.installHooks(
             for: .codex,
-            senderPath: handedOver.path,
-            hooks: ToolingHooks.hooks(for: .codex)
-        )
+            senderPath: handedOver.path)
 
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: handedOver.path))
         XCTAssertEqual(installer.hookState(for: .codex, delivery: .arrived), .installed)
@@ -81,9 +77,7 @@ final class SenderPathHandoverTests: XCTestCase {
         let installer = ToolingInstaller(home: home)
         try installer.installHooks(
             for: .codex,
-            senderPath: handedOver.path,
-            hooks: ToolingHooks.hooks(for: .codex)
-        )
+            senderPath: handedOver.path)
         XCTAssertEqual(installer.hookState(for: .codex, delivery: .arrived), .installed)
 
         try FileManager.default.removeItem(at: build.sender)

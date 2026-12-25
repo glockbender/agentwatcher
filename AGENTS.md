@@ -8,7 +8,8 @@
 - Lifecycle facts are deterministic; LLM output must never become the source of session state.
 - Monitoring failures are fail-open and must not block an agent.
 - Avoid polling while there are no active sessions.
-- `AgentWatchLookup` and `native/lookup` ask the machine and answer; they send nothing.
+- `AgentWatchLookup` and `native/lookup` ask the machine and answer; they send nothing. What an
+  answer means is the core's to say, and both ask it (ADR-0072).
   `native/sender` builds a request — asking `native/lookup` about processes and reading the
   agent's own files by the core's rules — and sends it, as `AgentWatchIngress` sends the app's own
   reveal request. No lookup sends, and no sender keeps a lookup of its own beside those.
@@ -135,7 +136,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   (ADR-0039). Windows and macOS are asked; `src/system/windows.rs` with its submodules and
   `src/system/macos.rs` are the only places of the package allowed `unsafe`. The macOS half passed
   its tests on a Mac at `a5a23aa`. On Windows it also watches agent processes for their end (`exit_watcher`), and
-  everywhere it holds the resource sampler's pass over a kernel of functions (`resource_sampler`),
+  everywhere it runs the core's resource sampler over a kernel of functions (`resource_sampler`),
   with a live kernel for Windows.
 - `windows-app` — the Windows app's own code under its shell (ADR-0034): the channel hooks send to,
   the agents' files, Git, the disk, the update feed's signature. `src/lib.rs` lists its modules, and
@@ -192,10 +193,9 @@ cases that open real windows on Windows are `#[ignore]`d. Run them by hand with
   Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of
   bounds. An exception is `#[expect(…, reason = "…")]` on the one expression, never `#[allow]`. The
   crate's tests are exempt: they read `Fixtures/`.
-- **Most rules live in the core alone, and Swift asks it; some still exist twice.** The plan lists
-  those (`docs/rust-core-plan.md`, «Что осталось сделать на Mac»). Change both sides of such a rule
-  and the plan in one commit, and write the case that pins it for `AgentWatchCoreTests` and for the
-  crate under the same name. A rule only the core has needs no Swift twin. Without the core's
+- **A shared rule lives in the core alone, and Swift asks it.** Its case is pinned in the crate, and
+  a Swift test checks only what crosses the bridge. What each shell still decides for itself is
+  listed in `docs/rust-core-shells.md`, «Что решает сама оболочка». Without the core's
   answer the app does nothing or shows what it was given; never write the rule again in Swift as a
   fallback (ADR-0071).
 - **A rule about what a row says is checked on recordings of real sessions too.**

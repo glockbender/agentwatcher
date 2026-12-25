@@ -57,13 +57,6 @@ public struct UsageWindow: Codable, Equatable, Sendable {
         self.usedPercentage = usedPercentage
         self.resetsAt = resetsAt
     }
-
-    public static func resetDate(unixSeconds: Double?) -> Date? {
-        guard let unixSeconds, unixSeconds.rounded() == unixSeconds, (1...253_402_300_799).contains(unixSeconds) else {
-            return nil
-        }
-        return Date(timeIntervalSince1970: unixSeconds)
-    }
 }
 
 /// Account-level usage. It is intentionally separate from a session's context:
@@ -110,36 +103,6 @@ public enum SessionPhase: String, Codable, CaseIterable, Sendable {
     case disconnected
     case sessionClosed
 
-    /// What this phase means to a person, in the four states worth acting on.
-    ///
-    /// The one place a phase is classified. Three rules were each answering a piece of this
-    /// question with a switch of their own, in exactly opposite directions — whether quiet is
-    /// accounted for, whether age is worth tracking, and which of four cells a count belongs
-    /// in — and nothing checked that they agreed. The compiler forces a new phase to be
-    /// classified once, here, and everything else reads the answer.
-    public var attention: SessionAttention {
-        switch self {
-        // `failed` joins `waitingForUser` because both stop until a person looks. The
-        // difference between them matters in the row, which says what happened; it does not
-        // matter to the question "is there anything for me right now". A closed terminal
-        // joins them for the same reason: its agent is left running until somebody ends it.
-        case .waitingForUser, .failed, .terminalClosed: .needsPerson
-        case .planning, .executing, .waitingForChildren: .working
-        case .completed: .done
-        case .idle, .rateLimited, .disconnected: .quiet
-        case .sessionClosed: .closed
-        }
-    }
-
-    /// Whether the session says work is under way right now.
-    ///
-    /// The three that claim work are also the three where quiet means nothing by itself: a
-    /// build runs for minutes without a word. The other phases explain their own silence — the
-    /// turn ended, a person is being waited for, the session is closed or lost, its terminal
-    /// is gone, or it is at rest between turns.
-    public var claimsWork: Bool {
-        attention == .working
-    }
 }
 
 /// Whether a session wants the person, and if not, why not.
@@ -148,7 +111,7 @@ public enum SessionPhase: String, Codable, CaseIterable, Sendable {
 /// `executing` are a real difference in the widget's row and no difference at all to somebody
 /// deciding whether to look. Named for the question rather than for what reads it — the menu
 /// bar counts these, but they are a fact about the session, not about a status item.
-public enum SessionAttention: String, CaseIterable, Sendable {
+public enum SessionAttention: String, Codable, CaseIterable, Sendable {
     /// Nothing moves here until a person answers, or at least looks.
     case needsPerson
     /// Work is under way, with nothing to do but wait.
@@ -159,14 +122,6 @@ public enum SessionAttention: String, CaseIterable, Sendable {
     case quiet
     /// Over. Counted nowhere — see ADR-0002.
     case closed
-
-    /// The states a person is shown, in the order everything that lists them reads them: the
-    /// menu bar's cells, the summary line, the menu's choice of which sessions it lists.
-    ///
-    /// Derived from the declaration rather than written out, so that a state added above
-    /// joins every one of those at once — and the app's exhaustive switches over this type
-    /// then refuse to compile until it has a mark and words of its own.
-    public static let counted: [SessionAttention] = allCases.filter { $0 != .closed }
 }
 
 public enum UserInputRequestKind: String, Codable, Sendable {
@@ -348,12 +303,8 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
     /// `nil` and `[]` say the same thing here: nobody is being waited for. The optional is
     /// for the reason `discoveredProcess` gives — a memory file written before this field
     /// existed has to go on decoding, and a non-optional would have thrown and emptied it.
-    /// Read it through `unansweredDialogs`, which asks the question without the distinction
-    /// that does not exist.
-    ///
-    /// Settable only through `setAwaitedDialogs` and `clearAwaited`, because the row's own
-    /// summary of it — `userInputRequestKind` — has to change with it.
-    public internal(set) var awaitedDialogs: [AwaitedDialog]?
+    /// The core changes it together with the row's own summary of it, `userInputRequestKind`.
+    public package(set) var awaitedDialogs: [AwaitedDialog]?
 
     /// Desktop Codex can keep working after asking a question. Only the question identity is retained.
     public internal(set) var pendingCodexQuestions: [String: Date]?
@@ -362,11 +313,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
     /// Ordinary messages and questions can share a timestamp. The transcript orders those records.
     var codexTextSubmittedAt: Date?
 
-    public var attention: SessionAttention { needsUserReply ? .needsPerson : phase.attention }
-
-    public var needsUserReply: Bool {
-        phase == .waitingForUser || pendingCodexQuestions?.isEmpty == false
-    }
     /// The foreground turn's limit survives a child dialog temporarily taking the row.
     /// Cleared by foreground resumption, another ending, or loss of the observed state.
     public var rateLimitReachedAt: Date?
@@ -403,7 +349,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
     public var monitoringFault: MonitoringFault?
     /// Set once the session has had a turn, and never taken back. Optional for the reason
     /// `discoveredProcess` gives: a memory file written before this existed has to decode.
-    /// Read it through `hasWorked`.
     public var workedOnce: Bool?
     /// The live process this row was built from, when nothing else built it.
     ///
@@ -443,13 +388,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
     /// existed must still read.
     public var releasedCopies: [String]?
 
-    /// The label the session's transcript is currently written under: the newest copy's, or
-    /// the session's own. A copy writes a transcript of its own, named after its own
-    /// identifier, and the original's file stops growing the moment the copy starts.
-    public var transcriptLabel: String {
-        continuedBy?.last ?? sessionLabel
-    }
-
     /// What the session left running when its last turn ended, one entry per task.
     ///
     /// Not an activity, and deliberately not one: an activity is a call the turn is waiting
@@ -483,44 +421,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
     /// Optional for the reason `discoveredProcess` gives: a file written before this field
     /// existed must still read.
     public var viewerProcessID: Int32?
-
-    /// The kind of place a click on the row reaches: the terminal showing a background
-    /// session, where there is one, and otherwise the kind of the process itself.
-    public var hostKind: SessionClientKind? {
-        clientKind == .background && viewerProcessID != nil ? .cli : clientKind
-    }
-
-    /// The process a click walks up from to find the session's window: the terminal showing
-    /// a background session, where there is one, and otherwise the agent's own. Never the server
-    /// that holds the session: what stands above it may be one client of many, and a click on any
-    /// thread would open that one's window.
-    public var hostProcessID: Int32? {
-        clientKind == .background ? viewerProcessID ?? agentProcessID : agentProcessID
-    }
-
-    /// The process the session lives and dies with: its own, or the server that holds it.
-    public var livingProcessID: Int32? {
-        agentProcessID ?? sharedHostProcessID
-    }
-
-    /// A Codex thread in the server terminals share: its terminal is only a client of that server.
-    public var runsInASharedServer: Bool {
-        agentProcessID == nil && sharedHostProcessID != nil
-    }
-
-    /// The questions still unanswered, oldest first, reading the stored `nil` as none.
-    ///
-    /// The one way in: every rule about a wait is a rule about this list, and none of them
-    /// has to spell the empty case twice.
-    public var unansweredDialogs: [AwaitedDialog] {
-        awaitedDialogs ?? []
-    }
-
-    /// Whether the session has had a turn since the app first saw it — as far as the app
-    /// knows. A session found only as a running process may have worked before, unseen.
-    public var hasWorked: Bool {
-        workedOnce == true
-    }
 
     public init(
         id: String,
@@ -568,26 +468,5 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
         self.threadNickname = threadNickname
         self.monitoringFault = monitoringFault
         self.discoveredProcess = discoveredProcess
-    }
-}
-
-/// What the memory file and the restored rows need of a row's dialogs and Codex questions.
-/// The rules that change them live in the core's `reducer`.
-extension SessionSnapshot {
-    /// Forgets every dialog at once: nobody is being waited for any more.
-    public mutating func clearAwaited() {
-        setAwaitedDialogs([])
-    }
-
-    /// The single place the list and the row's summary of it change together. Also how a
-    /// wait comes back from the session memory, which brings its dialogs whole.
-    ///
-    /// The row names one kind, and it is the oldest unanswered question's — the one that
-    /// has been waiting longest. Kept beside the list rather than derived at the point of
-    /// drawing, because an answer to one dialog has to change it: a dismissed approval
-    /// leaving an unanswered choice behind must not go on reading "approval needed".
-    public mutating func setAwaitedDialogs(_ dialogs: [AwaitedDialog]) {
-        awaitedDialogs = dialogs
-        userInputRequestKind = dialogs.first?.kind
     }
 }

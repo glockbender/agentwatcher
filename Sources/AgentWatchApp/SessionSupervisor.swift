@@ -14,9 +14,8 @@ import AppKit
 /// rules a reader might come here looking for moved to the engine with `receive`.
 @MainActor
 final class SessionSupervisor {
-    /// Slow on purpose. Retiring a closed session and demoting an unwatched one are both
-    /// cheap and neither is time-critical.
-    static let maintenanceInterval: TimeInterval = 15
+    /// How often the sweep runs while there is something for it to do, as the core sets it.
+    static let maintenanceInterval = SupervisorCore.timings.maintenanceInterval
 
     private var engine = SessionStateEngine()
     private(set) var maintenanceTimer: Timer?
@@ -32,7 +31,7 @@ final class SessionSupervisor {
     /// How the app finds agents nobody has told it about. Injected so the rules around it
     /// can be exercised without a machine that happens to be running one; `nil` asks the
     /// machine, reading the records of every folder the agents are known to keep.
-    private let liveAgentProcessesOverride: (() -> [DiscoveredAgentProcess])?
+    private let liveAgentProcessesOverride: (() -> [DiscoveredAgentProcess]?)?
     /// When a process started, asked of the system. Injected for the same reason, and used
     /// for one thing: half the identity of a pairing, since macOS reuses process numbers.
     private let agentProcessStartedAt: (Int32) -> Date?
@@ -64,19 +63,6 @@ final class SessionSupervisor {
     /// Whether an application holds a session, in place of asking the running system; for the
     /// click fixture, whose processes are invented.
     var hasApplication: ((SessionSnapshot) -> Bool)?
-    /// Which session each live agent process is, by process number.
-    ///
-    /// Written down the moment a hook tells the app both halves, kept across restarts, and
-    /// dropped as soon as the process is gone. It is the only honest way back from a running
-    /// process to the session it is: a session's row leaves the app long before its agent
-    /// stops — dismissed by hand, or swept after a silence — and without this pairing the
-    /// next scan can only put up a row with no name, for a session whose name has been in
-    /// its transcript all along.
-    private lazy var sessionsByAgentProcess: [Int32: RememberedAgentProcess] = Dictionary(
-        history.rememberedAgentProcesses.map { ($0.processID, $0) },
-        uniquingKeysWith: { first, _ in first }
-    )
-
     private lazy var hostRegistry = SessionHostRegistry(
         claudeHome: claudeHome,
         extraClaudeFolders: { [weak self] in self?.agentFolders.extraFolders(for: .claude) ?? [] },
@@ -115,7 +101,7 @@ final class SessionSupervisor {
     /// Codex's folders are searched, because a thread archived in ChatGPT.app takes its file
     /// with it and its row stays. On the main thread, which the locator warns against for a
     /// timer: a click is one search of a person's history, 77 ms for 2049 Claude transcripts in
-    /// a debug build (`TranscriptLocatorRules`).
+    /// a debug build (`TranscriptLocator`).
     func transcriptOfSession(_ snapshot: SessionSnapshot) -> URL? {
         if let found = transcripts.transcriptURL(forSessionWithID: snapshot.id) {
             return found
@@ -123,8 +109,8 @@ final class SessionSupervisor {
         let roots = TranscriptLocator.roots(for: snapshot.source, in: agentFolders).flatMap { root in
             snapshot.source == .codex ? [root, TranscriptLocator.codexArchivedSessions(inRoot: root)] : [root]
         }
-        return TranscriptLocatorRules.locate(
-            sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
+        return TranscriptLocator.locate(
+            sessionLabel: snapshot.facts.transcriptLabel, source: snapshot.source, roots: roots)
     }
 
     /// The `codex` programs in terminals that may be showing a thread of the shared server, asked
@@ -164,7 +150,7 @@ final class SessionSupervisor {
         }
         let folder = transcriptOfSession(snapshot).flatMap { transcript in
             ProjectSessionLookup.codexFolder(
-                transcript: transcript, sessionLabel: snapshot.transcriptLabel, files: .live)
+                transcript: transcript, sessionLabel: snapshot.facts.transcriptLabel, files: .live)
         }
         codexFolders[snapshot.id] = (now, folder)
         return folder
@@ -207,7 +193,7 @@ final class SessionSupervisor {
         history: SessionHistoryStore,
         workspaceNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter,
         now: @escaping () -> Date = { .now },
-        liveAgentProcesses: (() -> [DiscoveredAgentProcess])? = nil,
+        liveAgentProcesses: (() -> [DiscoveredAgentProcess]?)? = nil,
         agentProcessStartedAt: @escaping (Int32) -> Date? = AgentProcessLocator.startTime(of:),
         terminalState: @escaping (Int32) -> AgentProcessLocator.TerminalState? = AgentProcessLocator.terminalState(of:),
         terminalDevicePath: @escaping (Int32) -> String? = AgentProcessLocator.terminalDevicePath(of:),
@@ -241,6 +227,7 @@ final class SessionSupervisor {
         self.claudeUsage = claudeUsage
         self.onChange = onChange
         self.onNotableEvent = onNotableEvent
+        engine.setAgentProcesses(history.rememberedAgentProcesses)
     }
 
     var sessions: [SessionSnapshot] {
@@ -303,7 +290,8 @@ final class SessionSupervisor {
         for remembered in restored {
             // Vouched for again like the agent itself: a terminal closed while the app was
             // down is no viewer, and the file's word for it would point the click at nothing.
-            let snapshot = refreshViewer(of: remembered, evenIfKnown: true)
+            let snapshot = refreshViewer(
+                of: remembered, engine.viewerQuestion(forSessionWithID: remembered.id, evenIfKnown: true))
             // The same call an event makes, and for the same reason: this is what will report
             // the session's death. Without it a restored row could never leave — its phase
             // claims no work, so the sweep has nothing to demote and nothing to retire.
@@ -322,13 +310,14 @@ final class SessionSupervisor {
         // and only by the session's own evidence — see `catchUp` and `confirmRememberedWait`.
         let waits = engine.rememberedWaitsAwaitingEvidence
         let asked = transcripts.catchUp(sessions: restored, waits: waits)
-        // A wait nobody answers keeps its row at `no signal` for good, so a session the
-        // reader declined is answered here instead, with the only honest answer available:
-        // nothing was read, so nothing is claimed.
-        for id in waits.keys where !asked.contains(id) {
-            engine.confirmRememberedWait(forSessionWithID: id, evidence: nil)
-        }
-        onNotableEvent("restored \(restored.count) of \(remembered.count) session(s) from the last launch")
+        // A wait nobody answers keeps its row at `no signal` for good, so those of the sessions the
+        // reader declined are given up.
+        engine.giveUpUnreadWaits(read: asked)
+        say(.restored(restored: restored.count, remembered: remembered.count))
+    }
+
+    private func say(_ note: SupervisorLogCore.Note) {
+        SupervisorLogCore.line(note).map(onNotableEvent)
     }
 
     func stop() {
@@ -448,7 +437,7 @@ final class SessionSupervisor {
         }
         switch question {
         case .markTerminalClosed:
-            let marked = markRow(snapshot.id)
+            let marked = markTerminalClosed(snapshot.id)
             if marked != nil { publish() }
             return .markTerminalClosed(session: marked)
         case .focusHost:
@@ -570,72 +559,33 @@ final class SessionSupervisor {
         }
 
         let event: EventEnvelope
-        var snapshot: SessionSnapshot
+        let snapshot: SessionSnapshot
+        let arrival: SessionStateEngine.Arrival
         do {
             event = try RustCore.event(for: request, observedAt: now())
-            let change = try engine.receive(event)
+            arrival = try engine.land(event)
             // Whatever left as this event landed: its watcher goes with it, since the row it
             // watched is gone. The watcher the arriving session gets is installed by
             // `associate` below, keyed on its own identifier.
-            for departure in change.rowsThatLeft {
+            for departure in arrival.change.rowsThatLeft {
                 hostRegistry.forget(departure.row)
-                if departure.reason == .itsProcessNowRunsAnother {
-                    onNotableEvent(
-                        "\(SupervisorLogRules.label(departure.row)) · closed session dropped; its process now runs another"
-                    )
-                }
             }
-            // Said out loud, both times. A row that never appeared is otherwise
-            // indistinguishable from an event that never arrived — the one failure a monitor
-            // is not allowed to have.
-            guard let landedOn = change.row else {
-                SupervisorLogRules.withheldNote(for: event, withheld: change.withheld).map(onNotableEvent)
-                return event
-            }
-            snapshot = landedOn
-            // Not on a start that names no original: the copy's process first runs the
-            // two-second session `--resume` leaves behind, and claiming the terminal for that
-            // stub is a line in the log about a row retired a moment later, followed by the
-            // same line for the copy. Any later hook of a row asks again.
-            if event.kind != .sessionStarted || event.forkedFromSessionID != nil {
-                snapshot = refreshViewer(of: snapshot)
-            }
-            // Said once, when it happens — a row that silently changed its process and the kind
-            // of place it runs in, or that silently split in two, would be one a person cannot
-            // check against. The engine says what it decided; every later event of the copy
-            // lands on the row without a word.
-            switch change.note {
-            case let .continued(foldedOwnRow):
-                SupervisorLogRules.continuedNote(
-                    for: snapshot, inBackground: event.clientKind == .background, foldedOwnRow: foldedOwnRow
-                ).map(onNotableEvent)
-            case let .released(copies, rowWasClosed):
-                // Two different things, and the difference is the whole news. Either the row
-                // has split — the session and its copy both run — or the copy had ended and
-                // closed the row, and the session behind it turns out to be alive.
-                SupervisorLogRules.releaseNote(
-                    for: snapshot, copyCount: copies.count, rowWasClosed: rowWasClosed
-                ).map(onNotableEvent)
-            case nil:
-                // The documented mark of a copy, with nothing to join: the sender could not
-                // name the original — a spelling of the arguments it does not know, or a copy
-                // made without new arguments at all. Said out loud, because the alternative is
-                // a second row for one conversation appearing in silence, which is the very
-                // thing the rule above exists to stop.
-                if event.kind == .sessionStarted, event.startedAsCopy, event.forkedFromSessionID == nil {
-                    SupervisorLogRules.unnamedCopyNote(for: snapshot).map(onNotableEvent)
-                }
-            }
+            arrival.notes.forEach(onNotableEvent)
+            guard let landedOn = arrival.change.row else { return event }
+            snapshot = refreshViewer(of: landedOn, arrival.viewer)
         } catch {
             // Said out loud rather than dropped. This app's whole job is to notice things,
             // and until now the one thing it never reported was its own failure to understand
             // an event: no line, no counter, nothing anywhere. That also made a real question
             // unanswerable — whether a missing start was refused on arrival or never sent.
-            SupervisorLogRules.refusedNote(source: request.source, error: error).map(onNotableEvent)
+            say(.refused(source: request.source, error: error))
             return nil
         }
-        hostRegistry.associate(snapshot)
-        rememberAgentProcess(of: snapshot)
+        // Both answered with the event: most hooks change neither.
+        hostRegistry.associate(snapshot, watching: arrival.watchedProcessID)
+        if arrival.hasNewPairing {
+            rememberAgentProcess(of: snapshot)
+        }
         // The reader is told before publishing, so the schedule is already pulled in by the
         // time `publish` hands it the session list.
         transcripts.noteHook(at: event.observedAt)
@@ -647,34 +597,25 @@ final class SessionSupervisor {
     ///
     /// `/bg` leaves the terminal it was typed in showing the session (`SessionSnapshot
     /// .viewerProcessID`), and the registry is the one place that says which: the record of
-    /// the interactive process names the job as parked. Asked on the row's own events while
-    /// no viewer is known — the exit watch takes a known one away when its process ends, and
-    /// a person may open the session in a terminal again at any time — and on restore
-    /// regardless, because the file's answer is from another launch. A row built from a
-    /// process is left alone: it has no hooks, and its process is all it is.
+    /// the interactive process names the job as parked. The engine says when that is worth
+    /// asking: on the row's own events while no viewer is known — the exit watch takes a known
+    /// one away when its process ends — and on restore regardless, because the file's answer is
+    /// from another launch.
     ///
     /// Said out loud when the answer changes, in the words the card will use, because a row
     /// that silently changed what a click on it does is one a person cannot check against.
-    private func refreshViewer(of snapshot: SessionSnapshot, evenIfKnown: Bool = false) -> SessionSnapshot {
-        guard snapshot.clientKind == .background, snapshot.discoveredProcess == nil,
-            snapshot.phase != .sessionClosed
-        else {
-            return snapshot
-        }
-        guard evenIfKnown || snapshot.viewerProcessID == nil else {
-            return snapshot
-        }
-        let viewer = viewerProcessID(of: snapshot)
+    private func refreshViewer(
+        of snapshot: SessionSnapshot, _ question: SessionStateEngine.ViewerQuestion?
+    ) -> SessionSnapshot {
+        // Without an answer the terminal known so far stands.
+        guard let question, let viewing = viewing(question) else { return snapshot }
+        let viewer = viewing.processID
         guard viewer != snapshot.viewerProcessID,
             let updated = engine.setViewer(processID: viewer, forSessionWithID: snapshot.id)
         else {
             return snapshot
         }
-        let note =
-            viewer != nil
-            ? SupervisorLogRules.viewerFoundNote(for: updated)
-            : SupervisorLogRules.viewerGoneNote(for: updated)
-        note.map(onNotableEvent)
+        say(viewer == nil ? .viewerGone(id: updated.id) : .viewerFound(id: updated.id))
         return updated
     }
 
@@ -690,26 +631,11 @@ final class SessionSupervisor {
         }
         hostRegistry.associate(snapshot)
         publish()
-        SupervisorLogRules.viewerGoneNote(for: snapshot).map(onNotableEvent)
-    }
-
-    /// Marks the row when its agent's terminal is gone, and answers with it when that
-    /// changed anything. A terminal session only — the engine refuses the rest, and the
-    /// kernel is not asked about a row it would refuse.
-    private func markTerminalClosed(_ snapshot: SessionSnapshot) -> SessionSnapshot? {
-        guard
-            snapshot.clientKind == .cli,
-            snapshot.phase != .terminalClosed,
-            let agentProcessID = snapshot.agentProcessID,
-            terminalState(agentProcessID) == .lost
-        else {
-            return nil
-        }
-        return markRow(snapshot.id)
+        say(.viewerGone(id: snapshot.id))
     }
 
     /// Internal, not private: the click fixture marks a row with it before the click.
-    func markRow(_ id: String) -> SessionSnapshot? {
+    func markTerminalClosed(_ id: String) -> SessionSnapshot? {
         let marked = engine.markTerminalClosed(forSessionWithID: id)
         observeMark?(marked)
         return marked
@@ -762,47 +688,28 @@ final class SessionSupervisor {
 
     /// The terminal process attached to this session's job, from Claude Code's records of
     /// its processes, or `nil` when none is running.
-    private func viewerProcessID(of snapshot: SessionSnapshot) -> Int32? {
+    ///
+    /// A process that runs another row's conversation is nobody's viewer. After `/bg` a
+    /// person can go back to the original in that same terminal and work on there — the
+    /// original speaks for itself, the copy becomes a row of its own — and whether Claude
+    /// Code clears `parkedJobId` then is not measured; the record is not what settles it.
+    private func viewing(_ question: SessionStateEngine.ViewerQuestion) -> BackgroundSessionCore.Viewing? {
         guard
-            let agentProcessID = snapshot.agentProcessID,
-            let ownRecord = ClaudeSessionRegistry.recordURL(
-                ofProcess: agentProcessID, inFolders: agentFolders.folders(for: .claude),
-                startTime: agentProcessStartedAt),
-            let own = try? Data(contentsOf: ownRecord),
-            let jobID = BackgroundSessionAttach.jobID(inSessionRecord: own)
-        else {
-            return nil
-        }
+            let place = ClaudeSessionRegistry.answeredRecord(
+                ofProcess: question.processID, inFolders: agentFolders.folders(for: .claude),
+                startTime: agentProcessStartedAt)
+        else { return nil }
+        guard case .file(let ownRecord) = place, let own = try? String(contentsOf: ownRecord, encoding: .utf8)
+        else { return .byNobody }
         // The terminal `/bg` was typed in runs under the same Claude folder as the job.
         let sessions = ownRecord.deletingLastPathComponent()
         let records =
             ((try? FileManager.default.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "json" }
-            .compactMap { try? Data(contentsOf: $0) }
-        // A process that runs another row's conversation is nobody's viewer. After `/bg` a
-        // person can go back to the original in that same terminal and work on there — the
-        // original speaks for itself, the copy becomes a row of its own — and whether Claude
-        // Code clears `parkedJobId` then is not measured; the record is not what settles it.
-        // A row the scan built from the process is not a conversation the app knows of: the
-        // app may have started with no memory of the session `/bg` was typed in, and then the
-        // terminal is a live `claude` with nothing heard from it. Named as the viewer it is
-        // claimed, and the next scan withdraws that row.
-        let runningAnotherRow = Set(
-            engine.snapshots.values
-                .filter { $0.id != snapshot.id && $0.phase != .sessionClosed && $0.discoveredProcess == nil }
-                .compactMap(\.agentProcessID))
-        return BackgroundSessionAttach.viewerProcessID(ofJob: jobID, inSessionRecords: records) {
-            processID, recordedStart in
-            guard !runningAnotherRow.contains(processID), let startedAt = agentProcessStartedAt(processID) else {
-                return false
-            }
-            // A number handed out again belongs to a stranger. Claude Code writes its own
-            // reading of the start into the record; the two clocks are compared loosely.
-            guard let recordedStart else {
-                return true
-            }
-            return ClaudeSessionRecord.starts(recordedStart, match: startedAt)
-        }
+            .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+        return BackgroundSessionCore.viewer(
+            ofRecord: own, among: records, runningOtherRows: question.runningOtherRows,
+            startedAt: agentProcessStartedAt)
     }
 
     func remove(_ snapshot: SessionSnapshot) {
@@ -811,35 +718,25 @@ final class SessionSupervisor {
         }
         hostRegistry.forget(snapshot)
         publish()
-        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · session removed")
+        say(.removed(id: snapshot.id))
     }
 
     func resetCodexQuestionBeacon(forSessionWithID id: String) {
         guard let snapshot = engine.resetCodexQuestionBeacon(forSessionWithID: id, at: now()) else { return }
         publish()
-        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · Codex question beacon reset")
+        say(.beaconReset(id: snapshot.id))
     }
 
     private func handleAgentProcessExit(sessionID: String) {
-        // A row built from a process is not a session that ended — it is a row that was
-        // never more than the process it named. Closing it would leave a tombstone for a
-        // session nobody ever saw anything about, and under "remove closed sessions by
-        // hand" that tombstone would stay until it was dismissed.
-        if let discovered = engine.snapshots[sessionID], discovered.discoveredProcess != nil {
-            engine.removeSession(id: sessionID)
-            hostRegistry.forgetSession(id: sessionID)
-            publish()
-            onNotableEvent("\(SupervisorLogRules.label(discovered)) · agent process ended")
-            return
-        }
-        guard let snapshot = engine.markSessionClosed(id: sessionID, at: now()) else {
+        let notes = engine.agentProcessEnded(forSessionWithID: sessionID, at: now())
+        guard !notes.isEmpty else {
             return
         }
         // The exit already proves the host is gone, so its registry entry is stale from this
         // moment; keeping it would leave a dead PID behind until manual dismissal.
-        hostRegistry.forget(snapshot)
+        hostRegistry.forgetSession(id: sessionID)
         publish()
-        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · session closed")
+        notes.forEach(onNotableEvent)
     }
 
     // MARK: - Agents nobody announced
@@ -862,51 +759,41 @@ final class SessionSupervisor {
     /// silent. The menu already says when an agent has never been heard from, which is the
     /// honest answer to that case.
     func discoverAgentProcesses() {
-        let live = (liveAgentProcessesOverride?() ?? AgentProcessScanner.liveAgentProcesses(in: agentFolders))
-            .map(recognised)
-        // Dismissals are not pruned here, and that is deliberate. The set lives one launch
-        // and holds one string per press of a button, so nothing about it can grow; while
-        // pruning it against the live processes could *undo* a press — a dismissed session
-        // whose agent is running but has no pairing yet would come back as a nameless row,
-        // because its identifier is the session's and the row's would be the process's.
-        //
-        // Pairings are pruned, because those do grow: they are written to the file, and one
-        // is added for every session ever heard from.
-        let pairingsBefore = sessionsByAgentProcess
-        let liveProcessLabels = Set(live.map(\.processLabel))
-        sessionsByAgentProcess = sessionsByAgentProcess.filter { liveProcessLabels.contains($0.value.processLabel) }
-
-        // The core passes over a dismissed row itself.
+        // A search without an answer changes nothing: taken for an empty list, it would drop every
+        // row found by its process and forget which session each agent belongs to.
+        let search = liveAgentProcessesOverride ?? { AgentProcessScanner.liveAgentProcesses(in: self.agentFolders) }
+        guard let live = search() else {
+            return
+        }
+        let pairingsBefore = engine.agentProcesses
+        // The core passes over a dismissed row itself, and forgets the pairings of the processes
+        // that are gone.
         let change = engine.reconcileDiscoveredProcesses(live)
         // Every row, not only the ones this scan built: a session that spoke is the commoner
         // case, and until a restart the reported one was exactly that. After the reconcile,
         // so a row built a moment ago is asked too. Here because nothing announces a closed
         // terminal — the agent does not exit, so no exit watch fires — and the triggers this
         // scan already has are the ones allowed.
-        let markedTerminalClosed = engine.snapshots.values
-            .sorted { $0.arrivalIndex < $1.arrivalIndex }
-            .compactMap(markTerminalClosed)
+        let markedTerminalClosed = engine.terminalsToAsk
+            .filter { terminalState($0.processID) == .lost }
+            .compactMap { markTerminalClosed($0.id) }
         // A forgotten pairing is a change with no row to show for it, and it still has to
         // reach the file: publishing is the only thing that writes, and skipping it would
         // leave the list growing on disk for as long as the app kept running.
-        if !change.isEmpty || !markedTerminalClosed.isEmpty || sessionsByAgentProcess != pairingsBefore {
+        if !change.isEmpty || !markedTerminalClosed.isEmpty || engine.agentProcesses != pairingsBefore {
             for id in change.removedIDs {
                 hostRegistry.forgetSession(id: id)
-                // Said out loud, like the arrival above. A row that leaves silently is the
-                // one thing a person cannot check against: "it came back" and "it never
-                // left" look identical on the widget.
-                onNotableEvent("\(SupervisorLogRules.label(sessionID: id)) · agent gone; row withdrawn")
             }
             for snapshot in change.added {
                 // The same watch a session gets from its first hook. It is what will take
                 // the row away again, and without it a row whose agent quits would sit there
                 // until somebody dismissed it.
                 hostRegistry.associate(snapshot)
-                onNotableEvent("\(SupervisorLogRules.label(snapshot)) · agent running, nothing heard from it")
             }
+            change.notes.forEach(onNotableEvent)
             // After the arrivals, so a row found and marked by one scan reads in that order.
             for snapshot in markedTerminalClosed {
-                SupervisorLogRules.terminalClosedNote(for: snapshot).map(onNotableEvent)
+                say(.terminalClosed(id: snapshot.id))
             }
             publish()
         }
@@ -932,61 +819,16 @@ final class SessionSupervisor {
     /// list does not contain, so a read asked for ahead of the list it belongs to is a read
     /// thrown away. `restoreRememberedSessions` does the same.
     private func catchUpRecognisedRows() {
-        let recognised = engine.snapshots.values
-            .filter { $0.discoveredProcess?.knownSessionLabel != nil }
-            .sorted { $0.arrivalIndex < $1.arrivalIndex }
+        let recognised = engine.recognisedRows
         guard !recognised.isEmpty else {
             return
         }
         transcripts.catchUp(sessions: recognised)
     }
 
-    /// The same process, told which session it is when a hook has said so before.
-    ///
-    /// A hook's pairing is put over the session the scan read from Claude Code's record, should
-    /// the two ever differ. They have not been seen to (`ClaudeProcessRules.session`), so this
-    /// keeps what a pairing always did rather than choosing between them.
-    ///
-    /// The source has to match as well as the number: the pairing's label is half of a
-    /// session identifier, and pinning it to the wrong agent would invent an identifier for
-    /// a session that does not exist.
-    private func recognised(_ process: DiscoveredAgentProcess) -> DiscoveredAgentProcess {
-        guard
-            let pairing = sessionsByAgentProcess[process.processID],
-            pairing.processLabel == process.processLabel,
-            pairing.source == process.source
-        else {
-            return process
-        }
-        return process.knowing(sessionLabel: pairing.sessionLabel)
-    }
-
-    /// Writes down which session a process is, so that a later launch can recognise it.
-    ///
-    /// Only for a session that has spoken for itself. A row built from a process would pair
-    /// a process with its own name, which says nothing that the process did not already say.
-    /// Only Claude Code, too: the scan never finds a Codex process, so it would drop the pairing
-    /// and the next hook would write it to the file again.
+    /// Writes down which session a process is, so that a later scan or launch can recognise it.
     private func rememberAgentProcess(of snapshot: SessionSnapshot) {
-        guard snapshot.source == .claude, snapshot.discoveredProcess == nil, let processID = snapshot.agentProcessID
-        else {
-            return
-        }
-        // Asking the system when the process started is a `sysctl`, and this runs on every
-        // hook. A number already paired with this session is every hook after the first, and
-        // the answer for it cannot have changed: the pairing goes when the process does.
-        guard sessionsByAgentProcess[processID]?.sessionLabel != snapshot.sessionLabel else {
-            return
-        }
-        guard let startedAt = agentProcessStartedAt(processID) else {
-            return
-        }
-        sessionsByAgentProcess[processID] = RememberedAgentProcess(
-            source: snapshot.source,
-            processID: processID,
-            startedAt: startedAt,
-            sessionLabel: snapshot.sessionLabel
-        )
+        engine.rememberAgentProcess(ofSessionWithID: snapshot.id, startedAt: agentProcessStartedAt)
     }
 
     @objc private func systemDidWake(_ notification: Notification) {
@@ -1011,7 +853,7 @@ final class SessionSupervisor {
             hostRegistry.forget(snapshot)
         }
         publish()
-        onNotableEvent("\(source.rawValue.capitalized) · desktop app closed \(closed.count) session(s)")
+        say(.desktopAppClosed(source: source, sessions: closed.count))
     }
 
     // MARK: - Maintenance
@@ -1025,11 +867,12 @@ final class SessionSupervisor {
         // `discoverAgentProcesses` for the triggers that do.
         discoverAgentProcesses()
         tickClaudeUsage()
-        let disconnected = engine.markUnwatchedSessionsDisconnected(
-            now: moment,
-            after: SessionFreshnessEvaluator.defaultDisconnectAfter,
-            watchedSessionIDs: externallyWatchedSessionIDs()
-        )
+        // Without an answer nobody is called silent: the next sweep asks again.
+        let disconnected =
+            externallyWatchedSessionIDs().map { watched in
+                engine.markUnwatchedSessionsDisconnected(
+                    now: moment, after: SupervisorCore.timings.disconnectAfter, watchedSessionIDs: watched)
+            } ?? []
         let retired: [String] =
             switch settings.closedSessionRetention {
             case .manual: []
@@ -1044,7 +887,7 @@ final class SessionSupervisor {
             hostRegistry.forgetSession(id: id)
         }
         for snapshot in disconnected {
-            onNotableEvent("\(SupervisorLogRules.label(snapshot)) · no signal")
+            say(.noSignal(id: snapshot.id))
         }
         publish()
     }
@@ -1085,14 +928,18 @@ final class SessionSupervisor {
     /// Sessions whose death some watcher will report on its own: a live process-exit watch,
     /// or a desktop application that is running now and will announce its own termination.
     /// A desktop session whose application is already gone is deliberately not counted —
-    /// nothing is left to send that notification.
+    /// nothing is left to send that notification. `nil` when the core did not say which
+    /// sessions an application vouches for.
     ///
     /// One lookup per bundle identifier, not one per session: the answer is the same for
     /// every session of a source, and this runs on the maintenance sweep.
-    private func externallyWatchedSessionIDs() -> Set<String> {
+    private func externallyWatchedSessionIDs() -> Set<String>? {
         var identifiers = hostRegistry.watchedSessionIDs
         var isRunning: [String: Bool] = [:]
-        for snapshot in engine.snapshots.values where snapshot.clientKind == .desktop {
+        let sessions = Array(engine.snapshots.values)
+        let facts = sessions.facts
+        guard facts.count == sessions.count else { return nil }
+        for (snapshot, facts) in zip(sessions, facts) where facts.isAppsOwn {
             guard let bundleIdentifier = snapshot.source.desktopBundleIdentifier else {
                 continue
             }
@@ -1119,8 +966,7 @@ final class SessionSupervisor {
         guard let snapshot = engine.apply(status, toSessionWithID: sessionID) else {
             return
         }
-        // Same shape as the transcript's lines, because the two are read side by side.
-        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · record · the dialog is gone")
+        say(.dialogGone(id: snapshot.id))
         publish()
     }
 
@@ -1136,75 +982,8 @@ final class SessionSupervisor {
     /// is where the two sources meet, and a rule nothing can observe is a rule nothing can
     /// hold you to.
     func applyTranscript(_ updates: [TranscriptUpdate]) {
-        var changed = false
-        for update in updates {
-            // Every fact moves the age a row shows, whether or not it also changed the
-            // session, so any fact at all is worth republishing for.
-            changed = changed || !update.facts.isEmpty
-            for fact in update.facts {
-                guard let snapshot = engine.apply(fact, toSessionWithID: update.sessionID) else {
-                    // Applying nothing has two meanings, and only one is worth a line. A fact
-                    // about a session that is still here changed nothing because the hooks had
-                    // already said the same — the ordinary case, and a line for each would bury
-                    // the handful this log exists to produce. A fact about a session that is
-                    // gone was thrown away, and that is the transcript's half of the refusal a
-                    // hook already gets: without it a missing ending cannot be told apart from
-                    // one that arrived and was dropped. No session means no agent to name it
-                    // by, so the line carries the id the read was scheduled under.
-                    if engine.snapshots[update.sessionID] == nil {
-                        SupervisorLogRules.refusedFactNote(sessionID: update.sessionID, fact: fact)
-                            .map(onNotableEvent)
-                    }
-                    continue
-                }
-                // Same shape as a hook line, because the two kinds are read side by side.
-                SupervisorLogRules.transcriptFactNote(for: snapshot, fact: fact).map(onNotableEvent)
-            }
-            // After the facts and never before. A fact is weighed against the age it has to be
-            // newer than, and moving the age first would let this same increment answer that
-            // question — an interruption would be judged stale by the very lines it arrived
-            // with.
-            if let at = update.newestRecordAt,
-                engine.markObserved(at: at, forSessionWithID: update.sessionID) != nil
-            {
-                changed = true
-            }
-
-            // Not announced, unlike a fact. These move on their own schedule — the context
-            // count changes every turn — and a debug log carrying them would drown the handful
-            // of lines it exists to show.
-            if engine.applySignals(update.signals, toSessionWithID: update.sessionID) != nil {
-                changed = true
-            }
-
-            // Same reasoning, and the same silence. A name read from the file is what the
-            // session answers to now; the remembered one is what it answered to when the app
-            // last ran.
-            if let description = update.description,
-                engine.applyDescription(description, toSessionWithID: update.sessionID) != nil
-            {
-                changed = true
-            }
-
-            // Last of the four, because it is the only one that can move a phase, and it may
-            // do so only on what the three above have just read out of the same file.
-            if engine.rememberedWaitsAwaitingEvidence[update.sessionID] != nil,
-                let waiting = engine.confirmRememberedWait(
-                    forSessionWithID: update.sessionID,
-                    evidence: update.waitEvidence
-                )
-            {
-                changed = true
-                onNotableEvent(
-                    "\(SupervisorLogRules.label(waiting)) · still waiting for you, as its transcript agrees")
-            }
-
-            if let snapshot = engine.setMonitoringFault(update.fault, forSessionWithID: update.sessionID) {
-                changed = true
-                SupervisorLogRules.faultNote(for: snapshot, fault: update.fault, detail: update.faultDetail)
-                    .map(onNotableEvent)
-            }
-        }
+        let (changed, notes) = engine.apply(updates)
+        notes.forEach(onNotableEvent)
         guard changed else {
             return
         }
@@ -1223,7 +1002,7 @@ final class SessionSupervisor {
         history.update(
             snapshots,
             awaiting: engine.rememberedWaitsAwaitingEvidence,
-            agentProcesses: sessionsByAgentProcess.values.sorted { $0.processID < $1.processID },
+            agentProcesses: engine.agentProcesses,
             at: now()
         )
         onChange(snapshots, usageLimits)
@@ -1237,7 +1016,7 @@ final class SessionSupervisor {
     private func removeRowsEndedOnRequest() {
         for row in engine.takeRowsEndedAsAsked() {
             hostRegistry.forget(row)
-            onNotableEvent("\(SupervisorLogRules.label(row)) · its agent ended as asked; session removed")
+            say(.endedAsAsked(id: row.id))
         }
     }
 

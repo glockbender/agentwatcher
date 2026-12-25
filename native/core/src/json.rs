@@ -227,6 +227,40 @@ impl<'de> Visitor<'de> for FirstValueWinsVisitor {
     }
 }
 
+/// The named fields of an object, each keeping its first value, and nothing of the others: they
+/// are passed over without being built, so one nested deeper than this crate reads
+/// (`foreign_json`) costs only itself.
+pub(crate) struct NamedFields<'n>(pub(crate) &'n [&'n str]);
+
+impl<'de> de::DeserializeSeed<'de> for NamedFields<'_> {
+    type Value = serde_json::Map<String, serde_json::Value>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(self)
+    }
+}
+
+impl<'de> Visitor<'de> for NamedFields<'_> {
+    type Value = serde_json::Map<String, serde_json::Value>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut fields = serde_json::Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if self.0.contains(&key.as_str()) && !fields.contains_key(&key) {
+                let FirstValueWins(value) = map.next_value()?;
+                fields.insert(key, value);
+            } else {
+                map.next_value::<de::IgnoredAny>()?;
+            }
+        }
+        Ok(fields)
+    }
+}
+
 /// An integer field as the Swift decoder reads one. Measured on macOS 27.2: it takes an integer
 /// the field can hold and, below 2^53, a whole number written with a fraction or an exponent,
 /// so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`.

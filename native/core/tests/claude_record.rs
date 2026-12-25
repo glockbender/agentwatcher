@@ -1,8 +1,6 @@
 //! Claude Code's own record of one of its processes, `~/.claude/sessions/<pid>.json`, as the
-//! answer to "which process is this, and what kind of session does it run". The case named after
-//! `BackgroundSessionAttachTests` reads the start as Swift does; the rest pin what Swift has no
-//! case for, and the Windows spelling of the start, which Swift never meets
-//! (`docs/agent-processes-windows.md`).
+//! answer to "which process is this, and what kind of session does it run". The
+//! Windows spelling of the start is `docs/agent-processes-windows.md`'s.
 
 use agent_watch_core::Moment;
 use agent_watch_core::process::ClaudeSessionRecord;
@@ -195,4 +193,46 @@ fn a_desktop_chats_folder_is_read_from_its_record_when_absolute() {
     assert_eq!(broken.desktop_folder(absolute), None);
     let missing = record(r#"{"pid":7,"entrypoint":"claude-desktop"}"#);
     assert_eq!(missing.desktop_folder(absolute), None);
+}
+
+/// Several of Claude's folders can hold a record of one number: a process that died leaves its
+/// file, and the number is handed out again.
+#[test]
+fn the_live_processs_own_record_counts_and_a_lone_one_is_not_asked_about() {
+    let choose = |records: &[&str], started: Option<i64>| {
+        ClaudeSessionRecord::choose(records, 7, || started.map(Moment::from_unix_seconds))
+    };
+    let (old, new) = (
+        r#"{"pid":7,"startedAt":1000000}"#,
+        r#"{"pid":7,"startedAt":9000000}"#,
+    );
+    assert_eq!(choose(&[], Some(9_000)), None);
+    assert_eq!(choose(&[r#"{"pid":7}"#], Some(9_000)), Some(0));
+    assert_eq!(choose(&[old, new], Some(9_000)), Some(1));
+    assert_eq!(choose(&[old, new], Some(1_000)), Some(0));
+    assert_eq!(
+        choose(&[old, new], Some(5_000)),
+        Some(0),
+        "nobody's: the first"
+    );
+    assert_eq!(choose(&[old, new], None), Some(0));
+}
+
+#[test]
+fn a_record_is_known_by_its_files_name() {
+    assert_eq!(
+        ClaudeSessionRecord::process_of_file("39806.json"),
+        Some(39_806)
+    );
+    for name in [
+        "39806.db773a6c.key",
+        "notes.json",
+        "07.json",
+        "+7.json",
+        "7",
+        "",
+    ] {
+        assert_eq!(ClaudeSessionRecord::process_of_file(name), None, "{name}");
+    }
+    assert_eq!(ClaudeSessionRecord::file_name(7), "7.json");
 }

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchIngress
 import AgentWatchLookup
 import AppKit
@@ -70,7 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             installer: installer,
             heard: heard,
             extraFolders: { [weak self] in self?.settings.extraAgentFolders ?? [:] },
-            setExtraFolders: { [weak self] source, paths in self?.settings.setExtraFolders(paths, for: source) },
+            setExtraFolders: { [weak self] source, paths in
+                self?.settings.setExtraFolders(paths, for: source) ?? false
+            },
             chooseFolder: { [weak self] source in self?.chooseAgentFolder(for: source) }
         )
         coordinator.onLog = { [weak self] message in
@@ -274,7 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Said out loud, because the alternative is a person's settings apparently reset for
         // no reason. The seeding above is the write that moves the old file aside.
         if let kept = preferences.unreadableFileKeptAt {
-            recordDebug("Settings · the settings file could not be read; kept as \(kept.lastPathComponent)")
+            SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
         }
         configureStatusItem()
         // Claimed at every launch, not only at install time. Hooks name the link, so the link
@@ -637,9 +640,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // back over the one this picture is of.
                 themeChange.runIfPending()
                 ThemeInUse.look.widgetMaterial = material
-                let look = themes.look
+                var look = themes.look
+                look.widgetMaterial = material
                 hudController.setAppearance(
-                    background: material.drawn.textBackground(for: look, dark: themes.isDark),
+                    background: look.textBackground(dark: themes.isDark),
                     lampScheme: look.lampScheme, opacity: opacity)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
                     if let window = hudController.window, let screen = NSScreen.screens.first {
@@ -673,7 +677,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         menuBarCounts
     }
 
-    var resourceFigure: ResourceFigure? {
+    var agentsResources: ResourceReport.AgentsText? {
         guard resourceSettings.isEnabled, resourceSettings.showsInMenu else {
             return nil
         }

@@ -9,7 +9,6 @@ import XCTest
 final class LampSchemeTests: XCTestCase {
     func testRateLimitIsAPulsingLilacPause() {
         let look = SessionLamp.appearance(for: session(in: .rateLimited), scheme: LampScheme())
-        XCTAssertEqual(look.name, "limit reached")
         XCTAssertEqual(look.shape, .pause)
         XCTAssertEqual(look.motion, .dim)
         XCTAssertEqual(look.color.srgbHex, "#BF9BFA")
@@ -19,16 +18,13 @@ final class LampSchemeTests: XCTestCase {
         XCTAssertEqual(view.paintedColor?.srgbHex, "#BF9BFA")
     }
 
-    func testAnUntouchedSchemeLeavesEveryPhaseAsTheAppDrewIt() {
-        let scheme = LampScheme()
-
+    func testAnUntouchedSchemeLeavesEveryPhaseItsBuiltInLamp() {
         for phase in SessionPhase.allCases {
-            let look = SessionLamp.appearance(for: session(in: phase), scheme: scheme)
-            let builtIn = SessionLamp.builtInAppearance(for: session(in: phase))
-            XCTAssertEqual(look.color, builtIn.color, "\(phase)")
+            let look = SessionLamp.appearance(for: session(in: phase), scheme: LampScheme())
+            let builtIn = WidgetTheme.standard.dark.lampScheme.style(for: phase)
+            XCTAssertEqual(look.color.srgbHex, builtIn.color.srgbHex, "\(phase)")
             XCTAssertEqual(look.motion, builtIn.motion, "\(phase)")
-            XCTAssertEqual(look.shape, builtIn.shape, "\(phase)")
-            XCTAssertEqual(look.name, builtIn.name, "\(phase)")
+            XCTAssertEqual(look.animationCycle, builtIn.animationCycle, "\(phase)")
         }
     }
 
@@ -36,8 +32,8 @@ final class LampSchemeTests: XCTestCase {
     /// thing comparing the phases against each other cannot check. `sessionClosed` was once
     /// `#000000` on the near-black Graphite: 1.35:1, a ring nobody could see.
     ///
-    /// The blue default leaves six phases under 3:1 by choice — the reason is on
-    /// `defaultLampStyle`. They are named here so the list changes only on purpose: a phase
+    /// The blue default leaves six phases under 3:1 by choice — the reason is in
+    /// `docs/widget.md`. They are named here so the list changes only on purpose: a phase
     /// that newly drops below fails, and so does one that no longer needs its place.
     func testEveryLampIsVisibleAgainstTheDefaultBackgroundExceptTheOnesAcceptedByName() {
         let accepted: Set<SessionPhase> = [

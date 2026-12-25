@@ -77,7 +77,7 @@
 
 Строка для агента, о котором приложение не слышало, строится, как на macOS, только у Claude
 ([почему](agent-processes.md#почему-живой-агент-находится-только-у-claude)). Выбор сессий среди
-процессов машины — `ClaudeProcessRules::live_sessions` ядра, двойник `liveSessions` Swift: помощники
+процессов машины — `ClaudeProcessRules::live_sessions` ядра, как и на macOS: помощники
 Claude Code, процессы под другой сессией и всё, что запустило само приложение, отсеиваются. Процессы
 перечисляет `agent_processes` пакета `windows-app` теми же вызовами, что замер расхода ниже.
 
@@ -98,8 +98,8 @@ Claude Code, процессы под другой сессией и всё, чт
 
 ## Замер расхода на Windows
 
-Проход замера (`lookup::resource_sampler`) — двойник `ProcessResourceSampler`. Он идёт по
-`ProcessKernel`: набору функций, которые тест может подменить. Живой источник Windows
+Проход замера — `resource_sampler` ядра, один для обеих систем. На Windows он идёт по
+`ProcessKernel` из `lookup::resource_sampler`: набору функций, которые тест может подменить. Живой источник Windows
 (`ProcessKernel::live`) спрашивает только описанными вызовами:
 
 - список процессов — `EnumProcesses`;
@@ -143,8 +143,7 @@ Claude Code, процессы под другой сессией и всё, чт
   на Windows есть: Claude Code передаёт потомкам `CLAUDE_CODE_SESSION_ID`, Codex —
   `CODEX_THREAD_ID`.
 
-Случаи `ProcessResourceSamplerTests` идут под теми же именами в `native/lookup/tests/resource_sampler.rs`,
-против выдуманной машины. Случай буфера запуска macOS живёт в `src/system/start_buffer.rs`. Только у
+Случаи прохода — в `native/lookup/tests/resource_sampler.rs`, против выдуманной машины. Случай буфера запуска macOS живёт в `src/system/start_buffer.rs`. Только у
 Rust пять случаев Windows: родитель моложе ребёнка, такой родитель, ставший хостом, имя из пути
 через `\`, приложение без усыновителя и хост Codex Desktop под своим приложением. Живой источник Swift проверяет
 `testLiveKernelReportsThisProcess`, источник Windows — `tests/live_kernel.rs`: свой процесс, чужая

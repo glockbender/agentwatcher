@@ -113,7 +113,7 @@ final class BackgroundSessionRowTests: XCTestCase {
         let restored = try XCTUnwrap(engine.snapshots.values.first)
 
         let row = try deliver(
-            testEvent(sessionLabel: restored.sessionLabel, observedAt: start + 60, clientKind: .background),
+            testEvent(sessionLabel: restored.facts.transcriptLabel, observedAt: start + 60, clientKind: .background),
             to: &engine)
 
         XCTAssertEqual(row?.id, restored.id, "the start belongs to the row the file brought back")

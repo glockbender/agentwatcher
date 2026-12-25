@@ -16,7 +16,9 @@
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use serde_json::{Map, Value};
 
-use crate::agent_install::{SwiftWriter, powershell_quoted, powershell_unquoted, swift_pretty};
+use crate::agent_install::{
+    CODEX_HOOKS_FILE, SwiftWriter, powershell_quoted, powershell_unquoted, swift_pretty,
+};
 use crate::foreign_json;
 use crate::wire::AgentSource;
 
@@ -27,7 +29,7 @@ pub const GIT_HOOK_TIMEOUT_SECONDS: u64 = 10;
 pub const fn profile_file_name(source: AgentSource) -> &'static str {
     match source {
         AgentSource::Claude => "settings.json",
-        AgentSource::Codex => "hooks.json",
+        AgentSource::Codex => CODEX_HOOKS_FILE,
     }
 }
 

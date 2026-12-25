@@ -11,8 +11,7 @@
 //! whether it is absolute is asked of the caller, and a folder is compared as its
 //! components, root first, after the caller resolved its links.
 //!
-//! The texts a person reads are the Swift app's, word for word: the report shows them as
-//! they are.
+//! The Mac app asks through `working_copies_bridge`.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -172,6 +171,35 @@ pub fn filter_overrides(names: &[u8]) -> Option<Vec<String>> {
             })
         })
         .collect()
+}
+
+/// The arguments of the status `status_changes` reads, from the names `filter_overrides` reads:
+/// no hook runs (`null_device` stands in for their folder), no content filter does, and neither
+/// a cache nor a setting may hide an edit.
+pub fn status_arguments(filter_names: &[u8], null_device: &str) -> Option<Vec<String>> {
+    let settings = [
+        format!("core.hooksPath={null_device}"),
+        "core.untrackedCache=false".into(),
+        "core.ignoreStat=false".into(),
+    ];
+    Some(
+        settings
+            .into_iter()
+            .chain(filter_overrides(filter_names)?)
+            .flat_map(|setting| ["-c".to_owned(), setting])
+            .chain(
+                [
+                    "status",
+                    "--porcelain=v1",
+                    "-z",
+                    "--no-renames",
+                    "--ignore-submodules=none",
+                    "--untracked-files=normal",
+                ]
+                .map(str::to_owned),
+            )
+            .collect(),
+    )
 }
 
 fn records(output: &[u8]) -> impl Iterator<Item = &[u8]> {
@@ -590,17 +618,44 @@ pub fn is_project_candidate(session: &SessionSnapshot) -> bool {
         )
 }
 
-fn is_closed(session: &SessionSnapshot) -> bool {
+/// Whether nothing of the session is left to use a folder.
+pub fn is_closed(session: &SessionSnapshot) -> bool {
     matches!(
         session.phase,
         SessionPhase::SessionClosed | SessionPhase::TerminalClosed
     )
 }
 
+/// Whether many chats share the process the session runs in, so its folder is read from the
+/// chat's own files: a chat in a desktop client or in the server Codex's terminals share.
+pub fn shares_its_process(session: &SessionSnapshot) -> bool {
+    session.host_kind() == Some(SessionClientKind::Desktop) || session.runs_in_a_shared_server()
+}
+
+/// Where an open session's folder is read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderSource {
+    /// The chat's own files: many chats have one process, so its folder says nothing of one of them.
+    Chat,
+    /// The session's own agent process.
+    Process,
+}
+
+/// Where the session's folder is read from, or `None` for a closed one, which uses no folder.
+pub fn folder_source(session: &SessionSnapshot) -> Option<FolderSource> {
+    if is_closed(session) {
+        None
+    } else if shares_its_process(session) {
+        Some(FolderSource::Chat)
+    } else {
+        Some(FolderSource::Process)
+    }
+}
+
 /// The folders the open sessions work in, or `None` when one of them is not known: a cleanup
-/// decided without it could take a folder a chat is using. A chat in a desktop client or in the
-/// server Codex's terminals share has its folder from its own files (`chat_folder`), because many
-/// chats share one process; any other session has its own process's (`process_folder`).
+/// decided without it could take a folder a chat is using. A chat that shares its process has its
+/// folder from its own files (`chat_folder`); any other session has its own process's
+/// (`process_folder`).
 pub fn open_working_folders<T: Ord>(
     sessions: &[SessionSnapshot],
     mut chat_folder: impl FnMut(&SessionSnapshot) -> Option<T>,
@@ -608,15 +663,11 @@ pub fn open_working_folders<T: Ord>(
 ) -> Option<BTreeSet<T>> {
     sessions
         .iter()
-        .filter(|session| !is_closed(session))
-        .map(|session| {
-            if session.host_kind() == Some(SessionClientKind::Desktop)
-                || session.runs_in_a_shared_server()
-            {
-                chat_folder(session)
-            } else {
-                process_folder(session)
-            }
+        .filter_map(|session| {
+            Some(match folder_source(session)? {
+                FolderSource::Chat => chat_folder(session),
+                FolderSource::Process => process_folder(session),
+            })
         })
         .collect()
 }

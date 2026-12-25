@@ -1,21 +1,71 @@
 import AgentWatchCore
 import Foundation
 
-/// Claude's plan limits as Claude Code keeps them, and when the app may start it to ask for
-/// them, asked of the core (`claude_usage`). The policy's two facts — when it last tried and
+/// Claude's plan limits as Claude Code keeps them, what it answers when asked for them, and when
+/// the app may start it to ask, by the core (`claude_usage`). The policy's two facts — when it last tried and
 /// whether it stopped — go with each question: the core keeps nothing between them.
 public enum ClaudeUsageCore {
-    /// The limits in a `.claude.json`. The outer `nil` is bytes the core does not read as JSON —
-    /// Foundation reads nesting deeper than the core does, so the caller asks it; the inner, a
-    /// file that holds none the app can trust, or no answer.
-    public static func limits(inConfigFile data: Data, now: Date) -> AgentUsageLimits?? {
-        let answer = RustCore.ask(Reading(now: now), about: data, answering: ReadingAnswer.self)
-        return answer?.notJson == true ? nil : .some(answer?.limits)
+    /// What one reading of a `.claude.json` brought.
+    public struct ConfigFile: Decodable, Sendable {
+        /// `nil` when the file holds none the app can trust.
+        public let limits: AgentUsageLimits?
+        /// Whether the file is worth reading again only once it changes. One caught in the middle
+        /// of a write is not whole.
+        public let isWhole: Bool
     }
 
-    private struct ReadingAnswer: Decodable {
+    public static func configFile(_ data: Data, now: Date) -> ConfigFile? {
+        RustCore.ask(Reading(now: now), about: data, answering: ConfigFile.self)
+    }
+
+    /// What Claude Code is started with to be asked, and how many seconds a run may take.
+    public struct Probe: Decodable, Sendable {
+        public let arguments: [String]
+        public let timeout: TimeInterval
+    }
+
+    public static let probe = RustCore.require(Asking(rule: Plain(rule: "probe")), answering: Probe.self)
+
+    /// The request for the plan's usage, as the one line written to Claude Code's standard input.
+    public static func request(id: String) -> Data {
+        Data(RustCore.require(Asking(rule: Request(id: id)), answering: String.self).utf8)
+    }
+
+    /// The reply to the request named `requestID`, from one line of Claude Code's output.
+    /// `now` is when it arrived.
+    public static func reply(in line: Data, requestID: String, now: Date) -> ClaudeUsageReply {
+        guard
+            let answer = RustCore.ask(ReplyReading(id: requestID, now: now), about: line, answering: ReplyAnswer.self),
+            answer.kind != "unrecognised"
+        else { return .unrecognised }
+        if let limits = answer.limits { return .limits(limits) }
+        return answer.endsAsking ? .endsAsking : .notThisTime
+    }
+
+    private struct Asking<Rule: Encodable>: Encodable {
+        let op = "claudeUsageRule"
+        let rule: Rule
+    }
+
+    private struct Plain: Encodable {
+        let rule: String
+    }
+
+    private struct Request: Encodable {
+        let rule = "request"
+        let id: String
+    }
+
+    private struct ReplyReading: Encodable {
+        let op = "readClaudeUsageReply"
+        let id: String
+        let now: Date
+    }
+
+    private struct ReplyAnswer: Decodable {
+        let kind: String
         let limits: AgentUsageLimits?
-        let notJson: Bool?
+        let endsAsking: Bool
     }
 
     /// `nil` when the core gave no answer.
@@ -23,7 +73,7 @@ public enum ClaudeUsageCore {
         _ policy: ClaudeUsageProbePolicy, now: Date, knownLimitsObservedAt: Date?, claudeIsWorking: Bool
     ) -> Bool? {
         RustCore.ask(
-            Envelope(
+            Asking(
                 rule: Rule(
                     now: now, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking,
                     lastAttemptAt: policy.lastAttemptAt, stopped: policy.stopped)),
@@ -33,11 +83,6 @@ public enum ClaudeUsageCore {
     private struct Reading: Encodable {
         let op = "readClaudeUsage"
         let now: Date
-    }
-
-    private struct Envelope: Encodable {
-        let op = "claudeUsageRule"
-        let rule: Rule
     }
 
     private struct Rule: Encodable {

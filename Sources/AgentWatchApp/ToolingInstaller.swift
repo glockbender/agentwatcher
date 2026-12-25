@@ -1,10 +1,11 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// Puts Agent Watch into the agents on this machine, and takes it back out.
 ///
-/// Everything about *what* to write and what a configuration means lives in
-/// `AgentWatchCore` and is tested without a disk. What lives here is the disk: which file,
+/// Everything about *what* to write and what a configuration means is the core's
+/// (`AgentInstallCore`) and is tested without a disk. What lives here is the disk: which file,
 /// where, and how to leave it in a state another program can read.
 @MainActor
 final class ToolingInstaller {
@@ -33,23 +34,11 @@ final class ToolingInstaller {
     /// The folder Claude Code loads a personal plugin from: `skills/` in whichever folder it
     /// was started with — measured on Claude Code 2.1.294, a Claude started with
     /// `CLAUDE_CONFIG_DIR` loads the plugins there and none under `~/.claude`.
-    private func claudePluginDirectory(in folder: URL) -> URL {
-        folder
-            .appendingPathComponent("skills", isDirectory: true)
-            .appendingPathComponent(ClaudeHookPlugin.name, isDirectory: true)
-    }
+    private func claudePluginDirectory(in folder: URL) -> URL { AgentInstallCore.pluginFolder(in: folder) }
 
-    private func claudeManifestURL(in folder: URL) -> URL {
-        claudePluginDirectory(in: folder)
-            .appendingPathComponent(".claude-plugin", isDirectory: true)
-            .appendingPathComponent("plugin.json")
-    }
+    private func claudeManifestURL(in folder: URL) -> URL { AgentInstallCore.pluginManifest(in: folder) }
 
-    private func claudeHooksURL(in folder: URL) -> URL {
-        claudePluginDirectory(in: folder)
-            .appendingPathComponent("hooks", isDirectory: true)
-            .appendingPathComponent("hooks.json")
-    }
+    private func claudeHooksURL(in folder: URL) -> URL { AgentInstallCore.pluginHooks(in: folder) }
 
     // MARK: - By agent, so the caller does not have to know which
 
@@ -62,18 +51,35 @@ final class ToolingInstaller {
     /// - Parameter delivery: what is known about these records ever having run. Not readable
     ///   from any configuration, so it is handed in by whoever remembers.
     func hookState(for source: AgentSource, in folder: URL? = nil, delivery: HookDelivery) -> ToolingInstallationState {
+        answeredHookState(for: source, in: folder, delivery: delivery) ?? .unreadable
+    }
+
+    /// The same state, `nil` when the core gave no answer. A page may show that as a file it could
+    /// not read; a change that lets go of the folder may not take it for one.
+    func answeredHookState(
+        for source: AgentSource, in folder: URL? = nil, delivery: HookDelivery
+    ) -> ToolingInstallationState? {
         let folder = folder ?? defaultFolder(for: source)
-        switch source {
-        case .claude: return claudeHookState(in: folder, delivery: delivery)
-        case .codex: return codexHookState(in: folder, delivery: delivery)
+        // A file that is not there is an answer, told to the core as no bytes; a file that cannot be
+        // opened is not.
+        let data: Data?
+        do { data = try contents(of: hooksPath(for: source, in: folder)) } catch { return .unreadable }
+        switch AgentInstallCore.senders(in: data, of: source) {
+        case .found(let senders)?:
+            let gone = Set(senders.values).filter { !fileManager.fileExists(atPath: $0) }
+            return AgentInstallCore.state(of: source, senders: senders, gone: gone, delivery: delivery)
+        case .unreadable?:
+            return .unreadable
+        case nil:
+            return nil
         }
     }
 
-    func installHooks(for source: AgentSource, in folder: URL? = nil, senderPath: String, hooks: [String]) throws {
+    func installHooks(for source: AgentSource, in folder: URL? = nil, senderPath: String) throws {
         let folder = folder ?? defaultFolder(for: source)
         switch source {
-        case .claude: try installClaudeHooks(in: folder, senderPath: senderPath, hooks: hooks)
-        case .codex: try installCodexHooks(in: folder, senderPath: senderPath, hooks: hooks)
+        case .claude: try installClaudeHooks(in: folder, senderPath: senderPath)
+        case .codex: try changeCodexHooks(in: folder, sender: senderPath)
         }
     }
 
@@ -81,7 +87,7 @@ final class ToolingInstaller {
         let folder = folder ?? defaultFolder(for: source)
         switch source {
         case .claude: try removeClaudeHooks(in: folder)
-        case .codex: try removeCodexHooks(in: folder)
+        case .codex: try changeCodexHooks(in: folder, sender: nil)
         }
     }
 
@@ -104,31 +110,14 @@ final class ToolingInstaller {
         }
     }
 
-    private func claudeHookState(in folder: URL, delivery: HookDelivery) -> ToolingInstallationState {
-        let document: JSONValue?
-        do {
-            document = try read(claudeHooksURL(in: folder))
-        } catch {
-            return .unreadable
-        }
-        guard let document else {
-            return .absent
-        }
-        return ToolingInstallation.state(
-            senderPaths: ToolingInstallation.senderPaths(inHooks: document, source: .claude),
-            hooks: ToolingHooks.hooks(for: .claude),
-            senderExists: { self.fileManager.fileExists(atPath: $0) },
-            delivery: delivery
-        )
-    }
-
-    private func installClaudeHooks(in folder: URL, senderPath: String, hooks: [String]) throws {
+    private func installClaudeHooks(in folder: URL, senderPath: String) throws {
         // The mirror of the guard on removal, and the reason that guard needs one: writing a
         // manifest into somebody else's folder of the same name would make it look like ours,
         // and removal trusts the manifest — so the next uninstall would delete their work.
         try refuseAFolderThatIsNotOurs(in: folder)
-        try write(ClaudeHookPlugin.manifest(), to: claudeManifestURL(in: folder))
-        try write(ClaudeHookPlugin.hooksDocument(senderPath: senderPath, hooks: hooks), to: claudeHooksURL(in: folder))
+        guard let plugin = AgentInstallCore.claudePlugin(sender: senderPath) else { throw ToolingChangeUnanswered() }
+        try write(Data(plugin.manifest.utf8), to: claudeManifestURL(in: folder))
+        try write(Data(plugin.hooks.utf8), to: claudeHooksURL(in: folder))
     }
 
     /// Takes the plugin away, folder and all.
@@ -160,9 +149,12 @@ final class ToolingInstaller {
     func removeClaudeRemains(in folder: URL) throws -> Bool {
         let pluginDirectory = claudePluginDirectory(in: folder)
         let manifest = claudeManifestURL(in: folder)
-        guard isFolder(pluginDirectory), holdsNoFile(pluginDirectory, but: manifest),
-            (try? refuseAFolderThatIsNotOurs(in: folder)) != nil
-        else {
+        guard isFolder(pluginDirectory), holdsNoFile(pluginDirectory, but: manifest) else {
+            return false
+        }
+        do {
+            try refuseAFolderThatIsNotOurs(in: folder)
+        } catch is ToolingInstallerError {
             return false
         }
         try fileManager.removeItem(at: pluginDirectory)
@@ -181,14 +173,11 @@ final class ToolingInstaller {
         guard !holdsNoFile(pluginDirectory) else {
             return
         }
-        guard
-            let data = try? Data(contentsOf: claudeManifestURL(in: folder)),
-            case let .object(manifest)? = try? JSONDecoder().decode(JSONValue.self, from: data),
-            case let .string(name)? = manifest["name"],
-            name == ClaudeHookPlugin.name
-        else {
-            throw ToolingInstallerError.notOurs(pluginDirectory)
+        guard let data = try? Data(contentsOf: claudeManifestURL(in: folder)) else {
+            throw ToolingInstallerError(.notOurs, at: pluginDirectory)
         }
+        guard let isOurs = AgentInstallCore.isOurManifest(data) else { throw ToolingChangeUnanswered() }
+        guard isOurs else { throw ToolingInstallerError(.notOurs, at: pluginDirectory) }
     }
 
     /// A folder itself, not a link to one.
@@ -211,48 +200,16 @@ final class ToolingInstaller {
 
     // MARK: - Codex hooks, which live in Codex's own file
 
-    /// `hooks.json` in whichever folder Codex was started with — measured on Codex 0.153.4 and
+    /// The file in whichever folder Codex was started with — measured on Codex 0.153.4 and
     /// 0.161.0, a Codex started with `CODEX_HOME` reads this file there and no other.
-    private func codexHooksURL(in folder: URL) -> URL {
-        folder.appendingPathComponent("hooks.json")
-    }
+    private func codexHooksURL(in folder: URL) -> URL { AgentInstallCore.codexHooks(in: folder) }
 
-    private func codexHookState(in folder: URL, delivery: HookDelivery) -> ToolingInstallationState {
-        let document: JSONValue?
-        do {
-            document = try readCodexHooks(codexHooksURL(in: folder))
-        } catch {
-            return .unreadable
-        }
-        return ToolingInstallation.state(
-            senderPaths: ToolingInstallation.senderPaths(inHooks: document ?? .object([:]), source: .codex),
-            hooks: ToolingHooks.hooks(for: .codex),
-            senderExists: { self.fileManager.fileExists(atPath: $0) },
-            delivery: delivery
-        )
-    }
-
-    /// Merges our hooks into Codex's own file.
+    /// Merges our hooks into Codex's own file, or takes them out when there is no `sender`.
     ///
     /// Codex has no plugin mechanism, so unlike Claude this is somebody else's file that we
     /// add to rather than a folder we own. Whatever else is in it keeps its place, and the
     /// file is saved before it is changed.
-    private func installCodexHooks(in folder: URL, senderPath: String, hooks: [String]) throws {
-        try changeCodexHooks(in: folder) {
-            ToolingInstallation.addingOurHooks(
-                to: $0,
-                source: .codex,
-                senderPath: senderPath,
-                hooks: hooks
-            )
-        }
-    }
-
-    private func removeCodexHooks(in folder: URL) throws {
-        try changeCodexHooks(in: folder) { ToolingInstallation.removingOurHooks(from: $0, source: .codex) }
-    }
-
-    private func changeCodexHooks(in folder: URL, _ change: (JSONValue) -> JSONValue) throws {
+    private func changeCodexHooks(in folder: URL, sender: String?) throws {
         try fileManager.createDirectory(
             at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let lock = try AgentProfileLock(folder)
@@ -262,23 +219,39 @@ final class ToolingInstaller {
         // plain file in its place.
         let file = url.resolvingSymlinksInPath()
         guard (try? fileManager.destinationOfSymbolicLink(atPath: file.path)) == nil else {
-            throw ToolingInstallerError.unreadable(url)
+            throw ToolingInstallerError(.unreadable, at: url)
         }
         let before = try contents(of: url)
-        let existing = try before.map { try codexHooks(in: $0, at: url) } ?? .object([:])
-        let changed = change(existing)
-        guard changed != existing else {
-            return
+        switch AgentInstallCore.codexChange(of: before, sender: sender) {
+        case nil: throw ToolingChangeUnanswered()
+        case .unreadable: throw ToolingInstallerError(.unreadable, at: url)
+        case .unchanged: return
+        case let .write(changed, saveFirst):
+            if saveFirst { try backUp(file, beside: url) }
+            beforeWritingCodexHooks()
+            guard try contents(of: url) == before else {
+                throw ToolingInstallerError(.changedMeanwhile, at: url)
+            }
+            try write(changed, to: file)
         }
-        try backUp(file, beside: url)
-        beforeWritingCodexHooks()
-        guard try contents(of: url) == before else {
-            throw ToolingInstallerError.changedMeanwhile(url)
-        }
-        try write(changed, to: file)
     }
 
     // MARK: - The disk
+
+    /// A link on the way from a folder to its hook file that leads nowhere, such as to a disk that is
+    /// not mounted. What lies behind it cannot be told from a file that is not there.
+    func linkToNowhere(for source: AgentSource, in folder: URL) -> URL? {
+        var place = hooksPath(for: source, in: folder)
+        while place.pathComponents.count > folder.pathComponents.count {
+            if (try? fileManager.destinationOfSymbolicLink(atPath: place.path)) != nil,
+                !fileManager.fileExists(atPath: place.path)
+            {
+                return place
+            }
+            place.deleteLastPathComponent()
+        }
+        return nil
+    }
 
     /// A configuration file, or `nil` when there is none — and a thrown error when there is
     /// one this app cannot read.
@@ -288,97 +261,66 @@ final class ToolingInstaller {
     /// in a state we do not understand, and starting from an empty object would write that
     /// emptiness over the rest of it. One trailing comma in `settings.json` cost the model,
     /// the permissions and every MCP server it named.
-    private func read(_ url: URL) throws -> JSONValue? {
-        try contents(of: url).map { try decode($0, at: url) }
-    }
-
     private func contents(of url: URL) throws -> Data? {
         do {
             return try Data(contentsOf: url)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return nil
         } catch {
-            throw ToolingInstallerError.unreadable(url)
+            throw ToolingInstallerError(.unreadable, at: url)
         }
     }
 
-    private func decode(_ data: Data, at url: URL) throws -> JSONValue {
-        do {
-            return try JSONDecoder().decode(JSONValue.self, from: data)
-        } catch {
-            throw ToolingInstallerError.unreadable(url)
-        }
-    }
-
-    private func readCodexHooks(_ url: URL) throws -> JSONValue? {
-        try contents(of: url).map { try codexHooks(in: $0, at: url) }
-    }
-
-    private func codexHooks(in data: Data, at url: URL) throws -> JSONValue {
-        let document = try decode(data, at: url)
-        guard case let .object(root) = document else { throw ToolingInstallerError.unreadable(url) }
-        if let hooks = root["hooks"] {
-            guard case let .object(events) = hooks else { throw ToolingInstallerError.unreadable(url) }
-            for event in ToolingHooks.hooks(for: .codex) {
-                guard let groups = events[event] else { continue }
-                guard case .array = groups else { throw ToolingInstallerError.unreadable(url) }
-            }
-        }
-        return document
-    }
-
-    /// Saves a file the app is about to change but does not own.
+    /// Saves a file the app is about to change but does not own, under a name of the moment.
     ///
-    /// Timestamped rather than fixed: overwriting yesterday's copy with today's would defeat
-    /// the point of keeping one.
     /// - Parameter url: the name the copy goes beside, a link to `file` perhaps. The file itself
     ///   is copied: a copy of the link would lead to the changed text.
     private func backUp(_ file: URL, beside url: URL) throws {
-        guard fileManager.fileExists(atPath: file.path) else {
-            return
-        }
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let now = Date()
         // Two changes inside one second share a timestamp, which a first version of this
-        // discovered by failing: install and remove in the same test second collided. A
-        // suffix is added until the name is free, because overwriting a backup with another
+        // discovered by failing: install and remove in the same test second collided. The next
+        // attempt's name is tried until one is free, because overwriting a backup with another
         // backup loses exactly the thing being kept.
-        var destination = url.appendingPathExtension("agentwatch-backup-\(stamp)")
-        var attempt = 2
-        while fileManager.fileExists(atPath: destination.path) {
-            destination = url.appendingPathExtension("agentwatch-backup-\(stamp)-\(attempt)")
-            attempt += 1
+        for attempt in 1... {
+            guard let name = AgentInstallCore.backupName(of: url.lastPathComponent, at: now, attempt: attempt) else {
+                throw ToolingChangeUnanswered()
+            }
+            let destination = url.deletingLastPathComponent().appendingPathComponent(name)
+            if !fileManager.fileExists(atPath: destination.path) {
+                return try fileManager.copyItem(at: file, to: destination)
+            }
         }
-        try fileManager.copyItem(at: file, to: destination)
     }
 
-    private func write(_ document: JSONValue, to url: URL) throws {
+    private func write(_ bytes: Data, to url: URL) throws {
         try fileManager.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(document).write(to: url, options: .atomic)
+        try bytes.write(to: url, options: .atomic)
     }
 }
 
-enum ToolingInstallerError: LocalizedError {
-    /// A path Agent Watch was asked to take back but cannot prove it put there.
-    case notOurs(URL)
-    /// A configuration file that exists but does not parse. Never written over: what it holds
-    /// cannot be read, so what a write would destroy cannot be known either.
-    case unreadable(URL)
-    /// A listed folder that is not on disk. Installing would create a folder no agent reads.
-    case missingFolder(URL)
-    /// Somebody else saved the file while it was being edited here. Theirs stays.
-    case changedMeanwhile(URL)
+/// Why a change was not made, in the core's words, naming the file or folder.
+struct ToolingInstallerError: LocalizedError, Equatable {
+    let failure: AgentInstallCore.Failure
+    let path: String
 
-    var errorDescription: String? {
-        switch self {
-        case let .notOurs(url): "\(url.path) was not written by Agent Watch"
-        case let .unreadable(url): "\(url.path) cannot be read"
-        case let .missingFolder(url): "\(url.path) is not there"
-        case let .changedMeanwhile(url): "\(url.path) changed while it was being edited; try again"
-        }
+    init(_ failure: AgentInstallCore.Failure, at url: URL) {
+        self.failure = failure
+        path = url.path
     }
+
+    var errorDescription: String? { AgentInstallCore.text(of: failure, at: path) ?? path }
+}
+
+/// The settings file did not take the list of an agent's folders.
+struct FolderListNotSaved: LocalizedError {
+    var errorDescription: String? { "Agent Watch could not save the list of folders." }
+}
+
+/// The core did not say what to write, so nothing was written (ADR-0071). The one sentence it
+/// cannot supply.
+struct ToolingChangeUnanswered: LocalizedError {
+    var errorDescription: String? { "Agent Watch could not work out the change, so it wrote nothing." }
 }

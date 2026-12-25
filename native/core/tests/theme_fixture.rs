@@ -2,9 +2,8 @@
 //! from each file and what each look decides, compared as the colours the app draws (`#RRGGBB`,
 //! `AA` after when not opaque) and as numbers.
 //!
-//! The app answers all of it through this core but the widget's background and the text on it, which
-//! it still decides itself. Where those differ on purpose, `KNOWN` says so; any other difference
-//! fails.
+//! The app answers all of it through this core, so a difference is a rule somebody changed: record
+//! the files again and read what moved.
 
 mod support;
 
@@ -18,75 +17,21 @@ use agent_watch_core::theme_store::ThemeShelf;
 use agent_watch_core::{SessionAttention, SessionAttentionCounts, SessionPhase};
 use serde_json::{Value, json};
 
-/// Where Swift's own background and text differ from the core's: the test (`files`, `text`,
-/// `folders`), the case, the place, what Swift said there, as JSON, and why it stays. Each one has
-/// to turn up, or it is no longer a difference.
-const KNOWN: &[(&str, &str, &str, &str, &str)] = &[
-    (
-        "files",
-        "signed-digits",
-        "dark.background",
-        "\"#F00001\"",
-        "Swift reads `#-FFFFF` through Int(_:radix:), which takes the sign, and draws the bits of a \
-         negative number; the core reads only hexadecimal digits",
-    ),
-    (
-        "text",
-        "text",
-        "#-FFFFF.drawn",
-        "\"#F00001\"",
-        "as signed-digits",
-    ),
-];
-
-/// Collects what differs, less the known differences, and says which known ones turned up.
-struct Differences {
-    test: &'static str,
-    used: Vec<bool>,
-    unexplained: Vec<String>,
-}
+/// Collects what differs, case by case.
+#[derive(Default)]
+struct Differences(Vec<String>);
 
 impl Differences {
-    fn new(test: &'static str) -> Self {
-        Self {
-            test,
-            used: vec![false; KNOWN.len()],
-            unexplained: Vec::new(),
-        }
-    }
-
     /// The places of `case` where `actual` differs from `expected`.
     fn compare(&mut self, case: &str, at: &str, expected: &Value, actual: &Value) {
         let mut found = Vec::new();
         differences(at, expected, actual, &mut found);
-        for (place, swift, line) in found {
-            let known = KNOWN
-                .iter()
-                .position(|(test, known_case, known_place, said, _)| {
-                    *test == self.test
-                        && *known_case == case
-                        && *known_place == place
-                        && *said == swift
-                });
-            match known {
-                Some(index) => self.used[index] = true,
-                None => self.unexplained.push(format!("{case}: {line}")),
-            }
-        }
+        self.0
+            .extend(found.into_iter().map(|line| format!("{case}: {line}")));
     }
 
     fn check(self) {
-        assert!(
-            self.unexplained.is_empty(),
-            "{}",
-            self.unexplained.join("\n")
-        );
-        for (index, (test, case, place, _, why)) in KNOWN.iter().enumerate() {
-            assert!(
-                *test != self.test || self.used[index],
-                "{case} {place} no longer differs ({why}): take it off the list"
-            );
-        }
+        assert!(self.0.is_empty(), "{}", self.0.join("\n"));
     }
 }
 
@@ -108,12 +53,7 @@ fn drawn(spelling: &str) -> String {
 }
 
 /// Every place `actual` differs from `expected`, numbers compared as numbers.
-fn differences(
-    at: &str,
-    expected: &Value,
-    actual: &Value,
-    found: &mut Vec<(String, String, String)>,
-) {
+fn differences(at: &str, expected: &Value, actual: &Value, found: &mut Vec<String>) {
     match (expected, actual) {
         (Value::Object(expected), Value::Object(actual)) => {
             for key in expected
@@ -141,11 +81,7 @@ fn differences(
         (Value::Number(expected), Value::Number(actual))
             if expected.as_f64() == actual.as_f64() => {}
         _ if expected == actual => {}
-        _ => found.push((
-            at.to_owned(),
-            expected.to_string(),
-            format!("{at}: Swift {expected}, core {actual}"),
-        )),
+        _ => found.push(format!("{at}: recorded {expected}, core {actual}")),
     }
 }
 
@@ -317,7 +253,7 @@ fn every_theme_file_reads_and_decides_what_was_recorded() {
     let cases = recorded("files.json");
     let cases = cases.as_array().expect("cases");
     assert_eq!(cases.len(), 33);
-    let mut found = Differences::new("files");
+    let mut found = Differences::default();
     for case in cases {
         let name = text(&case["name"]);
         match read_theme(text(&case["file"]).as_bytes()) {
@@ -354,7 +290,7 @@ fn every_theme_file_reads_and_decides_what_was_recorded() {
 fn text_on_every_background_is_as_in_swift() {
     let backgrounds = recorded("text.json");
     assert_eq!(backgrounds.as_array().map(Vec::len), Some(278));
-    let mut found = Differences::new("text");
+    let mut found = Differences::default();
     for entry in backgrounds.as_array().expect("backgrounds") {
         let spelling = text(&entry["background"]);
         let look = Look {
@@ -380,7 +316,7 @@ fn text_on_every_background_is_as_in_swift() {
 fn a_folder_offers_the_themes_swift_offered() {
     let folders = recorded("folders.json");
     assert_eq!(folders.as_array().map(Vec::len), Some(3));
-    let mut found = Differences::new("folders");
+    let mut found = Differences::default();
     for folder in folders.as_array().expect("folders") {
         let name = text(&folder["name"]);
         let files: Vec<(String, String)> = folder["files"]

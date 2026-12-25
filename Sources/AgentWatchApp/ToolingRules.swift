@@ -51,22 +51,6 @@ enum ToolingRules {
         ToolingCore.complaint(states: states) ?? nil
     }
 
-    static func hookStateText(_ state: ToolingInstallationState) -> String {
-        ToolingCore.hookStateText(state) ?? ""
-    }
-
-    /// The one press a hook row offers, if it offers one.
-    static func hookActionTitle(state: ToolingInstallationState) -> String? {
-        ToolingCore.hookActionTitle(state) ?? nil
-    }
-
-    /// `folder`: a listed folder, `nil` for the agent's default one.
-    static func hookNextStep(
-        state: ToolingInstallationState, source: AgentSource, path: String, folder: String? = nil
-    ) -> String? {
-        ToolingCore.hookNextStep(state, source: source, path: path, folder: folder) ?? nil
-    }
-
     /// The log line after a press on Install.
     static func hooksInstalledMessage(for source: AgentSource, folder: String? = nil) -> String? {
         ToolingCore.hooksInstalledMessage(for: source, folder: folder)
@@ -74,11 +58,6 @@ enum ToolingRules {
 
     static func agentInstallationText(_ path: String?) -> String {
         ToolingCore.agentInstallationText(path) ?? ""
-    }
-
-    /// How the guide says the widget is shown and hidden; `shortcut` only while it works.
-    static func setupWidgetToggleText(shortcut: String?) -> String {
-        ToolingCore.setupWidgetToggleText(shortcut: shortcut) ?? ""
     }
 
     static func setupConnectionText(_ state: ToolingInstallationState) -> String {

@@ -22,6 +22,14 @@ pub use agent_rules::{
     ancestor_snapshots, process_rules,
 };
 
+/// The name of the folder at `path`, and never the path that leads to it (ADR-0001). The root of
+/// a disk has none.
+pub fn folder_name(path: &str, spelling: PathSpelling) -> Option<String> {
+    let name = spelling.last_component(path);
+    let is_drive = spelling.backslash_separates && name.ends_with(':');
+    (!name.is_empty() && name != "/" && !is_drive).then(|| name.to_owned())
+}
+
 /// A live agent process no session has spoken for yet.
 ///
 /// The app learns of a session only from a hook, so an agent that was already running when the
@@ -277,8 +285,7 @@ impl ClaudeSessionRecord {
     /// The name of the folder the session works in, and never the path that leads to it
     /// (ADR-0001). The root of a disk has none.
     pub fn project_name(&self, spelling: PathSpelling) -> Option<String> {
-        let name = spelling.last_component(self.working_directory.as_deref()?);
-        (!name.is_empty() && name != "/" && !name.ends_with(':')).then(|| name.to_owned())
+        folder_name(self.working_directory.as_deref()?, spelling)
     }
 
     /// The session the process runs, as the label a row and a hook know it by: the identifier
@@ -292,10 +299,36 @@ impl ClaudeSessionRecord {
     /// The folder, under the one Claude Code was started with, that holds its records.
     pub const FOLDER: &str = "sessions";
 
-    /// The name of the record of process `process_id` in `FOLDER`. A record is read by this name,
-    /// never found by listing the folder.
+    /// The name of the record of process `process_id` in `FOLDER`.
     pub fn file_name(process_id: i32) -> String {
         format!("{process_id}.json")
+    }
+
+    /// The process whose record a file in `FOLDER` is, by its name. Beside every record Claude Code
+    /// keeps a `<pid>.<hash>.key` file, which is nobody's.
+    pub fn process_of_file(name: &str) -> Option<i32> {
+        let process_id = name.strip_suffix(".json")?.parse().ok()?;
+        (Self::file_name(process_id) == name).then_some(process_id)
+    }
+
+    /// Which of the records found for process `process_id` in several of Claude's folders counts,
+    /// by its place; `None` when none was found. A process that died without removing its record
+    /// leaves it, and its number is handed out again: the live process's own record is taken, or
+    /// the first when none is its own. One record alone is not asked about its process, so one
+    /// that names no start still counts.
+    pub fn choose<R: AsRef<[u8]>>(
+        records: &[R],
+        process_id: i32,
+        system_start: impl FnOnce() -> Option<Moment>,
+    ) -> Option<usize> {
+        if records.len() < 2 {
+            return records.len().checked_sub(1);
+        }
+        let started = system_start();
+        records
+            .iter()
+            .position(|record| Self::live(record.as_ref(), process_id, started).is_some())
+            .or(Some(0))
     }
 
     /// The record these bytes spell when it is the one of the live process `process_id`, as

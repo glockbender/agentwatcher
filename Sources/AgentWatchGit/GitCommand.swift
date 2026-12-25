@@ -1,7 +1,9 @@
+import AgentWatchCoreBridge
 import Darwin
 import Foundation
 
-/// Runs Git without inheriting a parent hook's repository selection. Every call is bounded,
+/// Runs Git the way the core says to (`GitCommandCore`): without inheriting a parent hook's
+/// repository selection, and on this machine only. Every call is bounded,
 /// including one blocked on a pipe; cancellation is checked in the calling task.
 public enum GitCommand {
     public struct Result: Sendable {
@@ -14,14 +16,13 @@ public enum GitCommand {
     public static let timeLimit: TimeInterval = 20
 
     public static func run(_ arguments: [String], in folder: URL, timeout: TimeInterval = timeLimit) throws -> Result {
-        var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }
-        environment["GIT_OPTIONAL_LOCKS"] = "0"
-        // Project inspection must stay local, including when objects are missing in a partial clone.
-        environment["GIT_NO_LAZY_FETCH"] = "1"
-        environment["GIT_ALLOW_PROTOCOL"] = ""
+        let words = GitCommandCore.words
+        let environment = ProcessInfo.processInfo.environment
+            .filter { !$0.key.hasPrefix(words.removedPrefix) }
+            .merging(words.environment) { _, kept in kept }
         return try BoundedCommand.run(
             executable: URL(fileURLWithPath: "/usr/bin/git"),
-            arguments: ["-c", "core.fsmonitor=false"] + arguments, in: folder,
+            arguments: words.firstArguments + arguments, in: folder,
             environment: environment, timeout: timeout)
     }
 }
@@ -29,7 +30,7 @@ public enum GitCommand {
 package enum BoundedCommand {
     package static func run(
         executable: URL, arguments: [String], in folder: URL, environment: [String: String] = [:],
-        timeout: TimeInterval, outputLimit: Int = 4 * 1024 * 1024
+        timeout: TimeInterval, outputLimit: Int = GitCommandCore.words.outputLimit
     ) throws -> GitCommand.Result {
         try Task.checkCancellation()
         guard timeout > 0, timeout.isFinite else { throw Failure.timedOut }
@@ -94,15 +95,20 @@ package enum BoundedCommand {
         process.waitUntilExit()
     }
 
+    /// Whether `error` says that a command ran out of the time it was given.
+    public static func isTimeout(_ error: any Error) -> Bool {
+        error as? Failure == .timedOut
+    }
+
     enum Failure: LocalizedError, Equatable {
         case cannotRun, cannotRead, timedOut, outputLimit
 
         var errorDescription: String? {
             switch self {
-            case .cannotRun: "Could not start Git in the selected folder."
-            case .cannotRead: "Could not read Git’s result."
-            case .timedOut: "Git took too long. Its process was stopped; try again when the disk is less busy."
-            case .outputLimit: "Git returned more data than this check can safely read."
+            case .cannotRun: GitCommandCore.words.cannotRun
+            case .cannotRead: GitCommandCore.words.cannotRead
+            case .timedOut: GitCommandCore.words.timedOut
+            case .outputLimit: GitCommandCore.words.tooMuchOutput
             }
         }
     }

@@ -29,16 +29,16 @@ public enum ThemeStoreCore {
         public let kind: String
         /// Where in the file, for `missing` and `wrongKind`.
         public let at: String?
-        /// The core's words for it (`ThemeRefusal::sentence`), for a file the app's own reading
-        /// took and the core's did not.
+        /// The core's words for it (`ThemeRefusal::sentence`).
         public let sentence: String
     }
 
-    /// The folder read: its themes in order under their names, and the files that are not.
-    public struct Loaded: Decodable, Sendable {
-        public struct Theme: Decodable, Sendable {
+    /// The folder read: its themes in order, whole and under their names, and the files that are
+    /// not themes. `Theme` is the app's form of one.
+    public struct Loaded<Theme: Decodable & Sendable>: Decodable, Sendable {
+        public struct Read: Decodable, Sendable {
             public let file: String
-            public let name: String
+            public let theme: Theme
         }
 
         public struct Problem: Decodable, Sendable {
@@ -46,7 +46,7 @@ public enum ThemeStoreCore {
             public let refusal: Refusal
         }
 
-        public let themes: [Theme]
+        public let themes: [Read]
         public let problems: [Problem]
     }
 
@@ -61,7 +61,14 @@ public enum ThemeStoreCore {
         public let copy: String?
         /// `noFolder`, `unreadable`, `nameTaken`, `emptyName` or `builtIn`.
         public let problem: String?
-        public let refusal: Refusal?
+        /// The core's words for the problem.
+        public let sentence: String?
+    }
+
+    /// A file read to be imported: the theme under a name nobody has, or why it is not one.
+    public struct Imported<Theme: Decodable & Sendable>: Decodable, Sendable {
+        public let theme: Theme?
+        public let sentence: String?
     }
 
     /// The theme in use, by name, and the mode the file names.
@@ -87,17 +94,20 @@ public enum ThemeStoreCore {
     }
 
     /// The folder's files, each with its bytes.
-    public static func load(files: [(file: String, bytes: Data)]) -> Loaded? {
+    public static func load<Theme: Decodable & Sendable>(
+        files: [(file: String, bytes: Data)], as theme: Theme.Type
+    ) -> Loaded<Theme>? {
         ask(
             Rule<Never>(rule: "load", files: files.map { Listed(file: $0.file, bytes: [UInt8]($0.bytes)) }),
-            answering: Loaded.self)
+            answering: Loaded<Theme>.self)
     }
 
     public static func editable<Theme: Encodable>(settings: [String: JSONValue], shelf: [Shelved<Theme>]) -> Outcome? {
         ask(Rule(rule: "editable", settings: settings, shelf: shelf), answering: Outcome.self)
     }
 
-    public static func newName<Theme: Encodable>(_ name: String, shelf: [Shelved<Theme>]) -> String? {
+    /// The name a new theme gets from `name`, or from the core's own word for one.
+    public static func newName<Theme: Encodable>(_ name: String?, shelf: [Shelved<Theme>]) -> String? {
         ask(Rule(rule: "newName", shelf: shelf, name: name), answering: String.self)
     }
 
@@ -105,8 +115,8 @@ public enum ThemeStoreCore {
         ask(Rule(rule: "duplicateName", shelf: shelf, name: name), answering: String.self)
     }
 
-    public static func importName<Theme: Encodable>(of bytes: Data, shelf: [Shelved<Theme>]) -> Outcome? {
-        ask(Rule(rule: "import", shelf: shelf, bytes: [UInt8](bytes)), answering: Outcome.self)
+    public static func imported<Theme: Codable & Sendable>(_ bytes: Data, shelf: [Shelved<Theme>]) -> Imported<Theme>? {
+        ask(Rule(rule: "import", shelf: shelf, bytes: [UInt8](bytes)), answering: Imported<Theme>.self)
     }
 
     /// `shelf` carries the body of the theme called `previousName`.
@@ -157,6 +167,11 @@ public enum ThemeStoreCore {
 
     public static func setMode(_ mode: String) -> Write? {
         ask(Rule<Never>(rule: "setMode", mode: mode), answering: Write.self)
+    }
+
+    /// Why nothing can be kept without a themes folder, in the core's words.
+    public static func noFolder() -> String? {
+        ask(Rule<Never>(rule: "noFolder"), answering: Outcome.self)?.sentence
     }
 
     private static func ask<Theme: Encodable, Answer: Decodable>(_ rule: Rule<Theme>, answering: Answer.Type) -> Answer?

@@ -48,7 +48,7 @@ final class ResourceSettings: PreferenceDefaults {
     }
 }
 
-/// Samples what the agents cost, every five seconds while it is on and a row is open.
+/// Samples what the agents cost, every few seconds while it is on and a row is open.
 ///
 /// When to sample, which pass to take in and what to log is the Rust core's schedule
 /// (`ResourceMonitorSchedule`); this class keeps what the schedule asks it to: the timer, the
@@ -60,7 +60,7 @@ final class ResourceSettings: PreferenceDefaults {
 /// redraws a row only when it changed.
 @MainActor
 final class ResourceMonitor {
-    static let defaultInterval: TimeInterval = 5
+    static let defaultInterval = SupervisorCore.timings.resourceInterval
 
     private(set) var report: ResourceReport?
     var onReport: ((ResourceReport) -> Void)?
@@ -87,13 +87,6 @@ final class ResourceMonitor {
         self.interval = interval
         self.now = now
         schedule = ResourceMonitorSchedule(isEnabled: isEnabled, interval: interval)
-    }
-
-    /// Whether there is anything to sample: the monitor is on and a row is still open. A Codex
-    /// thread in ChatGPT.app counts without a process of its own — its commands are found under
-    /// the application's shared host.
-    static func shouldSample(isEnabled: Bool, sessions: [SessionSnapshot]) -> Bool {
-        ResourceMonitorSchedule.shouldSample(isEnabled: isEnabled, sessions: sessions)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -200,8 +193,7 @@ final class ResourceMonitor {
         Task.detached(priority: .utility) { [sampler] in
             var sampler = sampler
             let started = DispatchTime.now().uptimeNanoseconds
-            let table = sampler.sample(rootProcessIDs: roots, at: moment)
-            let report = ResourceAttribution.report(table: table, sessions: open, previous: previous)
+            let report = sampler.sample(rootProcessIDs: roots, sessions: open, previous: previous, at: moment)
             let milliseconds = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
             await MainActor.run { [weak self, sampler] in
                 self?.finish(report, sampler: sampler, at: moment, generation: generation, milliseconds: milliseconds)
@@ -210,7 +202,7 @@ final class ResourceMonitor {
     }
 
     private func finish(
-        _ report: ResourceReport, sampler: ProcessResourceSampler, at moment: Date, generation: UInt64,
+        _ report: ResourceReport?, sampler: ProcessResourceSampler, at moment: Date, generation: UInt64,
         milliseconds: Double
     ) {
         self.sampler = sampler

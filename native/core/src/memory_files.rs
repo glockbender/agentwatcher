@@ -651,7 +651,7 @@ pub(crate) struct DiscoveredProcess {
 }
 
 impl DiscoveredProcess {
-    fn of(process: &DiscoveredAgentProcess) -> Option<Self> {
+    pub(crate) fn of(process: &DiscoveredAgentProcess) -> Option<Self> {
         Some(Self {
             source: process.source,
             process_id: process.process_id,

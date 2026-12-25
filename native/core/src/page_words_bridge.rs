@@ -11,7 +11,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::end_agent_question::{explanation, heading, short_question};
+use crate::end_agent_question::{CANCEL, END, explanation, heading, short_question};
 use crate::resource_bridge::kept_report;
 use crate::resources_page::{
     self, CARD_SWITCH, MACHINE_HEADER, MACHINE_NOTE, MENU_SWITCH, SHOW_HEADER, TITLES, WATCH_NOTE,
@@ -19,8 +19,8 @@ use crate::resources_page::{
 };
 use crate::session_reach::EndAgentReason;
 use crate::usage_profiles::{
-    CodexStatus, FIVE_HOURS, PROFILE_NOTE, REFRESH, RENEWAL_UNKNOWN, SEVEN_DAYS, TITLE,
-    claude_note, codex_note, codex_status,
+    CodexStatus, FIVE_HOURS, PROFILE_NOTE, REFRESH, SEVEN_DAYS, TITLE, claude_note, codex_note,
+    codex_status, observed_text, remaining_text, renewal_text, tokens_text,
 };
 
 #[derive(Deserialize)]
@@ -52,12 +52,35 @@ pub(crate) enum Rule {
         is_default_folder: bool,
         has_reading: bool,
     },
+    /// A folder's reading in words. Dates come as the person's locale writes them.
+    #[serde(rename_all = "camelCase")]
+    UsageReading {
+        observed: String,
+        #[serde(default)]
+        five_hours: Option<Window>,
+        #[serde(default)]
+        seven_days: Option<Window>,
+    },
+    /// A Codex chat's own total beside its name.
+    TokensInChat {
+        #[serde(default)]
+        title: Option<String>,
+        count: i64,
+    },
     /// The question before an agent is ended: `closedTerminal` or `headlessRun`.
     EndAgent {
         reason: String,
         #[serde(default)]
         name: Option<String>,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Window {
+    used_percentage: f64,
+    #[serde(default)]
+    renewal: Option<String>,
 }
 
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
@@ -94,9 +117,6 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             "title": TITLE,
             "refresh": REFRESH,
             "profileNote": PROFILE_NOTE,
-            "fiveHours": FIVE_HOURS,
-            "sevenDays": SEVEN_DAYS,
-            "renewalUnknown": RENEWAL_UNKNOWN,
             "codexNotes": {
                 "transcriptsOff": codex_note::<()>(&CodexStatus::TranscriptsOff),
                 "reading": codex_note::<()>(&CodexStatus::Reading),
@@ -119,6 +139,25 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             is_default_folder,
             has_reading,
         } => json!(claude_note(is_default_folder, has_reading)),
+        Rule::UsageReading {
+            observed,
+            five_hours,
+            seven_days,
+        } => {
+            let windows = [(FIVE_HOURS, five_hours), (SEVEN_DAYS, seven_days)]
+                .into_iter()
+                .filter_map(|(name, window)| {
+                    let window = window?;
+                    Some(json!([
+                        name,
+                        remaining_text(window.used_percentage),
+                        renewal_text(window.renewal.as_deref()),
+                    ]))
+                })
+                .collect::<Vec<_>>();
+            json!({ "observed": observed_text(&observed), "windows": windows })
+        }
+        Rule::TokensInChat { title, count } => json!(tokens_text(title.as_deref(), count)),
         Rule::EndAgent { reason, name } => {
             let reason = match reason.as_str() {
                 "closedTerminal" => EndAgentReason::ClosedTerminal,
@@ -129,6 +168,8 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 "heading": heading(reason),
                 "explanation": explanation(name.as_deref(), reason),
                 "shortQuestion": short_question(reason),
+                "cancel": CANCEL,
+                "end": END,
             })
         }
     })
@@ -196,12 +237,39 @@ mod tests {
     }
 
     #[test]
+    fn a_reading_names_each_window_it_has_and_what_is_left() {
+        assert_eq!(
+            ask(&json!({ "rule": "usageReading", "observed": "3 May, 10:00",
+                "fiveHours": { "usedPercentage": 37.75, "renewal": "3 May, 12:00" },
+                "sevenDays": { "usedPercentage": 4.0 } })),
+            Some(json!({ "observed": "Observed 3 May, 10:00", "windows": [
+                ["5 hours", "62.2% remaining at reading", "Renewal 3 May, 12:00"],
+                ["7 days", "96% remaining at reading", "Renewal unknown"],
+            ]}))
+        );
+        assert_eq!(
+            ask(&json!({ "rule": "tokensInChat", "count": 1_234_567 })),
+            Some(json!(
+                "Tokens in the observed chat at this reading: 1,234,567"
+            ))
+        );
+        assert_eq!(
+            ask(&json!({ "rule": "tokensInChat", "title": "Fix", "count": 999 })),
+            Some(json!("Tokens in Fix at this reading: 999"))
+        );
+    }
+
+    #[test]
     fn the_question_names_the_session_and_what_is_kept() {
         let question =
             ask(&json!({ "rule": "endAgent", "reason": "headlessRun", "name": "Nightly" }))
                 .unwrap();
         assert_eq!(question["heading"], "Headless run");
         assert_eq!(question["shortQuestion"], "Headless run. End it?");
+        assert_eq!(
+            (&question["cancel"], &question["end"]),
+            (&json!("Cancel"), &json!("End"))
+        );
         assert!(
             question["explanation"]
                 .as_str()

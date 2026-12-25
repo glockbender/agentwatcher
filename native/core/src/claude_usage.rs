@@ -35,7 +35,30 @@ pub const CLOCK_TOLERANCE: Duration = Duration::from_secs(60);
 /// `CLOCK_TOLERANCE` ahead of `now`, one fetched for another account than the one now signed in
 /// — Claude Code drops that one itself on its next read — and a shape the app does not know.
 pub fn limits_in_config_file(bytes: &[u8], now: Moment) -> Option<AgentUsageLimits> {
-    let root = foreign_json::object(bytes)?;
+    read_config_file(bytes, now).limits
+}
+
+/// What one reading of a `.claude.json` brought.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigFile {
+    pub limits: Option<AgentUsageLimits>,
+    /// Whether the bytes are the whole object Claude Code writes. A file caught in the middle of
+    /// a write is not, and is read again on the next sweep; a whole one that holds nothing usable
+    /// is not read again until it changes.
+    pub is_whole: bool,
+}
+
+/// The limits in a `.claude.json` by `limits_in_config_file`, and whether the file was whole.
+pub fn read_config_file(bytes: &[u8], now: Moment) -> ConfigFile {
+    // The file holds every project the person opened, too: only what is asked for is built.
+    let root = foreign_json::fields(bytes, &["cachedUsageUtilization", "oauthAccount"]);
+    ConfigFile {
+        is_whole: root.is_some(),
+        limits: root.and_then(|root| snapshot_limits(&root, now)),
+    }
+}
+
+fn snapshot_limits(root: &Object, now: Moment) -> Option<AgentUsageLimits> {
     let snapshot = foreign_json::as_object(root.get("cachedUsageUtilization"))?;
     let fetched_at_milliseconds = foreign_json::as_number(snapshot.get("fetchedAtMs"))?;
     let utilization = foreign_json::as_object(snapshot.get("utilization"))?;
@@ -79,6 +102,18 @@ pub enum ClaudeUsageReply {
     Unrecognised,
 }
 
+impl ClaudeUsageReply {
+    /// Whether asking again cannot help: the sign-in has no plan limits, or this Claude Code does
+    /// not know the request or answers it in a shape the core cannot read. None is started then
+    /// until the app is.
+    pub const fn ends_asking(&self) -> bool {
+        match self {
+            Self::NoPlanLimits | Self::Refused | Self::UnknownShape => true,
+            Self::Limits(_) | Self::UnavailableNow | Self::Unrecognised => false,
+        }
+    }
+}
+
 /// The reply to the `get_usage` request named `request_id`, from one line of Claude Code's
 /// standard output.
 ///
@@ -114,6 +149,32 @@ pub fn reply(line: &[u8], request_id: &str, now: Moment) -> ClaudeUsageReply {
         _ => ClaudeUsageReply::UnknownShape,
     }
 }
+
+/// What Claude Code is started with to be asked. It sends no prompt and spends no tokens, though
+/// it counts as a session in the organisation's metrics (ADR-0026). No tools, no MCP servers, no
+/// settings of the person's and no hooks: the run pulls nothing of theirs in, and none of the
+/// app's own hooks report it as a session.
+pub const PROBE_ARGUMENTS: [&str; 16] = [
+    "--print",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+    "--tools",
+    "",
+    "--strict-mcp-config",
+    "--mcp-config",
+    r#"{"mcpServers":{}}"#,
+    "--setting-sources",
+    "",
+    "--settings",
+    r#"{"disableAllHooks":true}"#,
+];
+
+/// How long a run may take: ten times what one takes, and well short of the next attempt.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The request, as the one line written to Claude Code's standard input.
 ///

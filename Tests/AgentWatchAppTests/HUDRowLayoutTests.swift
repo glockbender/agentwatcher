@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import AppKit
 import XCTest
@@ -47,7 +48,7 @@ final class HUDRowLayoutTests: XCTestCase {
         var waiting = snapshot()
         waiting.phase = .waitingForUser
         waiting.userInputRequestKind = .approval
-        waiting.lastObservedAt = now.addingTimeInterval(-SessionFreshnessEvaluator.defaultDisconnectAfter - 1)
+        waiting.lastObservedAt = now.addingTimeInterval(-disconnectAfter - 1)
 
         var justAsked = snapshot()
         justAsked.phase = .waitingForUser
@@ -57,7 +58,7 @@ final class HUDRowLayoutTests: XCTestCase {
         XCTAssertEqual(coreDismissal(of: waiting, now: now), .now)
         XCTAssertEqual(
             coreDismissal(of: justAsked, now: now),
-            .notOffered(until: justAsked.lastObservedAt + SessionFreshnessEvaluator.defaultDisconnectAfter),
+            .notOffered(until: justAsked.lastObservedAt + disconnectAfter),
             "an ordinary approval prompt is not something to offer to delete"
         )
     }
@@ -137,7 +138,7 @@ final class HUDRowLayoutTests: XCTestCase {
         XCTAssertEqual(coreDismissal(of: faulted, now: now), .now)
         XCTAssertEqual(
             coreDismissal(of: healthy, now: now),
-            .notOffered(until: healthy.lastObservedAt + SessionFreshnessEvaluator.defaultDisconnectAfter))
+            .notOffered(until: healthy.lastObservedAt + disconnectAfter))
     }
 
     /// The one signal both agents write into their own transcript, which is what lets it be
@@ -185,7 +186,7 @@ final class HUDRowLayoutTests: XCTestCase {
     func testEveryFaultHasWordsAndAShortForm() {
         for fault in MonitoringFault.allCases {
             XCTAssertFalse(monitoringFaultText(for: fault).isEmpty, "\(fault) has nothing to say")
-            XCTAssertFalse(monitoringFaultSummary(for: fault).isEmpty, "\(fault) has no short form")
+            XCTAssertFalse(fault.summary.isEmpty, "\(fault) has no short form")
         }
     }
 
@@ -193,10 +194,10 @@ final class HUDRowLayoutTests: XCTestCase {
     /// each of the four answers has to be a different sentence.
     func testTheTranscriptMenuSaysWhichOfTheFourStatesItIsIn() {
         let summaries = [
-            transcriptReadingSummary(interval: nil, isReading: false, faultedSessionCount: 0),
-            transcriptReadingSummary(interval: 5, isReading: false, faultedSessionCount: 0),
-            transcriptReadingSummary(interval: 5, isReading: true, faultedSessionCount: 0),
-            transcriptReadingSummary(interval: 5, isReading: true, faultedSessionCount: 2),
+            SettingsWindowCore.transcriptSummary(interval: nil, isReading: false, faulted: 0) ?? "",
+            SettingsWindowCore.transcriptSummary(interval: 5, isReading: false, faulted: 0) ?? "",
+            SettingsWindowCore.transcriptSummary(interval: 5, isReading: true, faulted: 0) ?? "",
+            SettingsWindowCore.transcriptSummary(interval: 5, isReading: true, faulted: 2) ?? "",
         ]
 
         XCTAssertEqual(Set(summaries).count, 4, "four states, four answers")
@@ -208,37 +209,6 @@ final class HUDRowLayoutTests: XCTestCase {
         XCTAssertTrue(
             summaries[0].contains("turn"),
             "\(summaries[0]) does not say what turning it off costs"
-        )
-    }
-
-    /// The tooling window is the only place a person can see how far Agent Watch got into
-    /// their tooling, so each answer has to be a different sentence — and the two that mean
-    /// something is wrong have to name what, not just that.
-    func testTheToolingPageSaysWhichStateEachIntegrationIsIn() {
-        let titles = [
-            ToolingRules.hookStateText(.absent),
-            ToolingRules.hookStateText(.installed),
-            ToolingRules.hookStateText(.unheard),
-            ToolingRules.hookStateText(.incomplete(missing: ["Stop"])),
-            ToolingRules.hookStateText(.stale(senderPaths: ["/gone/AgentWatchSend"])),
-            ToolingRules.hookStateText(.unreadable),
-        ]
-
-        XCTAssertEqual(Set(titles).count, 6, "six states, six answers")
-        // The one that must not read as the line above it. Records that have never delivered
-        // anything are not a working installation, and for Codex that is the ordinary state
-        // until a person approves the hooks there.
-        XCTAssertNotEqual(titles[2], titles[1])
-        XCTAssertTrue(titles[2].contains("nothing"), "\(titles[2]) does not say what is missing")
-        XCTAssertTrue(titles[3].contains("Stop"), "a missing hook is named, not counted")
-        XCTAssertTrue(titles[4].contains("/gone/AgentWatchSend"), "a stale entry shows where it points")
-
-        // A mark means "look here", so only the states that ask something of a person carry
-        // one: the owner asked for no more than that.
-        XCTAssertEqual(
-            titles.map { $0.first.map(String.init) },
-            ["N", "I", "◑", "!", "!", "!"],
-            "a mark only on waiting and on a problem: \(titles)"
         )
     }
 
@@ -282,8 +252,8 @@ final class HUDRowLayoutTests: XCTestCase {
     /// The number stopped meaning "how often" when reads began following hooks: it is now a
     /// ceiling on the rate, and a menu that still promised a metronome would be wrong.
     func testTheIntervalMenuPromisesACeilingRatherThanACadence() {
-        XCTAssertEqual(transcriptIntervalTitle(interval: nil), "Off")
-        XCTAssertEqual(transcriptIntervalTitle(interval: 5), "At most every 5 seconds")
+        XCTAssertEqual(SettingsWords.transcriptIntervalTitle(nil), "Off")
+        XCTAssertEqual(SettingsWords.transcriptIntervalTitle(5), "At most every 5 seconds")
     }
 
     /// A transcript reports token counts and never says what they are a fraction of, so the

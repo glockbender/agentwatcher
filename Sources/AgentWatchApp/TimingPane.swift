@@ -16,12 +16,14 @@ struct TimingPane: View {
                 title: words.iconHeading, hint: words.iconHint,
                 fields: WidgetTheme.Timing.MenuBar.fields, group: \.menuBar, model: model)
             Section {
-                PageLink(title: "Waiting Beacon", detail: "Size and position") { model.go(.waitingBeacon) }
+                PageLink(
+                    title: SettingsWords.title(of: .waitingBeacon), detail: SettingsWords.waitingBeacon.sizeAndPosition
+                ) { model.go(.waitingBeacon) }
             }
             Section {
             } footer: {
                 SectionButtons(note: model.themeProblem) {
-                    Button(words.restore) { model.changeTheme { $0.timing = WidgetTheme.Timing() } }
+                    Button(words.restore) { model.changeTheme { $0.timing = WidgetTheme.standard.timing } }
                 }
             }
         }
@@ -70,7 +72,7 @@ struct WaitingBeaconPane: View {
 
     private var corner: Binding<Bool> {
         Binding(
-            get: { model.themes.theme.timing.dot.clamped.isOnTheRight },
+            get: { model.themes.theme.timing.clamped.dot.isOnTheRight },
             set: { right in model.changeTheme { $0.timing.dot.corner = ThemeEditorRules.corner(onTheRight: right) } }
         )
     }
@@ -85,6 +87,8 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
     @ViewBuilder var extra: Extra
 
     var body: some View {
+        // Asked once for the section: the core holds a number to its range, and every slider reads it.
+        let shown = model.themes.theme.timing.clamped[keyPath: group]
         Section {
             extra
             ForEach(fields.indices, id: \.self) { index in
@@ -92,7 +96,7 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
                 let unit = ThemeEditorRules.unit(of: field)
                 LabeledContent(field.title) {
                     CycleSlider(
-                        value: binding(field), range: field.range, unit: unit.suffix, format: "%.\(unit.decimals)f"
+                        value: binding(field, in: shown), range: field.range, unit: unit.suffix, decimals: unit.decimals
                     )
                     .help(field.title)
                 }
@@ -102,9 +106,9 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
         }
     }
 
-    private func binding(_ field: WidgetTheme.Timing.Field<Group>) -> Binding<Double> {
+    private func binding(_ field: WidgetTheme.Timing.Field<Group>, in shown: Group) -> Binding<Double> {
         Binding(
-            get: { model.themes.theme.timing.clamped[keyPath: group][keyPath: field.path] },
+            get: { shown[keyPath: field.path] },
             set: { value in
                 model.changeTheme {
                     $0.timing[keyPath: group][keyPath: field.path] =

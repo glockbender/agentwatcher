@@ -82,18 +82,38 @@ public enum CodexTrustCore {
     }
 
     /// The hooks of an answered line that this copy of the app writes and that stand in one of
-    /// `files`. `gitCommand` is the whole command of Git protection's hook.
+    /// `files`. `gitScript` is the script of Git protection's hook in this copy.
     public static func ourHooks(
-        in listing: String, senderPath: String, gitCommand: String, files: [String]
+        in listing: String, senderPath: String, gitScript: String, files: [String]
     ) -> Result<[Hook], Problem>? {
         ask(
-            Rule(rule: "ourHooks", listing: listing, senderPath: senderPath, gitCommand: gitCommand, files: files),
+            Rule(rule: "ourHooks", listing: listing, senderPath: senderPath, gitScript: gitScript, files: files),
             Said.self)?.hooksOrProblem
     }
 
-    /// Those a person is to be asked about.
-    public static func waiting(_ hooks: [Hook]) -> [Hook]? {
-        ask(Rule(rule: "waiting", hooks: hooks), [Hook].self)
+    /// What Codex's first answer comes to, for the row a person pressed.
+    public enum Looked: Equatable, Sendable {
+        /// These wait for a person's yes: they are shown before anything is trusted.
+        case ask([Hook])
+        /// Codex trusts and runs all it listed; nothing is asked.
+        case trusted
+        case failed(Problem)
+    }
+
+    /// `listed` holds every hook of ours in the folder; the row speaks only of those for `purpose`.
+    public static func looked(_ listed: [Hook], purpose: String) -> Looked {
+        guard let answer = ask(Rule(rule: "looked", hooks: listed, purpose: purpose), LookedAnswer.self) else {
+            return .failed(problem(.noAnswer))
+        }
+        if let problem = answer.problem { return .failed(problem) }
+        if let hooks = answer.ask { return .ask(hooks) }
+        return answer.trusted == true ? .trusted : .failed(problem(.noAnswer))
+    }
+
+    private struct LookedAnswer: Decodable {
+        let ask: [Hook]?
+        let trusted: Bool?
+        let problem: Problem?
     }
 
     /// Those that may be trusted now, given the ones the person was shown.
@@ -171,9 +191,10 @@ public enum CodexTrustCore {
         var line: String?
         var listing: String?
         var senderPath: String?
-        var gitCommand: String?
+        var gitScript: String?
         var files: [String]?
         var hooks: [Hook]?
+        var purpose: String?
         var now: [Hook]?
         var shown: [Hook]?
         var after: [Hook]?

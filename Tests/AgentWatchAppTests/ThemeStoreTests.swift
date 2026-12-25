@@ -23,10 +23,10 @@ final class ThemeStoreTests: XCTestCase {
         let sparse = try XCTUnwrap(store.themes.first { $0.name == "Sparse" })
         XCTAssertEqual(sparse.dark.widgetBackground.color.srgbHex, "#112233")
         XCTAssertEqual(sparse.light, WidgetTheme.standard.light, "an empty look is the built-in light one")
-        XCTAssertTrue(sparse.dark.lampScheme.isDefault)
+        XCTAssertEqual(sparse.dark.lampScheme, LampScheme())
         XCTAssertEqual(
             sparse.dark.accent(for: .working, phases: [:]).srgbHex,
-            NSColor(hex: try XCTUnwrap(WidgetTheme.attention[SessionAttention.working.rawValue]))?.srgbHex
+            WidgetTheme.standard.dark.attention[SessionAttention.working.rawValue]
         )
     }
 
@@ -110,9 +110,9 @@ final class ThemeStoreTests: XCTestCase {
         let look = try ThemeStore.decode(Data(older.utf8)).dark
 
         XCTAssertEqual(look.widgetMaterial, .glass)
-        XCTAssertEqual(look.widgetOpacity, CGFloat(WidgetTheme.defaultOpacity))
+        XCTAssertEqual(look.widgetOpacity, WidgetTheme.standard.dark.widgetOpacity)
         XCTAssertEqual(look.accent(for: .working, phases: [:]).srgbHex, "#0A85FF", "a state keeps its own colour")
-        XCTAssertEqual(look.sphereMotion, WidgetTheme.Sphere())
+        XCTAssertEqual(look.sphereMotion, WidgetTheme.standard.dark.sphere)
         // The grid as it shipped: the two states a person acts on breathe, at 1.4 s.
         for attention in [SessionAttention.needsPerson, .working] {
             XCTAssertEqual(look.markStyle(for: attention, phases: [:]).motion, .dim, attention.rawValue)
@@ -285,13 +285,22 @@ final class ThemeStoreTests: XCTestCase {
 
         second.name = "First"
         XCTAssertThrowsError(try store.save(second, replacing: "Second")) {
-            XCTAssertEqual($0 as? ThemeStore.Problem, .nameTaken("First"))
+            XCTAssertEqual($0.localizedDescription, "A theme called “First” already exists.")
         }
         second.name = "  "
         XCTAssertThrowsError(try store.save(second, replacing: "Second")) {
-            XCTAssertEqual($0 as? ThemeStore.Problem, .emptyName)
+            XCTAssertEqual($0.localizedDescription, "A theme needs a name.")
         }
         XCTAssertEqual(store.theme.name, "Second")
+    }
+
+    func testWithoutAFolderNothingIsMadeAndTheReasonIsSaid() throws {
+        let store = ThemeStore(preferences: try isolatedPreferences(), folder: nil)
+
+        XCTAssertThrowsError(try store.create(named: "Mine")) {
+            XCTAssertEqual($0.localizedDescription, "There is no folder to keep themes in.")
+        }
+        XCTAssertEqual(store.themes, [.standard])
     }
 
     /// Deleting hands the file to the Trash — here, to the test — and the built-in theme takes
@@ -335,7 +344,9 @@ final class ThemeStoreTests: XCTestCase {
         let outside = try themesFolder()
         try write("not a theme", to: outside, as: "Broken")
 
-        XCTAssertThrowsError(try store.importTheme(from: outside.appendingPathComponent("Broken.json")))
+        XCTAssertThrowsError(try store.importTheme(from: outside.appendingPathComponent("Broken.json"))) {
+            XCTAssertEqual($0.localizedDescription, "Not a theme: The file is not JSON.")
+        }
         XCTAssertEqual(store.themes, [.standard])
     }
 

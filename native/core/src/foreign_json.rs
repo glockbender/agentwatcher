@@ -13,9 +13,10 @@
 //! One thing differs. The Swift parser reads a value nested 512 levels deep and this one 127:
 //! a deeper line is not read at all, and whatever it said is lost with it.
 
+use serde::de::DeserializeSeed;
 use serde_json::Value;
 
-use crate::json::{FirstValueWins, without_byte_order_mark};
+use crate::json::{FirstValueWins, NamedFields, without_byte_order_mark};
 
 pub(crate) type Object = serde_json::Map<String, Value>;
 
@@ -34,6 +35,15 @@ pub(crate) fn object(bytes: &[u8]) -> Option<Object> {
         Value::Object(object) => Some(object),
         _ => None,
     }
+}
+
+/// The named fields of the object these bytes spell, or `None` when they spell anything else. For
+/// a file that holds much besides: what lies in the other fields, however deep, is passed over.
+pub(crate) fn fields(bytes: &[u8], names: &[&str]) -> Option<Object> {
+    let mut reader = serde_json::Deserializer::from_slice(without_byte_order_mark(bytes));
+    let fields = NamedFields(names).deserialize(&mut reader).ok()?;
+    reader.end().ok()?;
+    Some(fields)
 }
 
 pub(crate) fn as_object(value: Option<&Value>) -> Option<&Object> {
@@ -123,6 +133,23 @@ mod tests {
         assert!(object(b"{\"a\":1}\r").is_some());
         assert!(object(br#"{"a":1e999}"#).is_none());
         assert!(object(br#"{"a":NaN}"#).is_none());
+    }
+
+    #[test]
+    fn a_named_field_is_read_whatever_the_others_hold() {
+        let deep = format!("{}{}", "[".repeat(5_000), "]".repeat(5_000));
+        let text = format!(r#"{{"other":{deep},"a":{{"b":1,"b":2}},"a":3}}"#);
+        assert!(object(text.as_bytes()).is_none());
+        let read = fields(text.as_bytes(), &["a", "missing"]).expect("an object");
+        assert_eq!(read.len(), 1);
+        assert_eq!(
+            as_number(as_object(read.get("a")).and_then(|inner| inner.get("b"))),
+            Some(1.0)
+        );
+        assert!(fields(format!(r#"{{"a":{deep}}}"#).as_bytes(), &["a"]).is_none());
+        assert!(fields(br#"{"a":1"#, &["a"]).is_none());
+        assert!(fields(br#"{"a":1} {"#, &["a"]).is_none());
+        assert!(fields(b"[1]", &["a"]).is_none());
     }
 
     #[test]

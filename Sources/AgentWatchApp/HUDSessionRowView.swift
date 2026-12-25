@@ -816,7 +816,7 @@ final class HUDSessionRowView: NSStackView {
         let icon = NSImageView()
         icon.image = NSImage(
             systemSymbolName: "exclamationmark.triangle.fill",
-            accessibilityDescription: monitoringFaultSummary(for: fault)
+            accessibilityDescription: fault.summary
         )
         icon.image?.isTemplate = true
         icon.contentTintColor = background.warningColor

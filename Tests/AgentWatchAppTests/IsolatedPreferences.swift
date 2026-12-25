@@ -12,7 +12,8 @@ extension XCTestCase {
     /// all leave one behind, the last because the daemon writes it back at exit. Over 2500 of
     /// them had collected in the running person's home folder. A file in the temporary folder
     /// is deleted by asking, needs no cross-process lock, and cannot outlive the test.
-    func isolatedPreferences() throws -> PreferenceFile {
+    /// - Parameter text: what the file holds, as a person's own hand left it.
+    func isolatedPreferences(holding text: String? = nil) throws -> PreferenceFile {
         let scratch = ProcessInfo.processInfo.environment["AGENT_WATCH_TEST_SCRATCH"]
         let parent = scratch.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
         let directory =
@@ -22,6 +23,7 @@ extension XCTestCase {
         addTeardownBlock {
             try? FileManager.default.removeItem(at: directory)
         }
+        try text.map { try Data($0.utf8).write(to: directory.appendingPathComponent("settings.json")) }
         return PreferenceFile(directoryURL: directory)
     }
 }

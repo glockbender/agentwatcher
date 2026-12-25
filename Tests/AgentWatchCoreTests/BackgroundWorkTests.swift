@@ -118,7 +118,7 @@ final class BackgroundWorkTests: XCTestCase {
             backgroundWork: Array(repeating: .shell, count: 500)
         )
 
-        XCTAssertEqual(event.backgroundWork?.count, HookIngressRequest.maximumBackgroundTaskCount)
+        XCTAssertEqual(event.backgroundWork?.count, 32)
     }
 
     /// A `Stop` with an empty array is an answer, and the opposite one: the work has ended

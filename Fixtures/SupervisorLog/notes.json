@@ -1,150 +1,42 @@
 {
-  "continued" : [
+  "beaconsReset" : [
     {
       "input" : {
-        "foldedOwnRow" : false,
-        "id" : "claude:9f2c",
-        "inBackground" : false
+        "id" : "codex:019a"
       },
-      "line" : "Claude · claude:9f2c · continued in another process by a copy of the session"
-    },
-    {
-      "input" : {
-        "foldedOwnRow" : false,
-        "id" : "claude:9f2c",
-        "inBackground" : true
-      },
-      "line" : "Claude · claude:9f2c · continued in the background by a copy of the session"
-    },
-    {
-      "input" : {
-        "foldedOwnRow" : true,
-        "id" : "claude:9f2c",
-        "inBackground" : false
-      },
-      "line" : "Claude · claude:9f2c · continued in another process by a copy of the session; the copy's own row folded in"
-    },
-    {
-      "input" : {
-        "foldedOwnRow" : true,
-        "id" : "claude:9f2c",
-        "inBackground" : true
-      },
-      "line" : "Claude · claude:9f2c · continued in the background by a copy of the session; the copy's own row folded in"
+      "line" : "Codex · codex:019a · Codex question beacon reset"
     }
   ],
-  "faults" : [
+  "desktopAppsClosed" : [
     {
       "input" : {
-        "id" : "claude:9f2c"
+        "sessions" : 1,
+        "source" : "claude"
       },
-      "line" : "Claude · claude:9f2c · monitoring recovered"
+      "line" : "Claude · desktop app closed 1 session(s)"
     },
     {
       "input" : {
-        "detail" : "",
-        "id" : "claude:9f2c"
+        "sessions" : 3,
+        "source" : "codex"
       },
-      "line" : "Claude · claude:9f2c · monitoring recovered"
-    },
+      "line" : "Codex · desktop app closed 3 session(s)"
+    }
+  ],
+  "dialogsGone" : [
     {
       "input" : {
-        "detail" : "read · step",
         "id" : "claude:9f2c"
       },
-      "line" : "Claude · claude:9f2c · monitoring recovered"
-    },
+      "line" : "Claude · claude:9f2c · record · the dialog is gone"
+    }
+  ],
+  "endedAsAsked" : [
     {
       "input" : {
-        "fault" : "transcriptNotFound",
         "id" : "claude:9f2c"
       },
-      "line" : "Claude · claude:9f2c · transcript not found"
-    },
-    {
-      "input" : {
-        "detail" : "",
-        "fault" : "transcriptNotFound",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript not found · "
-    },
-    {
-      "input" : {
-        "detail" : "read · step",
-        "fault" : "transcriptNotFound",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript not found · read · step"
-    },
-    {
-      "input" : {
-        "fault" : "transcriptUnreadable",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript unreadable"
-    },
-    {
-      "input" : {
-        "detail" : "",
-        "fault" : "transcriptUnreadable",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript unreadable · "
-    },
-    {
-      "input" : {
-        "detail" : "read · step",
-        "fault" : "transcriptUnreadable",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript unreadable · read · step"
-    },
-    {
-      "input" : {
-        "fault" : "transcriptResynchronized",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript re-synced"
-    },
-    {
-      "input" : {
-        "detail" : "",
-        "fault" : "transcriptResynchronized",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript re-synced · "
-    },
-    {
-      "input" : {
-        "detail" : "read · step",
-        "fault" : "transcriptResynchronized",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · transcript re-synced · read · step"
-    },
-    {
-      "input" : {
-        "fault" : "unexplainedSilence",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · unexplained silence"
-    },
-    {
-      "input" : {
-        "detail" : "",
-        "fault" : "unexplainedSilence",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · unexplained silence · "
-    },
-    {
-      "input" : {
-        "detail" : "read · step",
-        "fault" : "unexplainedSilence",
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · unexplained silence · read · step"
+      "line" : "Claude · claude:9f2c · its agent ended as asked; session removed"
     }
   ],
   "labels" : [
@@ -871,207 +763,44 @@
       "line" : "Codex · refused codex sent \"tab name\", which this app does not handle"
     }
   ],
-  "refusedFacts" : [
+  "removed" : [
     {
       "input" : {
-        "fact" : {
-          "fact" : "codexQuestionAsked"
-        },
-        "id" : "codex:gone"
+        "id" : "claude:9f2c"
       },
-      "line" : "codex:gone · transcript · refused Codex question opened — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "codexQuestionAnswered"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused Codex question answered — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "codexTextSubmitted"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused text submitted in Codex — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callReturned"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused call ended — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callFailed"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused call failed — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "workEnded"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused background work ended — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "turnInterrupted"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused turn interrupted — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "turnRateLimited"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused usage limit reached — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "turnFailed"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused turn failed — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "shell"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused shell call started — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "subagent"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused subagent call started — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "backgroundTask"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused backgroundTask call started — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "compaction"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused compaction call started — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "advisor"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused advisor call started — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "elicitation"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused elicitation call started — no such session"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "tool"
-        },
-        "id" : "codex:gone"
-      },
-      "line" : "codex:gone · transcript · refused tool call started — no such session"
+      "line" : "Claude · claude:9f2c · session removed"
     }
   ],
-  "releases" : [
+  "restored" : [
     {
       "input" : {
-        "copyCount" : 0,
-        "id" : "codex:019a",
-        "rowWasClosed" : false
+        "remembered" : 2,
+        "restored" : 0
       },
-      "line" : "Codex · codex:019a · works on beside its copies; they are rows of their own from here on"
+      "line" : "restored 0 of 2 session(s) from the last launch"
     },
     {
       "input" : {
-        "copyCount" : 1,
-        "id" : "codex:019a",
-        "rowWasClosed" : false
+        "remembered" : 3,
+        "restored" : 3
       },
-      "line" : "Codex · codex:019a · works on beside its copy; the copy is a row of its own from here on"
-    },
+      "line" : "restored 3 of 3 session(s) from the last launch"
+    }
+  ],
+  "settingsKept" : [
     {
       "input" : {
-        "copyCount" : 2,
-        "id" : "codex:019a",
-        "rowWasClosed" : false
+        "id" : "settings.unreadable.json"
       },
-      "line" : "Codex · codex:019a · works on beside its copies; they are rows of their own from here on"
-    },
+      "line" : "Settings · the settings file could not be read; kept as settings.unreadable.json"
+    }
+  ],
+  "silent" : [
     {
       "input" : {
-        "copyCount" : 5,
-        "id" : "codex:019a",
-        "rowWasClosed" : false
+        "id" : "claude:9f2c"
       },
-      "line" : "Codex · codex:019a · works on beside its copies; they are rows of their own from here on"
-    },
-    {
-      "input" : {
-        "copyCount" : 0,
-        "id" : "codex:019a",
-        "rowWasClosed" : true
-      },
-      "line" : "Codex · codex:019a · reopened: the copy that closed this row had ended, and the session itself works on"
-    },
-    {
-      "input" : {
-        "copyCount" : 1,
-        "id" : "codex:019a",
-        "rowWasClosed" : true
-      },
-      "line" : "Codex · codex:019a · reopened: the copy that closed this row had ended, and the session itself works on"
+      "line" : "Claude · claude:9f2c · no signal"
     }
   ],
   "terminalsClosed" : [
@@ -1080,173 +809,6 @@
         "id" : "claude:9f2c"
       },
       "line" : "Claude · claude:9f2c · terminal closed; its agent hangs without it"
-    }
-  ],
-  "transcriptFacts" : [
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "codexQuestionAsked"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · Codex question opened"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "codexQuestionAnswered"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · Codex question answered"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "codexTextSubmitted"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · text submitted in Codex"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callReturned"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · call ended"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callFailed"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · call failed"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "workEnded"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · background work ended"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "turnInterrupted"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · turn interrupted"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "turnRateLimited"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · usage limit reached"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "turnFailed"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · turn failed"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "shell"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · shell call started"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "subagent"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · subagent call started"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "backgroundTask"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · backgroundTask call started"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "compaction"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · compaction call started"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "advisor"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · advisor call started"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "elicitation"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · elicitation call started"
-    },
-    {
-      "input" : {
-        "fact" : {
-          "fact" : "callStarted",
-          "kind" : "tool"
-        },
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · transcript · tool call started"
-    }
-  ],
-  "unnamedCopies" : [
-    {
-      "input" : {
-        "id" : "claude:9f2c"
-      },
-      "line" : "Claude · claude:9f2c · started as a copy of a session this app cannot name; a row of its own"
-    },
-    {
-      "input" : {
-        "id" : "codex:019a"
-      },
-      "line" : "Codex · codex:019a · started as a copy of a session this app cannot name; a row of its own"
     }
   ],
   "viewersFound" : [
@@ -1263,101 +825,6 @@
         "id" : "claude:9f2c"
       },
       "line" : "Claude · claude:9f2c · its terminal is gone; a click now opens it with `claude attach`"
-    }
-  ],
-  "withheld" : [
-    {
-      "input" : {
-        "sessionLabel" : "9f2c",
-        "source" : "claude",
-        "withheld" : "announcedItself"
-      },
-      "line" : "Claude · claude:9f2c · background session started; no row until it takes a turn"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "9f2c",
-        "source" : "claude",
-        "withheld" : "endedWithoutWorking"
-      },
-      "line" : "Claude · claude:9f2c · background session ended without taking a turn; it never had a row"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "9f2c",
-        "source" : "claude",
-        "withheld" : "endedAfterItsRowWasDismissed"
-      },
-      "line" : "Claude · claude:9f2c · a removed session reported its end; no row for it"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "9f2c",
-        "source" : "claude"
-      },
-      "line" : "Claude · claude:9f2c · background session started; no row until it takes a turn"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "019a",
-        "source" : "codex",
-        "withheld" : "announcedItself"
-      },
-      "line" : "Codex · codex:019a · background session started; no row until it takes a turn"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "019a",
-        "source" : "codex",
-        "withheld" : "endedWithoutWorking"
-      },
-      "line" : "Codex · codex:019a · background session ended without taking a turn; it never had a row"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "019a",
-        "source" : "codex",
-        "withheld" : "endedAfterItsRowWasDismissed"
-      },
-      "line" : "Codex · codex:019a · a removed session reported its end; no row for it"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "019a",
-        "source" : "codex"
-      },
-      "line" : "Codex · codex:019a · background session started; no row until it takes a turn"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "",
-        "source" : "claude",
-        "withheld" : "announcedItself"
-      },
-      "line" : "Claude · claude: · background session started; no row until it takes a turn"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "",
-        "source" : "claude",
-        "withheld" : "endedWithoutWorking"
-      },
-      "line" : "Claude · claude: · background session ended without taking a turn; it never had a row"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "",
-        "source" : "claude",
-        "withheld" : "endedAfterItsRowWasDismissed"
-      },
-      "line" : "Claude · claude: · a removed session reported its end; no row for it"
-    },
-    {
-      "input" : {
-        "sessionLabel" : "",
-        "source" : "claude"
-      },
-      "line" : "Claude · claude: · background session started; no row until it takes a turn"
     }
   ]
 }

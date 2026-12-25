@@ -73,9 +73,12 @@ struct UsageProfilesView: View {
     }
 
     var body: some View {
+        let threads = sessions.filter { $0.source == .codex }
+        let threadsByLabel = Dictionary(
+            zip(threads.facts.map(\.transcriptLabel), threads), uniquingKeysWith: { first, _ in first })
         let request = Request(
             folders: folders.folders(for: .codex),
-            labels: Array(Set(sessions.filter { $0.source == .codex }.map(\.transcriptLabel))).sorted(),
+            labels: threadsByLabel.keys.sorted(),
             reload: reload, readsTranscripts: readsTranscripts)
         VStack(alignment: .leading) {
             HStack {
@@ -90,7 +93,7 @@ struct UsageProfilesView: View {
                 .font(.caption).foregroundStyle(.secondary)
             List {
                 ForEach(AgentSource.allCases, id: \.self) { source in
-                    Section(source == .claude ? "Claude" : "Codex") {
+                    Section(source.shortName) {
                         ForEach(folders.folders(for: source), id: \.self) { folder in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(folder.path).font(.headline).textSelection(.enabled)
@@ -115,14 +118,10 @@ struct UsageProfilesView: View {
                                     } else if case .found(let usage) = status {
                                         reading(usage.limits)
                                         if let count = usage.chatTokens,
-                                            let session = sessions.first(where: {
-                                                $0.source == .codex && $0.transcriptLabel == usage.sessionLabel
-                                            })
+                                            let session = threadsByLabel[usage.sessionLabel]
                                         {
-                                            Text(
-                                                "Tokens in \(session.title ?? "the observed chat") at this reading: \(count.formatted())"
-                                            )
-                                            .font(.caption)
+                                            Text(PageWordsCore.tokens(inChat: session.title, count: count) ?? "")
+                                                .font(.caption)
                                         }
                                     } else {
                                         Text(codexNote("none"))
@@ -160,26 +159,16 @@ struct UsageProfilesView: View {
 
     @ViewBuilder
     private func reading(_ limits: AgentUsageLimits) -> some View {
-        Text("Observed \(limits.observedAt.formatted(date: .abbreviated, time: .shortened))")
-            .font(.caption).foregroundStyle(.secondary)
-        window(PageWordsRules.usage.fiveHours, limits.fiveHour)
-        window(PageWordsRules.usage.sevenDays, limits.sevenDay)
-    }
-
-    @ViewBuilder
-    private func window(_ name: String, _ window: UsageWindow?) -> some View {
-        if let window {
-            HStack {
-                Text(name)
-                Text(
-                    "\((100 - window.usedPercentage).formatted(.number.precision(.fractionLength(0...1))))% remaining at reading"
-                )
-                if let date = window.resetsAt {
-                    Text("Renewal \(date.formatted(date: .abbreviated, time: .shortened))")
-                } else {
-                    Text(PageWordsRules.usage.renewalUnknown)
-                }
-            }.font(.caption)
+        if let words = PageWordsCore.usageReading(
+            of: limits, date: { $0.formatted(date: .abbreviated, time: .shortened) })
+        {
+            Text(words.observed)
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(words.windows, id: \.self) { window in
+                HStack {
+                    ForEach(window, id: \.self) { Text($0) }
+                }.font(.caption)
+            }
         }
     }
 }

@@ -7,11 +7,6 @@ import Foundation
 /// the app promising what it cannot do. So every reason a shortcut is not working is said here,
 /// in one sentence, visible without hovering over anything.
 
-let shortcutSectionTitle = "Shortcut"
-let shortcutClearTitle = "Clear"
-let shortcutEmptyButton = "Click to record"
-let shortcutRecordingButton = "Press a combination…"
-
 /// What a shortcut may be made of, said in full.
 ///
 /// Shown twice: as the recorder's tooltip before anything is pressed, and in place of the status

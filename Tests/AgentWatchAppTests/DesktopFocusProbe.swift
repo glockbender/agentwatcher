@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 import XCTest
@@ -27,11 +28,12 @@ final class DesktopFocusProbe: XCTestCase {
         try XCTSkipUnless(named != nil, "switches Claude.app to another session")
         let processID = try XCTUnwrap(named.flatMap { Int32($0) }, "not a process number")
         let record = try XCTUnwrap(
-            ClaudeSessionRegistry().record(ofLiveProcess: processID), "no live record for process \(processID)")
-        let sessionID = try XCTUnwrap(record.sessionID)
+            ClaudeSessionRegistry.record(
+                ofLiveProcess: processID, inFolders: [AgentFolders.defaultFolder(for: .claude, home: home)],
+                startTime: AgentProcessLocator.startTime(of:)),
+            "no live record for process \(processID)")
         let snapshot = SessionSnapshot(
-            id: SessionSnapshot.id(
-                source: .claude, sessionLabel: HookCaptureRedactor.label(forRawIdentifier: sessionID)),
+            id: SessionSnapshot.id(source: .claude, sessionLabel: try XCTUnwrap(record.sessionLabel)),
             source: .claude,
             arrivalIndex: 0,
             lastObservedAt: Date(),
@@ -61,9 +63,9 @@ final class DesktopFocusProbe: XCTestCase {
         let registry = SessionHostRegistry(
             onAgentProcessExit: { _ in },
             transcriptOfSession: { snapshot in
-                TranscriptLocator.locate(sessionLabel: snapshot.transcriptLabel, source: .codex, root: root)
+                TranscriptLocator.locate(sessionLabel: snapshot.facts.transcriptLabel, source: .codex, root: root)
                     ?? TranscriptLocator.locate(
-                        sessionLabel: snapshot.transcriptLabel, source: .codex,
+                        sessionLabel: snapshot.facts.transcriptLabel, source: .codex,
                         root: TranscriptLocator.codexArchivedSessions(inRoot: root))
             }
         )

@@ -1,7 +1,7 @@
+import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
-
-@testable import AgentWatchCore
 
 /// The file names here are copied from real directories. The whole mechanism rests on the
 /// claim that an agent names a transcript after the session's own identifier, so a test that
@@ -47,7 +47,6 @@ final class TranscriptLocatorTests: XCTestCase {
     func testASubagentTranscriptIsNotASession() throws {
         let root = try makeRoot(named: ["-Users-someone-project-a/agent-a5f2ef847a12e5cd.jsonl"])
 
-        XCTAssertNil(TranscriptLocator.sessionIdentifier(inFileNamed: "agent-a5f2ef847a12e5cd", source: .claude))
         XCTAssertNil(
             TranscriptLocator.locate(
                 sessionLabel: HookCaptureRedactor.label(forRawIdentifier: "agent-a5f2ef847a12e5cd"),
@@ -125,6 +124,51 @@ final class TranscriptLocatorTests: XCTestCase {
         let archived = try XCTUnwrap(TranscriptLocator.locate(sessionLabel: label, source: .codex, root: archive))
         XCTAssertEqual(TranscriptLocator.root(containing: archived, source: .codex, among: [outer, archive]), archive)
         XCTAssertNil(TranscriptLocator.root(containing: archived, source: .codex, among: [outer]))
+    }
+
+    /// The walk is this side's: what is hidden, inside a package or of another kind is passed by,
+    /// an agent's folder may be reached through a link, and the longest root that holds a file owns
+    /// it. A root that is a link itself is not walked: `FileManager` lists nothing for one.
+    func testTheWalkPassesByHiddenFilesAndPackagesAndCrossesLinks() throws {
+        let other = "8e341560-0990-4ff5-89d9-02ad3ae9e315"
+        let home = try makeRoot(named: [
+            ".claude/projects/-Users-x-p/\(claudeSession).jsonl", ".claude/projects/-Users-x-p/\(other).json",
+            "loose/deeper/again/\(other).jsonl", "loose/.hidden/\(codexSession).jsonl",
+            "loose/Bundle.app/Contents/\(codexSession).jsonl",
+        ])
+        let projects = TranscriptLocator.defaultRoot(for: .claude, home: home)
+        let folder = home.appendingPathComponent("linked-claude")
+        try FileManager.default.createSymbolicLink(
+            at: folder, withDestinationURL: projects.deletingLastPathComponent())
+        let linked = TranscriptLocator.root(for: .claude, inFolder: folder)
+        let loose = home.appendingPathComponent("loose")
+        let deeper = home.appendingPathComponent("loose/deeper")
+        func find(_ session: String, _ roots: [URL]) -> URL? {
+            TranscriptLocator.locate(
+                sessionLabel: HookCaptureRedactor.label(forRawIdentifier: session), source: .claude, roots: roots)
+        }
+
+        XCTAssertNil(find(codexSession, [loose]), "hidden, or inside a package")
+        XCTAssertNil(find(other, [projects]), "not a transcript's kind of file")
+        XCTAssertNil(find(claudeSession, [home.appendingPathComponent("nowhere")]))
+        XCTAssertEqual(find(claudeSession, [linked])?.lastPathComponent, "\(claudeSession).jsonl")
+        let found = try XCTUnwrap(find(other, [loose]))
+        XCTAssertEqual(TranscriptLocator.root(containing: found, source: .claude, among: [loose, deeper]), deeper)
+        XCTAssertNil(TranscriptLocator.root(containing: found, source: .claude, among: []))
+    }
+
+    /// Two files of one session name no single profile, so neither is an answer.
+    func testASessionFoundTwiceIsFoundNowhere() throws {
+        let home = try makeRoot(named: [
+            "a/projects/-p/\(claudeSession).jsonl", "b/projects/-p/\(claudeSession).jsonl",
+        ])
+        let roots = ["a/projects", "b/projects"].map(home.appendingPathComponent)
+        let label = HookCaptureRedactor.label(forRawIdentifier: claudeSession)
+
+        XCTAssertTrue(TranscriptLocator.uniqueMatches(sessionLabels: [label], source: .claude, roots: roots).isEmpty)
+        XCTAssertEqual(
+            TranscriptLocator.uniqueMatches(sessionLabels: [label], source: .claude, roots: [roots[1]])[label]?
+                .path.contains("/b/projects/"), true)
     }
 
     func testEachFolderKeepsItsTranscriptsWhereItsAgentWritesThem() {

@@ -9,14 +9,9 @@
 mod support;
 
 use agent_watch_core::memory_files::read_session_memory;
-use agent_watch_core::menu::{
-    attention_name, machine_line, menu_session_lines, summary_line, widget_line_title,
-};
+use agent_watch_core::menu::{attention_name, menu_session_lines, summary_line, widget_line_title};
 use agent_watch_core::menu_icon::{breath_fraction, grid_columns, sphere_layout};
-use agent_watch_core::{
-    JsonValue, MachineFigure, MemoryPressure, ResourceFigure, SessionAttention,
-    SessionAttentionCounts, SessionSnapshot,
-};
+use agent_watch_core::{JsonValue, SessionAttention, SessionAttentionCounts, SessionSnapshot};
 
 fn recorded_json(name: &str) -> JsonValue {
     let path = support::fixture("Menu").join(name);
@@ -177,44 +172,6 @@ fn the_session_lines_are_the_ones_swift_wrote() {
         }
     }
     assert_eq!(compared, 60);
-}
-
-#[test]
-fn the_machine_line_is_the_one_swift_wrote() {
-    let menu = recorded_json("menu.json");
-    let nothing = ResourceFigure {
-        footprint: 0,
-        cpu_load: None,
-    };
-    for entry in items(field(&menu, "machineLines")) {
-        let pressure = match field(entry, "pressure") {
-            JsonValue::Null => None,
-            name => Some(match text(name) {
-                "normal" => MemoryPressure::Normal,
-                "warning" => MemoryPressure::Warning,
-                "critical" => MemoryPressure::Critical,
-                other => panic!("no pressure named {other}"),
-            }),
-        };
-        let figure = MachineFigure {
-            physical: whole(field(entry, "physical")),
-            used: whole(field(entry, "used")),
-            swap_used: whole(field(entry, "swapUsed")),
-            pressure,
-            cores: number(field(entry, "cores")).map(|_| {
-                u32::try_from(whole(field(entry, "cores"))).unwrap_or_else(|_| panic!("cores"))
-            }),
-            load: number(field(entry, "load")),
-            agents: nothing,
-            applications: nothing,
-            agent_watch: None,
-            left_behind: nothing,
-            everything_else: nothing,
-        };
-        let line = machine_line("Mac", &figure);
-        assert_eq!(line.title, text(field(entry, "title")), "{figure:?}");
-        assert_eq!(line.tooltip, text(field(entry, "tooltip")), "{figure:?}");
-    }
 }
 
 #[test]

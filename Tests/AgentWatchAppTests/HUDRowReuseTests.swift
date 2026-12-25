@@ -46,7 +46,7 @@ final class HUDRowReuseTests: XCTestCase {
             index: 0,
             title: "ждёт человека",
             phase: .waitingForUser,
-            lastObservedAt: now.addingTimeInterval(-SessionFreshnessEvaluator.defaultDisconnectAfter + 120)
+            lastObservedAt: now.addingTimeInterval(-disconnectAfter + 120)
         )
         let busy = testSession(index: 1, title: "шумная", phase: .idle, lastObservedAt: now)
         controller.clock = { self.now }
@@ -195,9 +195,9 @@ final class HUDRowReuseTests: XCTestCase {
         controller.clock = { self.now }
         controller.render(WidgetState(sessions: [waiting]))
         controller.show()
-        XCTAssertEqual(controller.nextThresholdAt, now + SessionFreshnessEvaluator.defaultDisconnectAfter)
+        XCTAssertEqual(controller.nextThresholdAt, now + disconnectAfter)
         XCTAssertFalse(hasDismissButton(try XCTUnwrap(controller.currentRow(for: waiting.id))))
-        let later = now + SessionFreshnessEvaluator.defaultDisconnectAfter
+        let later = now + disconnectAfter
         controller.clock = { later }
         controller.refreshTimers(now: later)
         XCTAssertTrue(hasDismissButton(try XCTUnwrap(controller.currentRow(for: waiting.id))))
@@ -213,7 +213,7 @@ final class HUDRowReuseTests: XCTestCase {
         controller.show()
         waiting.lastObservedAt = now + 60
         controller.render(WidgetState(sessions: [waiting]))
-        XCTAssertEqual(controller.nextThresholdAt, now + 60 + SessionFreshnessEvaluator.defaultDisconnectAfter)
+        XCTAssertEqual(controller.nextThresholdAt, now + 60 + disconnectAfter)
         controller.toggle()
         XCTAssertNil(controller.nextThresholdAt)
     }

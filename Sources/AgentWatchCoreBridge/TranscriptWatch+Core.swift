@@ -47,6 +47,25 @@ public enum TranscriptWatchCore {
         RustCore.ask(Envelope(rule: Rule(rule: "firstReadStart", end: end)), answering: UInt64.self)
     }
 
+    /// Whether `file` is a transcript of the default Codex folder, the first of `roots`: only that
+    /// folder's quota is the account's own.
+    public static func isDefaultCodexTranscript(_ file: URL, source: AgentSource, roots: [URL]) -> Bool {
+        // Nothing to ask for a Claude row, and there are many more of its reads.
+        guard source == .codex else { return false }
+        let rule = Rule(
+            rule: "isDefaultCodexTranscript", source: source, file: TranscriptLocator.components(of: file),
+            roots: roots.map(TranscriptLocator.components(of:)))
+        return RustCore.ask(Envelope(rule: rule), answering: Bool.self) ?? false
+    }
+
+    /// Whether catching up after a restart reads the file's tail.
+    public static func needsTail(source: AgentSource, waitHasDialogs: Bool, isDefaultCodexTranscript: Bool) -> Bool {
+        let rule = Rule(
+            rule: "needsTail", source: source, waitHasDialogs: waitHasDialogs,
+            isDefaultCodexTranscript: isDefaultCodexTranscript)
+        return RustCore.ask(Envelope(rule: rule), answering: Bool.self) ?? false
+    }
+
     /// The bytes from `offset` to the end of the file, read at `observedAt`.
     public static func ordinary(_ bytes: Data, offset: UInt64, source: AgentSource, observedAt: Date) -> Found? {
         RustCore.ask(
@@ -54,10 +73,15 @@ public enum TranscriptWatchCore {
             about: bytes, answering: Found.self)
     }
 
-    /// The bytes from `start` to the end of the file, read for what happened after `boundary`.
-    public static func firstRead(_ bytes: Data, start: UInt64, source: AgentSource, boundary: Date) -> Found? {
+    /// The bytes from `start` to the end of the file, read for what happened after `boundary`. What
+    /// the file's opening said about the session stands where these bytes say nothing newer.
+    public static func firstRead(
+        _ bytes: Data, start: UInt64, source: AgentSource, boundary: Date, opening: TranscriptSignals
+    ) -> Found? {
         RustCore.ask(
-            Watch(source: source.rawValue, read: Kind(kind: "first", start: start, boundary: boundary)),
+            Watch(
+                source: source.rawValue,
+                read: Kind(kind: "first", start: start, boundary: boundary, opening: opening)),
             about: bytes, answering: Found.self)
     }
 
@@ -86,6 +110,11 @@ public enum TranscriptWatchCore {
         let rule: String
         var offset: UInt64?
         var end: UInt64?
+        var source: AgentSource?
+        var file: [String]?
+        var roots: [[String]]?
+        var waitHasDialogs: Bool?
+        var isDefaultCodexTranscript: Bool?
     }
 
     private struct Watch: Encodable {
@@ -100,6 +129,7 @@ public enum TranscriptWatchCore {
         var observedAt: Date?
         var start: UInt64?
         var boundary: Date?
+        var opening: TranscriptSignals?
     }
 
     private struct Evidence: Encodable {

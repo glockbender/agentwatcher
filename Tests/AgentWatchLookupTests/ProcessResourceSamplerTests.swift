@@ -1,162 +1,67 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
 @testable import AgentWatchLookup
 
-/// Which processes the sampler reads and what it reads about each. The machine is invented:
-/// which session a process belongs to is `ResourceAttributionTests`' question, not this one's.
+/// The calls to the kernel behind a pass. Which processes a pass reads and whose they are is the
+/// core's, with its cases in `native/lookup/tests/resource_sampler.rs` and
+/// `native/core/tests/resource_attribution.rs`.
 final class ProcessResourceSamplerTests: XCTestCase {
     private let moment = Date(timeIntervalSince1970: 2_000_000)
     private let desktopCodex =
         "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 
-    /// The server terminals share, as measured on Codex 0.179.0, is a host and no part of
-    /// ChatGPT.app; its clients and a server some program started for itself are none.
-    func testTheServerTerminalsShareIsAHostApartFromTheApplication() {
-        let daemon = "/Users/someone/.codex/packages/app-server-daemon/releases/0.179.0-aarch64-apple-darwin/bin/codex"
+    /// Everything a pass can ask of the kernel, over two passes: the core turns the answers into
+    /// the sessions' figures, and what a process keeps for life is read of it once.
+    func testAPassAsksTheKernelAndCountsWhatItSays() throws {
         let machine = FakeMachine([
-            500: FakeProcess(
-                parent: 1, name: "codex", path: daemon,
-                arguments: [daemon, "app-server", "--listen", "unix://", "--managed-daemon"]),
-            501: FakeProcess(parent: 500, name: "go", environment: ["CODEX_THREAD_ID": "thread-1"]),
-            600: FakeProcess(parent: 1, name: "codex", path: daemon, arguments: [daemon, "app-server"]),
-            700: FakeProcess(parent: 1, name: "codex", path: daemon, arguments: ["codex", "go"]),
-        ])
-        var sampler = ProcessResourceSampler(kernel: machine.kernel)
-
-        let table = sampler.sample(rootProcessIDs: [], at: moment)
-
-        XCTAssertEqual(table.hosts, [SharedAgentHost(processID: 500, source: .codex, inApplication: false)])
-        XCTAssertEqual(table.applications, [])
-        XCTAssertEqual(
-            table.processes.first { $0.processID == 501 }?.markers,
-            [SessionMarker(source: .codex, label: HookCaptureRedactor.label(forRawIdentifier: "thread-1"))])
-    }
-
-    func testHostIsFoundByItsArgumentsAndItsCommandsCarryThreadMarkers() {
-        let machine = FakeMachine([
-            500: FakeProcess(parent: 1, name: "codex", path: desktopCodex, arguments: [desktopCodex, "app-server"]),
-            600: FakeProcess(parent: 1, name: "codex", path: desktopCodex, arguments: [desktopCodex, "exec-server"]),
-            501: FakeProcess(parent: 500, name: "zsh", path: "/bin/zsh"),
-            502: FakeProcess(parent: 501, name: "go", environment: ["CODEX_THREAD_ID": "thread-1"]),
+            50: FakeProcess(parent: 1, name: "ChatGPT", path: "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"),
+            500: FakeProcess(parent: 50, name: "codex", path: desktopCodex, arguments: [desktopCodex, "app-server"]),
+            501: FakeProcess(parent: 500, name: "zsh", environment: ["CODEX_THREAD_ID": "thread-1"], footprint: 7),
             503: FakeProcess(parent: 500, name: "plata-mcp", workingDirectory: "/p/agent-watch"),
-        ])
-        var sampler = ProcessResourceSampler(kernel: machine.kernel)
-
-        let table = sampler.sample(rootProcessIDs: [], at: moment)
-
-        XCTAssertEqual(table.hosts, [SharedAgentHost(processID: 500, source: .codex)])
-        XCTAssertEqual(
-            table.applications, [DesktopApplication(processID: 600, name: "ChatGPT.app")],
-            "the exec-server is the application's own process, not a host")
-        XCTAssertEqual(table.processes.map(\.processID), [500, 501, 502, 503, 600])
-        XCTAssertEqual(
-            table.processes.first { $0.processID == 502 }?.markers,
-            [SessionMarker(source: .codex, label: HookCaptureRedactor.label(forRawIdentifier: "thread-1"))])
-        XCTAssertEqual(table.processes.first { $0.processID == 503 }?.workingDirectory, "/p/agent-watch")
-        XCTAssertNil(
-            table.processes.first { $0.processID == 502 }?.workingDirectory,
-            "only a host's own children are grouped by folder")
-    }
-
-    /// A row's tree is decided by the tree, so nothing in it has its environment read.
-    func testRowTreeIsReadWithoutTouchingAnyEnvironment() {
-        let machine = FakeMachine([
-            100: FakeProcess(parent: 50, name: "claude", footprint: 200),
+            100: FakeProcess(parent: 1, name: "claude", footprint: 200),
             101: FakeProcess(parent: 100, name: "plata-mcp", footprint: 160),
-            102: FakeProcess(parent: 100, name: "zsh"),
-            50: FakeProcess(parent: 1, name: "Claude"),
+            200: FakeProcess(parent: 1, name: "node", environment: ["CLAUDE_CODE_SESSION_ID": "s"], footprint: 30),
+            201: FakeProcess(parent: 200, name: "node", footprint: 4),
         ])
+        var claude = SessionSnapshot(
+            id: SessionSnapshot.id(
+                source: .claude, sessionLabel: HookCaptureRedactor.label(forRawIdentifier: "s")),
+            source: .claude, arrivalIndex: 0, lastObservedAt: moment)
+        claude.agentProcessID = 100
+        let thread = SessionSnapshot(
+            id: SessionSnapshot.id(
+                source: .codex, sessionLabel: HookCaptureRedactor.label(forRawIdentifier: "thread-1")),
+            source: .codex, arrivalIndex: 1, lastObservedAt: moment, clientKind: .desktop)
         var sampler = ProcessResourceSampler(kernel: machine.kernel)
 
-        let table = sampler.sample(rootProcessIDs: [100], at: moment)
+        let first = try XCTUnwrap(
+            sampler.sample(rootProcessIDs: [100], sessions: [claude, thread], previous: nil, at: moment))
 
-        XCTAssertEqual(table.processes.map(\.processID), [100, 101, 102])
-        XCTAssertEqual(table.processes.first?.footprint, 200)
-        XCTAssertEqual(machine.environmentReads(of: [100, 101, 102]), 0)
-    }
+        XCTAssertEqual(first.sampledAt, moment)
+        let parts = first.sessions[claude.id]?.parts.map { "\($0.part.name ?? $0.part.kind) \($0.usage.footprint)" }
+        XCTAssertEqual(parts.map(Set.init), ["agent 200", "plata-mcp 160", "orphans 34"])
+        XCTAssertNil(first.sessions[claude.id]?.cpuLoad)
+        XCTAssertEqual(first.sessions[thread.id]?.total.footprint, 7)
+        XCTAssertEqual(first.codexApplication?.footprint, 1 + 1 + 7 + 1)
+        XCTAssertEqual(first.machineLine?.title, "Mac · 1.0 GB RAM")
+        XCTAssertEqual(machine.reads(.folder, of: 503), 1)
 
-    func testOrphanIsReadOnlyWhenItIsOursAndNamesASession() {
-        let machine = FakeMachine(
-            [
-                200: FakeProcess(parent: 1, name: "node", environment: ["CLAUDE_CODE_SESSION_ID": "s"]),
-                201: FakeProcess(parent: 200, name: "node"),
-                300: FakeProcess(parent: 1, name: "Safari"),
-                400: FakeProcess(parent: 1, name: "node", user: 0, environment: ["CLAUDE_CODE_SESSION_ID": "s"]),
-                900: FakeProcess(parent: 1, name: "AgentWatch", environment: ["CLAUDE_CODE_SESSION_ID": "s"]),
-            ],
-            ownProcessID: 900
-        )
-        var sampler = ProcessResourceSampler(kernel: machine.kernel)
+        machine.spend(2, by: 100)
+        let second = try XCTUnwrap(
+            sampler.sample(
+                rootProcessIDs: [100], sessions: [claude, thread], previous: first, at: moment.addingTimeInterval(5)))
 
-        let table = sampler.sample(rootProcessIDs: [], at: moment)
-
-        XCTAssertEqual(table.processes.map(\.processID), [200, 201])
-        XCTAssertEqual(table.processes.first?.markers.first?.source, .claude)
-        XCTAssertNotNil(table.agentWatch, "Agent Watch is counted on its own line, never as an orphan")
-    }
-
-    /// An agent's command can start an installed application, which then carries the marker.
-    /// The application is not leftover work; a browser a test left in a cache folder is.
-    func testInstalledApplicationIsNoOrphanThoughItCarriesAMarker() {
-        let marker = ["CODEX_THREAD_ID": "t"]
-        let machine = FakeMachine([
-            700: FakeProcess(
-                parent: 1, name: "OrbStack", path: "/Applications/OrbStack.app/Contents/MacOS/OrbStack",
-                environment: marker),
-            701: FakeProcess(
-                parent: 1, name: "Chromium",
-                path: "/Users/someone/Library/Caches/ms-playwright/chromium/Chromium.app/Contents/MacOS/Chromium",
-                environment: marker),
-        ])
-        var sampler = ProcessResourceSampler(kernel: machine.kernel)
-
-        let table = sampler.sample(rootProcessIDs: [], at: moment)
-
-        XCTAssertEqual(table.processes.map(\.processID), [701])
-    }
-
-    /// An agent's desktop application is found by where it is installed, and its tree is taken
-    /// as it stands: no environment is read in it, and a row's process inside it stays the row's.
-    func testDesktopApplicationIsFoundByItsBundleAndReadWithoutEnvironments() {
-        let machine = FakeMachine([
-            50: FakeProcess(parent: 1, name: "Claude", path: "/Applications/Claude.app/Contents/MacOS/Claude"),
-            51: FakeProcess(
-                parent: 50, name: "disclaimer", path: "/Applications/Claude.app/Contents/Helpers/disclaimer"),
-            52: FakeProcess(parent: 51, name: "plata-mcp", environment: ["CLAUDE_CODE_SESSION_ID": "chat"]),
-            100: FakeProcess(parent: 51, name: "claude"),
-            70: FakeProcess(parent: 1, name: "Safari", path: "/Applications/Safari.app/Contents/MacOS/Safari"),
-        ])
-        var sampler = ProcessResourceSampler(kernel: machine.kernel)
-
-        let table = sampler.sample(rootProcessIDs: [100], at: moment)
-
-        XCTAssertEqual(table.applications, [DesktopApplication(processID: 50, name: "Claude.app")])
-        XCTAssertEqual(table.processes.map(\.processID), [50, 51, 52, 100])
-        XCTAssertEqual(machine.environmentReads(of: [50, 51, 52, 100]), 0)
-    }
-
-    /// The markers of a process do not change while it lives, so they are read once. A new
-    /// process under the same number is another process: its own markers are read.
-    func testMarkersAreReadOncePerProcessAndAgainForANewProcessUnderTheSameNumber() {
-        let machine = FakeMachine([
-            200: FakeProcess(parent: 1, name: "node", startedAt: 1, environment: ["CLAUDE_CODE_SESSION_ID": "first"])
-        ])
-        var sampler = ProcessResourceSampler(kernel: machine.kernel)
-
-        _ = sampler.sample(rootProcessIDs: [], at: moment)
-        _ = sampler.sample(rootProcessIDs: [], at: moment.addingTimeInterval(5))
-        XCTAssertEqual(machine.environmentReads(of: [200]), 1)
-
-        machine.replace(
-            200,
-            with: FakeProcess(parent: 1, name: "node", startedAt: 2, environment: ["CLAUDE_CODE_SESSION_ID": "second"]))
-        let table = sampler.sample(rootProcessIDs: [], at: moment.addingTimeInterval(10))
-
-        XCTAssertEqual(machine.environmentReads(of: [200]), 2)
-        XCTAssertEqual(
-            table.processes.first?.markers.first?.label, HookCaptureRedactor.label(forRawIdentifier: "second"))
+        XCTAssertEqual(try XCTUnwrap(second.sessions[claude.id]?.cpuLoad), 0.4, accuracy: 0.001)
+        for processID in [Int32(100), 101, 200, 500, 501] {
+            XCTAssertLessThanOrEqual(machine.reads(.path, of: processID), 1, "\(processID)")
+            XCTAssertLessThanOrEqual(machine.reads(.environment, of: processID), 1, "\(processID)")
+        }
+        XCTAssertEqual(machine.reads(.environment, of: 200), 1)
+        XCTAssertEqual(machine.reads(.environment, of: 100), 0, "a row's tree is decided by the tree")
+        XCTAssertEqual(machine.reads(.folder, of: 503), 1)
     }
 
     func testStartBufferHoldsArgumentsThenEnvironment() {
@@ -201,30 +106,40 @@ private struct FakeProcess {
     var environment: [String: String] = [:]
     var workingDirectory: String? = nil
     var footprint: UInt64 = 1
+    var cpuTime: TimeInterval = 1
 }
 
-/// An invented machine, and a count of the environments read from it.
+/// An invented machine, and a count of what was read of each process.
 private final class FakeMachine: @unchecked Sendable {
+    enum Read: Hashable { case path, environment, folder }
+    private struct Key: Hashable {
+        let read: Read
+        let processID: Int32
+    }
+
     private let lock = NSLock()
     private var processes: [Int32: FakeProcess]
-    private var reads: [Int32: Int] = [:]
-    private let ownProcessID: Int32
+    private var reads: [Key: Int] = [:]
 
-    init(_ processes: [Int32: FakeProcess], ownProcessID: Int32 = 999_999) {
+    init(_ processes: [Int32: FakeProcess]) {
         self.processes = processes
-        self.ownProcessID = ownProcessID
     }
 
-    func replace(_ processID: Int32, with process: FakeProcess) {
-        lock.withLock { processes[processID] = process }
+    func spend(_ seconds: TimeInterval, by processID: Int32) {
+        lock.withLock { processes[processID]?.cpuTime += seconds }
     }
 
-    func environmentReads(of processIDs: [Int32]) -> Int {
-        lock.withLock { processIDs.reduce(0) { $0 + (reads[$1] ?? 0) } }
+    func reads(_ read: Read, of processID: Int32) -> Int {
+        lock.withLock { reads[Key(read: read, processID: processID)] ?? 0 }
     }
 
-    private func process(_ processID: Int32) -> FakeProcess? {
-        lock.withLock { processes[processID] }
+    private func process(_ processID: Int32, _ read: Read? = nil) -> FakeProcess? {
+        lock.withLock {
+            if let read {
+                reads[Key(read: read, processID: processID), default: 0] += 1
+            }
+            return processes[processID]
+        }
     }
 
     var kernel: ProcessKernel {
@@ -232,26 +147,28 @@ private final class FakeMachine: @unchecked Sendable {
             listProcessIDs: { [self] in lock.withLock { Array(processes.keys) } },
             basics: { [self] processID in
                 process(processID).map {
-                    ProcessBasics(
-                        parentProcessID: $0.parent, userID: $0.user, startedAt: $0.startedAt,
-                        commandName: $0.name)
+                    ResourceSampling.Process(
+                        processID: processID, parentProcessID: $0.parent, userID: $0.user, startedAt: $0.startedAt,
+                        name: $0.name)
                 }
             },
-            executablePath: { [self] in process($0)?.path },
+            executablePath: { [self] in process($0, .path)?.path },
             arguments: { [self] in process($0)?.arguments },
             environmentValues: { [self] processID, names in
-                lock.withLock { reads[processID, default: 0] += 1 }
-                return process(processID)?.environment.filter { names.contains($0.key) } ?? [:]
+                process(processID, .environment)?.environment.filter { names.contains($0.key) } ?? [:]
             },
-            workingDirectory: { [self] in process($0)?.workingDirectory },
+            workingDirectory: { [self] in process($0, .folder)?.workingDirectory },
             usage: { [self] in
                 process($0).map {
-                    ProcessUsage(footprint: $0.footprint, resident: 1, cpuTime: 1, finishedChildrenCPUTime: 0)
+                    ResourceSampling.Usage(
+                        footprint: $0.footprint, resident: 1, cpuTime: $0.cpuTime, finishedChildrenCPUTime: 0)
                 }
             },
-            machineMemory: { MachineMemory(physical: 1, swapUsed: 0, swapTotal: 0, pressure: .normal) },
+            machineMemory: {
+                MachineMemory(physical: 2 << 30, used: 1 << 30, swapUsed: 0, swapTotal: 0, pressure: .normal)
+            },
             processorTicks: { nil },
-            ownProcessID: ownProcessID,
+            ownProcessID: 999_999,
             userID: getuid(),
             applicationFolders: ["/Applications/"]
         )

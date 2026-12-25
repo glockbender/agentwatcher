@@ -48,10 +48,7 @@ enum MenuBarIconStyle: String, CaseIterable {
 
     /// Its name where a person chooses it.
     var name: String {
-        switch self {
-        case .sphere: "Sphere"
-        case .counts: "Counts"
-        }
+        SettingsWords.current.iconStyles.first { $0.name == rawValue }?.title ?? ""
     }
 }
 
@@ -65,17 +62,16 @@ struct MenuBarIconCell: Equatable {
     /// How far the cell fades at the bottom of its breath. Zero means it does not breathe.
     let breathDepth: CGFloat
     /// One full breath, or one trip to `fadeTo` and back, in seconds.
-    var cycle: TimeInterval = WidgetTheme.markCycle
+    var cycle: TimeInterval = WidgetTheme.constants.markCycle
     /// The colour the cell's mark fades to and back from, when it moves that way instead.
     var fadeTo: NSColor?
 
     /// One cell per state shown, in the order of `SessionAttention.counted` — which is also
     /// their order of importance, and what `MenuBarIconGrid` places them by.
     ///
-    /// How each moves is the theme's (`WidgetTheme.Look.markStyle`); as shipped, only the two a
-    /// person can do something about breathe. A cell moves only when it holds something:
-    /// movement has to mean "there is something here", and a breathing zero would say the
-    /// opposite with the same gesture.
+    /// How each moves is the theme's; as shipped, only the two a person can do something about
+    /// breathe. The core's (`icon_cells`), and none without its answer: the status item then
+    /// falls back to the app's plain glyph.
     @MainActor
     static func cells(
         for counts: SessionAttentionCounts,
@@ -83,29 +79,16 @@ struct MenuBarIconCell: Equatable {
         look: WidgetTheme.Look = ThemeInUse.look,
         phases: [SessionPhase: Int] = ThemeInUse.phases
     ) -> [MenuBarIconCell] {
-        SessionAttention.counted.filter(shown.contains).map { attention in
-            let style = look.markStyle(for: attention, phases: phases)
+        let answer = ThemeCore.iconCells(
+            for: counts, showing: shown, look: look, phases: phases,
+            timing: ["menuBar": ThemeInUse.timing.menuBar])
+        return (answer ?? []).compactMap { cell in
+            guard let attention = SessionAttention(rawValue: cell.attention), let accent = NSColor(hex: cell.accent)
+            else { return nil }
             return MenuBarIconCell(
-                attention: attention,
-                symbol: attention.symbolName,
-                count: counts.count(of: attention),
-                accent: style.color,
-                breathDepth: style.motion == .dim ? attention.breathDepth : 0,
-                cycle: style.animationCycle,
-                fadeTo: style.motion == .gradient && style.gradientColor.srgbHex != style.color.srgbHex
-                    ? style.gradientColor : nil
-            )
+                attention: attention, symbol: attention.symbolName, count: cell.count, accent: accent,
+                breathDepth: cell.breathDepth, cycle: cell.cycle, fadeTo: cell.fadeTo.flatMap(NSColor.init(hex:)))
         }
-    }
-}
-
-extension SessionAttention {
-    /// How far this state's cell fades at the bottom of its breath, when it breathes: the
-    /// theme's. Needs you goes deeper than the rest by default, at the same rhythm — it has to
-    /// carry further across a glance without becoming a blink.
-    @MainActor var breathDepth: CGFloat {
-        let menuBar = ThemeInUse.timing.menuBar
-        return self == .needsPerson ? menuBar.dimNeedsYou : menuBar.dimOthers
     }
 }
 
@@ -121,16 +104,16 @@ struct MenuBarIconPart {
     let frame: NSRect
     var breathDepth: CGFloat = 0
     /// One full breath of the part, or of its fade, in seconds.
-    var cycle: TimeInterval = WidgetTheme.markCycle
+    var cycle: TimeInterval = WidgetTheme.constants.markCycle
     /// The same part in the colour it fades to, laid over it and faded in and out.
     var fadeImage: NSImage?
     /// A halo of this colour around the part, for the sphere.
     var glow: NSColor?
     var glowBreathes = false
-    var glowCycle: TimeInterval = WidgetTheme.Sphere().haloCycle
+    var glowCycle: TimeInterval = WidgetTheme.standard.dark.sphere.haloCycle
     var sways = false
-    var swayDegrees: CGFloat = WidgetTheme.Sphere().swayDegrees
-    var swayCycle: TimeInterval = WidgetTheme.Sphere().swayCycle
+    var swayDegrees: CGFloat = WidgetTheme.standard.dark.sphere.swayDegrees
+    var swayCycle: TimeInterval = WidgetTheme.standard.dark.sphere.swayCycle
 }
 
 /// The whole grid, drawn, in pieces.

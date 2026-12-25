@@ -340,7 +340,9 @@ final class WindowRulesFixtureTests: XCTestCase {
     }
 
     private func answered() throws -> [Recorded] {
-        try Self.cases().map { item in
+        // The window's sizes are asked for once, by whichever rule needs them first.
+        _ = WindowConstants.current
+        return try Self.cases().map { item in
             let heard = Heard()
             let answer = WindowCore.$hears.withValue({ heard.questions.append($0) }) { item.ask() }
             XCTAssertEqual(heard.questions.count, 1, "\(item.name): one question to the core")

@@ -73,7 +73,7 @@ struct WaitingChatsView: View {
     var body: some View {
         let rows = model.visibleRows(search: search, projectEntries: projectEntries)
         if rows.isEmpty {
-            Text(model.rows.isEmpty ? "All caught up. No chats are waiting for a reply." : "No matching chats")
+            Text(model.rows.isEmpty ? CatalogCore.words.nothingWaiting : CatalogCore.words.noMatch)
                 .foregroundStyle(.secondary).padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -86,8 +86,7 @@ struct WaitingChatsView: View {
                             Text(row.title).font(.headline).lineLimit(2)
                             Text(row.detail).foregroundStyle(.secondary)
                             if model.unavailableID == row.id {
-                                Text("Couldn’t open this chat. Open it in its app or try again.").foregroundStyle(
-                                    .secondary)
+                                Text(CatalogCore.words.unavailable).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
@@ -98,7 +97,7 @@ struct WaitingChatsView: View {
                 .buttonStyle(.plain)
                 .contextMenu {
                     if row.canResetBeacon {
-                        Button("Reset Beacon") { model.resetBeacon(for: row.id) }
+                        Button(CatalogCore.words.resetBeacon) { model.resetBeacon(for: row.id) }
                     }
                 }
             }

@@ -1,7 +1,7 @@
+import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
-
-@testable import AgentWatchCore
 
 /// The folders each agent keeps its files in, and how the two sides of the socket agree on
 /// which one an event came from without a path ever crossing it.
@@ -33,48 +33,6 @@ final class AgentFoldersTests: XCTestCase {
         XCTAssertEqual(folders.extraFolders(for: .codex).map(\.path), ["/Users/someone/.codex-work"])
     }
 
-    /// Measured on Claude Code 2.1.294 and Codex 0.161.0, in folders named by the variable.
-    func testTheFolderIsReadFromWhereEachAgentWritesItsTranscript() {
-        XCTAssertEqual(
-            AgentFolders.folder(
-                ofTranscriptAt: "/Users/someone/.claude-work/projects/-Users-someone-app/5f1c2d3e.jsonl",
-                source: .claude)?.path,
-            "/Users/someone/.claude-work")
-        XCTAssertEqual(
-            AgentFolders.folder(
-                ofTranscriptAt: "/Users/someone/.codex-work/sessions/2026/10/09/rollout-2026-10-09T01-10-29-01a1.jsonl",
-                source: .codex)?.path,
-            "/Users/someone/.codex-work")
-    }
-
-    func testAPathOfNeitherShapeNamesNoFolder() {
-        XCTAssertNil(AgentFolders.folder(ofTranscriptAt: "/Users/someone/notes/today.jsonl", source: .claude))
-        XCTAssertNil(
-            AgentFolders.folder(ofTranscriptAt: "/Users/someone/.codex/archived_sessions/rollout.jsonl", source: .codex)
-        )
-        XCTAssertNil(AgentFolders.folder(ofTranscriptAt: "/projects/app/5f1c2d3e.jsonl", source: .claude))
-    }
-
-    /// The transcript first, because that is the agent saying where it writes; the variable
-    /// for a hook that names none; the default folder for an agent started without one.
-    func testTheReportingFolderPrefersTheTranscriptThenTheVariableThenTheDefault() {
-        let transcript = "/Users/someone/.codex-work/sessions/2026/10/09/rollout-x.jsonl"
-        let variable = ["CODEX_HOME": "/Users/someone/.codex-personal"]
-
-        XCTAssertEqual(
-            AgentFolders.reportingFolder(source: .codex, transcriptPath: transcript, environment: variable, home: home)
-                .path,
-            "/Users/someone/.codex-work")
-        XCTAssertEqual(
-            AgentFolders.reportingFolder(source: .codex, transcriptPath: nil, environment: variable, home: home).path,
-            "/Users/someone/.codex-personal")
-        XCTAssertEqual(
-            AgentFolders.reportingFolder(
-                source: .claude, transcriptPath: nil, environment: ["CLAUDE_CONFIG_DIR": "relative"], home: home
-            ).path,
-            "/Users/someone/.claude")
-    }
-
     /// The sender starts from the path the agent wrote under and the app from the path a person
     /// picked. `/tmp` is a link, so the same folder reaches the two sides spelled two ways. A
     /// real folder, because both spellings meet only for a folder that is there — and an agent
@@ -97,15 +55,4 @@ final class AgentFoldersTests: XCTestCase {
         XCTAssertFalse(folders.isDefault(work, for: .codex))
     }
 
-    // MARK: - Across the socket
-
-    /// A sender that predates the field still delivers, and its events count for the
-    /// default folder.
-    func testARequestWithoutTheFieldStillDecodes() throws {
-        let json = #"{"schemaVersion":1,"source":"codex","declaredEvent":"Stop","payload":{"session_id":"x"}}"#
-
-        let request = try JSONDecoder().decode(HookIngressRequest.self, from: Data(json.utf8))
-
-        XCTAssertNil(request.agentFolderLabel)
-    }
 }

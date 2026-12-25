@@ -1,5 +1,4 @@
-//! The part of the changelog the update window shows: Swift's `ChangelogTests` under the same
-//! names.
+//! The part of the changelog the update window shows.
 
 use agent_watch_core::changelog::{logical_lines, unseen};
 
@@ -114,4 +113,25 @@ fn a_file_with_no_matching_section_gives_nothing() {
     assert_eq!(unseen(FILE, "0.5.0", "0.5.0"), None);
     assert_eq!(unseen("not a changelog at all", "0.1.0", "0.2.0"), None);
     assert_eq!(unseen("", "0.1.0", "0.2.0"), None);
+}
+
+#[test]
+fn the_window_tells_a_version_a_section_and_a_bullet_apart() {
+    use agent_watch_core::changelog::{NoteKind, note_lines};
+    let text =
+        "## [0.4.0] - 2026-10-12\n\n### Added\n\n- One `code`\n  wrapped.\n* Two\nPlain - text";
+    let lines: Vec<_> = note_lines(text)
+        .into_iter()
+        .map(|line| (line.kind, line.text))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (NoteKind::Version, "0.4.0 — 2026-10-12".to_owned()),
+            (NoteKind::Section, "Added".to_owned()),
+            (NoteKind::Bullet, "• One `code` wrapped.".to_owned()),
+            (NoteKind::Bullet, "• Two".to_owned()),
+            (NoteKind::Text, "Plain - text".to_owned()),
+        ]
+    );
 }

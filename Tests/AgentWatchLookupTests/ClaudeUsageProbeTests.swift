@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -47,7 +48,7 @@ final class ClaudeUsageProbeTests: XCTestCase {
             echo "{\\"type\\":\\"control_response\\",\\"response\\":{\\"subtype\\":\\"error\\",\\"request_id\\":\\"$id\\",\\"error\\":\\"Unsupported\\"}}"
             """)
         XCTAssertEqual(
-            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .refused)
+            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .endsAsking)
     }
 
     /// A run that never answers is ended at the deadline, not waited for.
@@ -79,7 +80,7 @@ final class ClaudeUsageProbeTests: XCTestCase {
         let started = Date()
 
         XCTAssertEqual(
-            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .unknownShape)
+            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .endsAsking)
         XCTAssertLessThan(Date().timeIntervalSince(started), 20)
     }
 
@@ -102,7 +103,7 @@ final class ClaudeUsageProbeTests: XCTestCase {
         _ = ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30)
 
         let words = try String(contentsOf: URL(fileURLWithPath: record.path + ".args"), encoding: .utf8)
-        XCTAssertEqual(words, ClaudeUsageProbe.arguments.map { "[\($0)]\n" }.joined())
+        XCTAssertEqual(words, ClaudeUsageCore.probe.arguments.map { "[\($0)]\n" }.joined())
         let names = try String(contentsOf: URL(fileURLWithPath: record.path + ".env"), encoding: .utf8)
             .split(separator: "\n").map(String.init)
         let allowed: Set<String> = ["HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "PWD", "SHLVL", "_", "OLDPWD"]
@@ -114,21 +115,6 @@ final class ClaudeUsageProbeTests: XCTestCase {
     func testThePathLeadsWithTheAgentsOwnDirectory() {
         let environment = ClaudeUsageProbe.environment(home: root, executable: "/opt/node/bin/claude")
         XCTAssertEqual(environment["PATH"]?.split(separator: ":").first, "/opt/node/bin")
-    }
-
-    /// The run is a Claude Code at the usual path, and the app's own scan of processes would
-    /// otherwise make a headless row of it.
-    func testAClaudeTheAppStartedIsNotASession() {
-        let parents: [Int32: Int32] = [700: 42, 701: 1]
-        XCTAssertTrue(ClaudeProcessRules.isStartedByThisProcess(700, parentOf: { parents[$0] }, ownProcessID: 42))
-        XCTAssertFalse(ClaudeProcessRules.isStartedByThisProcess(701, parentOf: { parents[$0] }, ownProcessID: 42))
-        XCTAssertFalse(ClaudeProcessRules.isStartedByThisProcess(702, parentOf: { parents[$0] }, ownProcessID: 42))
-    }
-
-    /// A Volta shim starts Node as its own child: Claude Code is then the app's grandchild.
-    func testAClaudeUnderAShimTheAppStartedIsNotASessionEither() {
-        let parents: [Int32: Int32] = [800: 799, 799: 42, 42: 1]
-        XCTAssertTrue(ClaudeProcessRules.isStartedByThisProcess(800, parentOf: { parents[$0] }, ownProcessID: 42))
     }
 
     private func script(_ body: String) throws -> String {

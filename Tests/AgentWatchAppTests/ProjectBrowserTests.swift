@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AgentWatchTestSupport
 import Foundation
@@ -78,6 +79,27 @@ final class ProjectBrowserTests: XCTestCase {
         await fulfillment(of: [opened], timeout: 5)
         XCTAssertEqual(links, [link])
         XCTAssertNil(model.message)
+    }
+
+    /// A read the core did not answer is no sign that the chats are gone.
+    @MainActor
+    func testAReadWithoutAnAnswerKeepsTheChats() async throws {
+        let folders = AgentFolders(
+            home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let chat = testSession(index: 1, phase: .waitingForUser, clientKind: .desktop, lastObservedAt: now)
+        let location = ProjectSessionLocation(link: URL(string: "claude://resume?session=chat")!, directory: nil)
+        let answers = OSAllocatedUnfairLock(initialState: true)
+        let model = ProjectBrowserModel()
+        defer { model.stop() }
+        model.locateAll = { _, _, _ in answers.withLock { $0 } ? [chat.id: location] : nil }
+        for refresh in [false, true] {
+            answers.withLock { $0 = !refresh }
+            model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false, refresh: refresh)
+            XCTAssertTrue(model.reading)
+            for _ in 0..<1_200 where model.reading { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertFalse(model.reading)
+            XCTAssertEqual(model.entries.map(\.id), [chat.id])
+        }
     }
 
     /// A click that finds the chat gone drops its row. A reread that looked before the chat went
@@ -221,7 +243,7 @@ final class ProjectBrowserTests: XCTestCase {
             let filtered = ProjectBrowserCatalog.visible(
                 sessions.map { ProjectBrowserEntry(session: $0, copy: nil) }, scope: .recent, filter: .waiting,
                 search: "", now: now)
-            XCTAssertEqual(Set(filtered.map(\.id)), Set(beacon.rows.map(\.id)))
+            XCTAssertEqual(Set((filtered ?? []).map(\.id)), Set(beacon.rows.map(\.id)))
         }
         XCTAssertEqual(beacon.rows.map(\.id), [reply.id])
     }
@@ -238,9 +260,10 @@ final class ProjectBrowserTests: XCTestCase {
             return ProjectBrowserEntry(session: session, copy: nil)
         }
         func list(_ filter: ProjectBrowserFilter, search: String = "") -> [ProjectBrowserEntry] {
-            ProjectBrowserCatalog.visible(entries, scope: .recent, filter: filter, search: search, now: now)
+            (ProjectBrowserCatalog.visible(entries, scope: .recent, filter: filter, search: search, now: now) ?? [])
+                .map(\.entry)
         }
-        XCTAssertEqual(list(.all).count, ProjectBrowserCatalog.recentLimit)
+        XCTAssertEqual(list(.all).count, 20)
         XCTAssertEqual(list(.all).first?.session.title, "Chat 25")
         XCTAssertEqual(list(.waiting).map(\.id), [entries[0].id])
         XCTAssertEqual(list(.working, search: "CLAUDE").count, 0)
@@ -299,7 +322,8 @@ final class ProjectBrowserTests: XCTestCase {
                     index: index, phase: index == 22 ? .completed : .executing,
                     lastObservedAt: now.addingTimeInterval(Double(index))), copy: nil)
         }
-        let rows = ProjectBrowserCatalog.visible(entries, scope: .unknown, filter: .all, search: "", now: now)
+        let rows = (ProjectBrowserCatalog.visible(entries, scope: .unknown, filter: .all, search: "", now: now) ?? [])
+            .map(\.entry)
         XCTAssertEqual(rows.count, entries.count)
         XCTAssertEqual(rows.last?.id, entries[22].id)
         XCTAssertEqual(rows.first?.id, entries[21].id)

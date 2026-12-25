@@ -65,18 +65,6 @@ public enum MenuCore {
         return nil
     }
 
-    /// The menu's machine line and its tooltip; `machine` names the system.
-    public static func machineLine(machine: String, figure: MachineFigure) -> (title: String, tooltip: String)? {
-        RustCore.ask(
-            MachineQuestion(
-                machine: machine,
-                figure: MachineForm(
-                    physical: figure.physical, used: figure.used, swapUsed: figure.swapUsed,
-                    pressure: figure.pressure.map(\.coreName), cores: figure.cores, load: figure.load)),
-            answering: MachineAnswer.self
-        ).map { ($0.title, $0.tooltip) }
-    }
-
     /// Where each of `count` cells stands in the icon's grid, as columns of indices, top first.
     public static func gridColumns(count: Int) -> [[Int]]? {
         RustCore.ask(Grid(count: count), answering: [[Int]].self)
@@ -150,26 +138,6 @@ public enum MenuCore {
         }
     }
 
-    private struct MachineQuestion: Encodable {
-        let op = "machineLine"
-        let machine: String
-        let figure: MachineForm
-    }
-
-    private struct MachineForm: Encodable {
-        let physical: UInt64
-        let used: UInt64
-        let swapUsed: UInt64
-        let pressure: String?
-        let cores: Int?
-        let load: Double?
-    }
-
-    private struct MachineAnswer: Decodable {
-        let title: String
-        let tooltip: String
-    }
-
     private struct Grid: Encodable {
         let op = "iconGrid"
         let count: Int
@@ -201,24 +169,5 @@ public enum MenuCore {
     private struct BadgeForm: Decodable {
         let count: String
         let needingYou: String?
-    }
-}
-
-extension MemoryPressure {
-    /// The name the core reads and writes (`resource_bridge::Pressure`).
-    var coreName: String {
-        switch self {
-        case .normal: "normal"
-        case .warning: "warning"
-        case .critical: "critical"
-        }
-    }
-
-    /// The pressure the core names, or `nil` for a name this version does not know.
-    init?(coreName: String) {
-        guard let pressure = Self.allCases.first(where: { $0.coreName == coreName }) else {
-            return nil
-        }
-        self = pressure
     }
 }

@@ -1,6 +1,4 @@
-//! What a session says about itself in its own files: the cases `SessionDescriptionResolverTests`
-//! held, under the same names. Swift keeps only those about the end of a Claude transcript; the
-//! rest are the Rust sender's and live here alone. The shapes pinned here are
+//! What a session says about itself in its own files: the shapes pinned here are
 //! undocumented internals of Claude Code and Codex, so a change to them fails here rather than
 //! silently dropping a session's name.
 
@@ -625,7 +623,7 @@ fn a_codex_payload_without_a_session_id_resolves_to_no_title() {
     assert_eq!(reads.into_inner(), None);
 }
 
-// The cases of `CodexThreadIndexTests`: the name found by the session's label.
+// Codex's index of threads: the name found by the session's label.
 
 const THREAD: &str = "01a05e55-adab-7881-abc6-b9fe09056a27";
 const OTHER: &str = "019dcf8f-dbab-7573-8b4e-00720b3d58c3";

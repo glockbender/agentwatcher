@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchGit
 import CryptoKit
 import Darwin
@@ -45,7 +46,7 @@ public enum WorktreeCacheCleanup {
         fileprivate let common: URL
         fileprivate let treeID: CacheFileID
         fileprivate let commonID: CacheFileID
-        fileprivate let records: [WorktreeDiskScanner.Record]
+        fileprivate let records: [WorkingCopyRules.Record]
     }
 
     public static func assess(
@@ -124,7 +125,7 @@ public enum WorktreeCacheCleanup {
         let commonID = CacheFileID(try info(common))
         let list = try git(["worktree", "list", "--porcelain", "-z"])
         guard list.status == 0 else { throw Refusal("Could not verify registered working copies.") }
-        let records = try WorktreeDiskScanner.parse(list.output)
+        guard let records = WorkingCopyRules.records(in: list.output) else { throw WorkingCopyRules.Failure.list }
         guard let registration = records.first(where: { samePath(URL(fileURLWithPath: $0.path), tree) }),
             !registration.locked, !registration.prunable, !registration.bare
         else { throw Refusal("Git marks this working copy as locked, missing, or unavailable.") }
@@ -136,11 +137,11 @@ public enum WorktreeCacheCleanup {
             }
         }
         let admin = try gitPath(["rev-parse", "--absolute-git-dir"])
-        for marker in ["claude-desktop-worktree", "codex-thread.json"]
+        for marker in WorkingCopyRules.names.agentMarkers
         where try exists(admin.appendingPathComponent(marker)) {
             throw Refusal("An agent manages this working copy. Use its own controls to clean it.")
         }
-        for marker in WorktreeDiskScanner.operationMarkers where try exists(admin.appendingPathComponent(marker)) {
+        for marker in WorkingCopyRules.names.operationMarkers where try exists(admin.appendingPathComponent(marker)) {
             throw Refusal("Git has an unfinished operation or lock here (\(marker)).")
         }
         guard try WorktreeDiskScanner.workingChanges(in: tree, deadline: deadline).isClean else {
@@ -155,7 +156,7 @@ public enum WorktreeCacheCleanup {
     ) throws -> WorktreeCacheCandidate {
         let tree = worktree.resolvingSymlinksInPath().standardizedFileURL
         let name = folder.lastPathComponent
-        guard WorktreeDiskScanner.buildFolderNames.contains(name), samePath(folder.deletingLastPathComponent(), tree)
+        guard WorkingCopyRules.names.buildFolders.contains(name), samePath(folder.deletingLastPathComponent(), tree)
         else { throw Refusal("Only a build folder directly inside this working copy can be moved.") }
         let cache = tree.appendingPathComponent(name, isDirectory: true)
         let cacheInfo = try info(cache)
@@ -191,14 +192,14 @@ public enum WorktreeCacheCleanup {
     }
 
     static func readCacheTag(in folder: URL) throws {
-        let tag = folder.appendingPathComponent("CACHEDIR.TAG")
+        let tag = folder.appendingPathComponent(WorkingCopyRules.names.cacheTag)
         let fd = open(tag.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard fd >= 0 else {
             throw Refusal("No readable cache tag. This folder may contain files that cannot be rebuilt.")
         }
         defer { close(fd) }
         var meta = stat()
-        let signature = Array("Signature: 8a477f597d28d172789f06886806bc55".utf8)
+        let signature = Array(WorkingCopyRules.names.cacheTagSignature.utf8)
         var header = [UInt8](repeating: 0, count: signature.count)
         guard fstat(fd, &meta) == 0, meta.st_mode & S_IFMT == S_IFREG,
             read(fd, &header, header.count) == signature.count, header == signature

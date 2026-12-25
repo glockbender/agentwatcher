@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Darwin
 import Foundation
 
@@ -10,20 +11,8 @@ import Foundation
 /// which is why `ClaudeUsageProbePolicy` decides when it may run (ADR-0026). Measured on Claude
 /// Code 2.1.326: the reply after 0.85–1.1 s, the exit after 1.8 s.
 ///
-/// The words are the ones a third-party menu bar app already runs this with: no tools, no MCP
-/// servers, no settings of the person's and no hooks, so the run pulls nothing of theirs in
-/// and none of the app's own hooks report it as a session.
+/// What it is started with and how long it may take are the core's (`claude_usage`).
 public enum ClaudeUsageProbe {
-    public static let arguments = [
-        "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-        "--no-session-persistence", "--tools", "", "--strict-mcp-config",
-        "--mcp-config", #"{"mcpServers":{}}"#, "--setting-sources", "",
-        "--settings", #"{"disableAllHooks":true}"#,
-    ]
-
-    /// Ten times what one run takes, and well short of the next tick that could start another.
-    public static let defaultTimeout: TimeInterval = 10
-
     /// Starts `executable`, asks, and returns what it said; `nil` when nothing usable came back
     /// in time — it did not start, exited first, or the time ran out.
     ///
@@ -38,12 +27,12 @@ public enum ClaudeUsageProbe {
         executable: String,
         home: URL,
         workingDirectory: URL = FileManager.default.temporaryDirectory,
-        timeout: TimeInterval = defaultTimeout,
+        timeout: TimeInterval = ClaudeUsageCore.probe.timeout,
         now: @escaping @Sendable () -> Date = Date.init
-    ) -> ClaudeUsageSnapshot.Reply? {
+    ) -> ClaudeUsageReply? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
+        process.arguments = ClaudeUsageCore.probe.arguments
         process.currentDirectoryURL = workingDirectory
         process.environment = environment(home: home, executable: executable)
         let input = Pipe()
@@ -75,7 +64,7 @@ public enum ClaudeUsageProbe {
         // A Claude Code that exited before reading would otherwise kill the app with SIGPIPE:
         // nothing in it ignores the signal, and the write is to a pipe, not a socket.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        try? input.fileHandleForWriting.write(contentsOf: ClaudeUsageSnapshot.request(id: requestID))
+        try? input.fileHandleForWriting.write(contentsOf: ClaudeUsageCore.request(id: requestID))
         let deadline = DispatchTime.now() + timeout
         _ = reader.wait(until: deadline)
         // Closing the input is what makes Claude Code exit; the deadline is for one that does not.
@@ -116,7 +105,7 @@ private final class ReplyReader: @unchecked Sendable {
     private let lock = NSLock()
     private let done = DispatchSemaphore(value: 0)
     private var buffer = Data()
-    private var answer: ClaudeUsageSnapshot.Reply?
+    private var answer: ClaudeUsageReply?
     private var signalled = false
 
     init(requestID: String, now: @escaping @Sendable () -> Date) {
@@ -124,7 +113,7 @@ private final class ReplyReader: @unchecked Sendable {
         self.now = now
     }
 
-    var reply: ClaudeUsageSnapshot.Reply? {
+    var reply: ClaudeUsageReply? {
         lock.withLock { answer }
     }
 
@@ -137,7 +126,7 @@ private final class ReplyReader: @unchecked Sendable {
             while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
                 let line = buffer[buffer.startIndex..<newline]
                 buffer.removeSubrange(buffer.startIndex...newline)
-                let reply = ClaudeUsageSnapshot.reply(in: Data(line), requestID: requestID, now: now())
+                let reply = ClaudeUsageCore.reply(in: Data(line), requestID: requestID, now: now())
                 if reply != .unrecognised {
                     answer = reply
                     signalLocked()

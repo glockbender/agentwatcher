@@ -1,7 +1,6 @@
 //! Claude's plan limits from `.claude.json` and from a `get_usage` reply, and when to ask.
 //!
-//! The cases of `ClaudeUsageSnapshotTests` on the Swift side, under the same names, and after
-//! them the cases only this side has.
+//! `ClaudeUsageRulesTests` holds what crosses the bridge to the Mac app.
 
 use std::time::Duration;
 
@@ -289,8 +288,6 @@ fn a_stopped_policy_never_asks_again() {
     assert!(!policy.should_probe(much_later, None, true));
 }
 
-// Only on this side
-
 /// Both ends of the window a snapshot is trusted in are inside it.
 #[test]
 fn a_snapshot_at_either_end_of_its_window_is_read() {
@@ -387,4 +384,110 @@ fn a_request_identifier_stays_one_string() {
     let data = claude_usage::request(r#"r-"1\"#);
     let message: serde_json::Value = serde_json::from_slice(&data).expect("JSON");
     assert_eq!(message["request_id"], r#"r-"1\"#);
+}
+
+/// Files Foundation read the same way before the Swift reader went (compared on macOS 27.2): the
+/// figure of the five hours, or nothing for a file that says none the app can trust.
+#[test]
+fn a_file_of_an_odd_shape_is_read_as_foundation_read_it() {
+    let window = r#"{"utilization":18}"#;
+    let file = |account: &str, snapshot: &str, window: &str| {
+        format!(
+            r#"{{"oauthAccount":{{"accountUuid":{account}}},"cachedUsageUtilization":{{{snapshot},"utilization":{{"five_hour":{window}}}}}}}"#
+        )
+    };
+    let fetched = r#""fetchedAtMs":1795210525765"#;
+    let ours = format!(r#"{fetched},"accountUuid":"a""#);
+    for (said, text, expected) in [
+        ("an ordinary file", file(r#""a""#, &ours, window), Some(18.0)),
+        (
+            "a byte order mark",
+            format!("\u{feff}{}", file(r#""a""#, &ours, window)),
+            Some(18.0),
+        ),
+        (
+            "a figure with a fraction",
+            file(r#""a""#, &ours, r#"{"utilization":37.7}"#),
+            Some(37.7),
+        ),
+        (
+            "a figure as true",
+            file(r#""a""#, &ours, r#"{"utilization":true}"#),
+            Some(1.0),
+        ),
+        (
+            "a figure as text",
+            file(r#""a""#, &ours, r#"{"utilization":"18"}"#),
+            None,
+        ),
+        (
+            "a reset that is a number",
+            file(r#""a""#, &ours, r#"{"utilization":18,"resets_at":1795213799}"#),
+            Some(18.0),
+        ),
+        // An account that is no text is none, and none on both sides is the same one.
+        (
+            "both accounts as numbers",
+            file("42", &format!(r#"{fetched},"accountUuid":42"#), window),
+            Some(18.0),
+        ),
+        ("an account as a number", file("42", &ours, window), None),
+        (
+            "an account only signed in",
+            file(r#""a""#, fetched, window),
+            None,
+        ),
+        (
+            "a fetch time as text",
+            file(
+                r#""a""#,
+                r#""fetchedAtMs":"1795210525765","accountUuid":"a""#,
+                window,
+            ),
+            None,
+        ),
+        (
+            "no fetch time",
+            file(r#""a""#, r#""accountUuid":"a""#, window),
+            None,
+        ),
+        (
+            "a fetch time before 1970",
+            file(r#""a""#, r#""fetchedAtMs":-1,"accountUuid":"a""#, window),
+            None,
+        ),
+        ("a window that is a list", file(r#""a""#, &ours, "[18]"), None),
+        ("a window left empty", file(r#""a""#, &ours, "null"), None),
+        (
+            "the snapshot written twice, the stale one first",
+            file(r#""a""#, &ours, window).replacen(
+                '{',
+                r#"{"cachedUsageUtilization":{"fetchedAtMs":1,"accountUuid":"a","utilization":{}},"#,
+                1,
+            ),
+            None,
+        ),
+        (
+            "a snapshot that is a list",
+            r#"{"cachedUsageUtilization":[]}"#.to_owned(),
+            None,
+        ),
+        ("a list", "[]".to_owned(), None),
+        ("nothing", String::new(), None),
+    ] {
+        let read = claude_usage::limits_in_config_file(text.as_bytes(), fetched_at())
+            .and_then(|limits| limits.five_hour)
+            .map(|window| window.used_percentage);
+        assert_eq!(read, expected, "{said}");
+    }
+}
+
+/// The file holds every project the person opened: a line nested deeper than this crate reads,
+/// anywhere but in the snapshot, costs nothing.
+#[test]
+fn a_deep_line_elsewhere_in_the_file_does_not_cost_the_snapshot() {
+    let deep = format!("{}{}", "[".repeat(600), "]".repeat(600));
+    let text = String::from_utf8(default_config_file()).expect("text");
+    let text = text.replacen('{', &format!(r#"{{"projects":{deep},"#), 1);
+    assert!(claude_usage::limits_in_config_file(text.as_bytes(), fetched_at()).is_some());
 }

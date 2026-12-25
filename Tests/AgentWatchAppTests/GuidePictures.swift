@@ -43,15 +43,15 @@ extension DocumentationRenderProbe {
             let folder = folders.defaultFolder(for: source)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let entry: [String: Any] = [
-                "type": "command", "command": installer.hookCommand(for: source).command, "timeout": 10,
+                "type": "command", "command": installer.hookCommand(for: source), "timeout": 10,
             ]
             try JSONSerialization.data(
                 withJSONObject: ["hooks": ["PreToolUse": [["matcher": "Bash", "hooks": [entry]]]]]
             ).write(to: folder.appendingPathComponent(file))
         }
         let trust = CodexTrust(hasProgram: { true }, question: { _ in nil })
-        let rules = scratch.appendingPathComponent(GitProtectionRules.fileName)
-        try GitProtectionRules().save(to: rules)
+        let rules = scratch.appendingPathComponent(GitRulesCore.fileName)
+        try GitRulesFile.write(GitRulesCore.original, to: rules)
         try write(
             page(GitProtectionPane(profiles: folders, codexTrust: trust, rulesURL: rules), height: 556),
             "git-protection", in: root)

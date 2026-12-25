@@ -26,8 +26,8 @@ use crate::widget_row::{
     can_measure_resources, row_layout_from_settings, row_layout_settings, row_list_update,
 };
 use crate::widget_row_parts::{
-    DismissColumn, WIDEST_MEMORY, accessible_row_name, dismiss_column, drawn_parts, flexible_index,
-    widest_load,
+    DismissColumn, WIDEST_MEMORY, accessible_row_name, dismiss_column, dismiss_column_kept,
+    drawn_parts, flexible_index, widest_load,
 };
 use crate::widget_text::{
     activities_text, activity_counts, background_work_text, compact_elapsed, counter_text,
@@ -232,6 +232,36 @@ pub(crate) fn rows(
     ))
 }
 
+fn column_json(column: DismissColumn) -> Value {
+    match column {
+        DismissColumn::None => json!({ "kind": "none" }),
+        DismissColumn::HeldOpen => json!({ "kind": "heldOpen" }),
+        DismissColumn::Button { enabled } => json!({ "kind": "button", "enabled": enabled }),
+    }
+}
+
+/// How a row's `×` is offered, without the moment: the column does not say it.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum DismissOffer {
+    Now,
+    NotYet,
+    NotOffered,
+}
+
+/// `dismissColumn`: the column of a row whose `×` the shell offers by itself — a preview's.
+pub(crate) fn dismiss_column_of(offered: DismissOffer, reserves_column: bool) -> Value {
+    let no_moment = Moment::from_unix_seconds(0);
+    column_json(dismiss_column_kept(
+        match offered {
+            DismissOffer::Now => RowDismissal::Now,
+            DismissOffer::NotYet => RowDismissal::NotYet { at: no_moment },
+            DismissOffer::NotOffered => RowDismissal::NotOffered { until: no_moment },
+        },
+        reserves_column,
+    ))
+}
+
 /// What the row puts on screen before any view is made (`widget_row_parts`): the parts it draws
 /// and where the part that gives way goes among them, what the dismiss column holds, the name it
 /// is read aloud by, and when its timer changes tone. All of it follows from what the row's
@@ -243,11 +273,7 @@ fn row_decisions(
     shows_resources: bool,
 ) -> serde_json::Map<String, Value> {
     let drawn = drawn_parts(snapshot, layout, shows_resources);
-    let column = match dismiss_column(offered, layout) {
-        DismissColumn::None => json!({ "kind": "none" }),
-        DismissColumn::HeldOpen => json!({ "kind": "heldOpen" }),
-        DismissColumn::Button { enabled } => json!({ "kind": "button", "enabled": enabled }),
-    };
+    let column = column_json(dismiss_column(offered, layout));
     // A moment the app's count cannot hold leaves the timer to the app, not the row unread.
     let timer = match timer_moments(snapshot) {
         TimerMoments::NoSignal => Some(json!({ "noSignal": true })),

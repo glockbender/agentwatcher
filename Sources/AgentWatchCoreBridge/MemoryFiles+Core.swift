@@ -1,10 +1,9 @@
 import AgentWatchCore
 import Foundation
 
-/// The two files the app remembers between launches, `sessions-remembered.json` and
-/// `session-resources.json`, asked of the Rust core (`native/core/src/memory_bridge.rs`): when
-/// the session memory is written again, the text of each file, and what a file read back holds.
-/// Reading and writing the bytes stay with the app.
+/// The file the app remembers its sessions in between launches, `sessions-remembered.json`, asked
+/// of the Rust core (`native/core/src/memory_bridge.rs`): when it is written again, its text, and
+/// what a file read back holds. Reading and writing the bytes stay with the app.
 ///
 /// A call that fails answers `nil`; the debug build stops on it.
 public enum MemoryFilesCore {
@@ -40,19 +39,8 @@ public enum MemoryFilesCore {
                 moment: moment.timeIntervalSinceReferenceDate, written: written))
     }
 
-    /// The text of `session-resources.json` for these records.
-    public static func resourceHistoryFile(_ records: [String: SessionResourceRecord]) -> String? {
-        ask(Rule(rule: "resourceHistoryFile", records: records))
-    }
-
     public static func readSessionMemory(_ bytes: Data) -> SessionMemory? {
         RustCore.ask(Reading(op: "readSessionMemory"), about: bytes, answering: SessionMemory.self)
-    }
-
-    /// The records in `session-resources.json`, by session identifier: none when the bytes are
-    /// not that file.
-    public static func readResourceHistory(_ bytes: Data) -> [String: SessionResourceRecord]? {
-        RustCore.ask(Reading(op: "readResourceHistory"), about: bytes, answering: [String: SessionResourceRecord].self)
     }
 
     private static func ask<Answer: Decodable>(_ rule: Rule) -> Answer? {
@@ -75,6 +63,5 @@ public enum MemoryFilesCore {
         var agentProcesses: [RememberedAgentProcess]?
         var moment: Double?
         var written: Written?
-        var records: [String: SessionResourceRecord]?
     }
 }

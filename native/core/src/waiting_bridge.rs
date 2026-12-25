@@ -26,16 +26,22 @@ pub(crate) struct Copy {
     project: String,
 }
 
+impl From<Copy> for GitWorkingCopy {
+    fn from(copy: Copy) -> Self {
+        Self {
+            common_directory: copy.common_directory,
+            root: copy.root,
+            project: copy.project,
+        }
+    }
+}
+
 impl Entry {
     /// The entry as the catalog keeps it, or `None` when its session cannot be read.
     pub(crate) fn catalog_entry(self) -> Option<CatalogEntry> {
         Some(CatalogEntry {
             session: SessionRecord::snapshot_of(&self.session)?,
-            copy: self.copy.map(|copy| GitWorkingCopy {
-                common_directory: copy.common_directory,
-                root: copy.root,
-                project: copy.project,
-            }),
+            copy: self.copy.map(Into::into),
         })
     }
 }
@@ -47,7 +53,7 @@ pub(crate) fn catalog_entries(entries: Vec<Entry>) -> Option<Vec<CatalogEntry>> 
 
 /// The sessions, or `None` when any of them cannot be read: a list short of one chat would be
 /// a wrong answer, not a smaller one.
-fn sessions(records: &[Value]) -> Option<Vec<SessionSnapshot>> {
+pub(crate) fn sessions(records: &[Value]) -> Option<Vec<SessionSnapshot>> {
     records.iter().map(SessionRecord::snapshot_of).collect()
 }
 

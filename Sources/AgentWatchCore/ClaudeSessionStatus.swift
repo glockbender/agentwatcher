@@ -40,28 +40,4 @@ public struct ClaudeSessionStatus: Codable, Equatable, Sendable {
         self.state = state
         self.updatedAt = updatedAt
     }
-
-    /// One such record, or nothing at all.
-    ///
-    /// `nil` for anything this app cannot read with certainty — no file, a half-written one,
-    /// a word not in the four, a missing timestamp. The file belongs to another product and
-    /// nothing promises its shape, so an unreadable record has to mean "nothing was learned"
-    /// rather than a guess: the only thing this type can do is *end* a wait, and ending one
-    /// on a misread would hide the very signal the widget exists to deliver.
-    ///
-    /// The file's location is `BackgroundSessionAttach.sessionRecordURL`, which already names
-    /// it for the job identifier this app reads out of the same record.
-    public init?(sessionRecord data: Data) {
-        guard
-            let document = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let word = document["status"] as? String,
-            let state = State(rawValue: word),
-            // Milliseconds since the epoch, as Claude Code writes every time in this file.
-            let updatedAtMilliseconds = document["statusUpdatedAt"] as? Double
-        else {
-            return nil
-        }
-        self.state = state
-        self.updatedAt = Date(timeIntervalSince1970: updatedAtMilliseconds / 1000)
-    }
 }

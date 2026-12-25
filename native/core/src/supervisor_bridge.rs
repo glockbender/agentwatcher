@@ -14,16 +14,25 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agents_heard::HeardFolder;
+use crate::click_bridge::Tab;
 use crate::codex_clients::{CodexProgram, clients_of};
+use crate::desktop_session_link::{claude_route, codex_route};
 use crate::end_agent_question::may_terminate;
 use crate::engine_bridge::{moment, optional};
+use crate::freshness::DEFAULT_DISCONNECT_AFTER;
 use crate::memory_files::SessionRecord;
+use crate::process::ClaudeSessionRecord;
+use crate::record_watch;
+use crate::release_version;
+use crate::resource_monitor;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::session_reach::{
-    EndAgentReason, claude_is_working, end_agent_name, has_maintenance_work_in, heard_folder_of,
-    is_host_alive,
+    EndAgentReason, FocusPlan, MAINTENANCE_INTERVAL, TabRoute, asks_to_end_agent,
+    claude_is_working, end_agent_name, focus_plan, has_maintenance_work_in, heard_folder_of,
+    is_host_alive, is_still_the_agent, watched_process,
 };
 use crate::widget_settings::ClosedSessionRetention;
+use crate::wire::SessionClientKind;
 
 /// One question, named by its rule.
 #[derive(Deserialize)]
@@ -73,6 +82,64 @@ pub(crate) enum Rule {
         #[serde(rename = "desktopAppRunning")]
         desktop_app_running: Option<bool>,
     },
+    /// How often the sweep runs, how long a session nothing vouches for may be silent, how often
+    /// a waiting session's record and the machine's resources are read, and how long after its
+    /// start the app looks for an update.
+    #[serde(rename = "timings")]
+    Timings,
+    /// The process whose exit ends the session, or `null` when it is watched another way.
+    #[serde(rename = "watchedProcess")]
+    WatchedProcess { session: Value },
+    /// Whether a process started at `startedAt` can be the agent last heard at `lastObservedAt`.
+    #[serde(rename = "isStillTheAgent")]
+    IsStillTheAgent {
+        #[serde(rename = "startedAt")]
+        started_at: Option<f64>,
+        #[serde(rename = "lastObservedAt")]
+        last_observed_at: f64,
+    },
+    /// What a click does with the session's application (`session_reach::focus_plan`):
+    /// `{"plan": "openLink"}`, `{"plan": "raise", "everyWindow": …}` or
+    /// `{"plan": "nothing", "tab": …}`.
+    #[serde(rename = "focusPlan")]
+    FocusPlan {
+        #[serde(rename = "hostKind")]
+        host_kind: Option<SessionClientKind>,
+        route: Route,
+        #[serde(rename = "requireDesktopLink")]
+        require_desktop_link: bool,
+        #[serde(rename = "desktopApplication")]
+        desktop_application: bool,
+    },
+    /// The way to a session in its desktop client (`desktop_session_link`): `{"link": …}` or
+    /// `{"noTab": …}`.
+    #[serde(rename = "desktopRoute")]
+    DesktopRoute { session: Value, client: Client },
+}
+
+/// `TabRoute`, without the address an addressed tab has: no plan reads it.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum Route {
+    Ghostty,
+    DesktopClient,
+    NoTab { tab: Tab },
+}
+
+/// The desktop client asked for a session, with what names the session there.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum Client {
+    /// Claude Code's record of the row's process, as text, `null` when there is none, and when
+    /// the process holding that number started.
+    #[serde(rename_all = "camelCase")]
+    Claude {
+        record: Option<String>,
+        started_at: Option<f64>,
+    },
+    /// The name of the transcript found for the row, without its extension.
+    #[serde(rename_all = "camelCase")]
+    Codex { transcript_stem: Option<String> },
 }
 
 /// `CodexTerminalProgram`.
@@ -103,6 +170,9 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::ClaudeIsWorking { sessions } => json!(claude_is_working(&sessions_of(&sessions)?)),
         Rule::EndAgentQuestion { session } => {
             let session = session_of(&session)?;
+            if !asks_to_end_agent(&session) {
+                return Some(Value::Null);
+            }
             let reason = match EndAgentReason::of(&session) {
                 EndAgentReason::ClosedTerminal => "closedTerminal",
                 EndAgentReason::HeadlessRun => "headlessRun",
@@ -152,6 +222,77 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 |_| desktop_app_running
             ))
         }
+        Rule::Timings => json!({
+            "maintenanceInterval": MAINTENANCE_INTERVAL.as_secs_f64(),
+            "disconnectAfter": DEFAULT_DISCONNECT_AFTER.as_secs_f64(),
+            "recordReadInterval": record_watch::READ_INTERVAL.as_secs_f64(),
+            "resourceInterval": resource_monitor::DEFAULT_INTERVAL.as_secs_f64(),
+            "firstUpdateCheck": release_version::FIRST_CHECK.as_secs_f64(),
+        }),
+        Rule::WatchedProcess { session } => json!(watched_process(&session_of(&session)?)),
+        Rule::IsStillTheAgent {
+            started_at,
+            last_observed_at,
+        } => {
+            let started_at = optional(started_at, moment).ok()?;
+            json!(is_still_the_agent(0, moment(last_observed_at)?, |_| {
+                started_at
+            }))
+        }
+        Rule::FocusPlan {
+            host_kind,
+            route,
+            require_desktop_link,
+            desktop_application,
+        } => plan(focus_plan(
+            host_kind,
+            &route.route()?,
+            require_desktop_link,
+            desktop_application,
+        )),
+        Rule::DesktopRoute { session, client } => desktop_route(&session_of(&session)?, client)?,
+    })
+}
+
+impl Route {
+    fn route(self) -> Option<TabRoute> {
+        Some(match self {
+            Self::Ghostty => TabRoute::Ghostty {
+                terminal_id: String::new(),
+            },
+            Self::DesktopClient => TabRoute::DesktopClient(String::new()),
+            Self::NoTab { tab } => TabRoute::NoTab(tab.attempt()?),
+        })
+    }
+}
+
+fn plan(plan: FocusPlan) -> Value {
+    match plan {
+        FocusPlan::Nothing(tab) => json!({ "plan": "nothing", "tab": Tab::of(tab) }),
+        FocusPlan::OpenLink => json!({ "plan": "openLink" }),
+        FocusPlan::Raise { every_window } => {
+            json!({ "plan": "raise", "everyWindow": every_window })
+        }
+    }
+}
+
+fn desktop_route(session: &SessionSnapshot, client: Client) -> Option<Value> {
+    let route = match client {
+        Client::Claude { record, started_at } => {
+            let started_at = optional(started_at, moment).ok()?;
+            let record = record
+                .zip(session.agent_process_id)
+                .and_then(|(record, process_id)| {
+                    ClaudeSessionRecord::live(record.as_bytes(), process_id, started_at)
+                });
+            claude_route(session, record.as_ref())
+        }
+        Client::Codex { transcript_stem } => codex_route(session, transcript_stem.as_deref()),
+    };
+    Some(match route {
+        TabRoute::DesktopClient(link) => json!({ "link": link }),
+        TabRoute::NoTab(tab) => json!({ "noTab": Tab::of(tab) }),
+        TabRoute::Ghostty { .. } | TabRoute::Window { .. } => return None,
     })
 }
 

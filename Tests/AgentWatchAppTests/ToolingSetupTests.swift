@@ -106,17 +106,6 @@ final class ToolingSetupTests: XCTestCase {
         XCTAssertTrue(note.nextStep?.contains("moved or deleted") == true, "and says what that costs")
     }
 
-    /// The guide prints the combination only while it works, as the menu does.
-    func testTheGuideNamesTheShortcutOnlyWhileItWorks() {
-        XCTAssertEqual(
-            ToolingRules.setupWidgetToggleText(shortcut: "⌃⌥K"),
-            "⌃⌥K shows or hides the widget (you can change it in Settings → General)."
-        )
-        let without = ToolingRules.setupWidgetToggleText(shortcut: nil)
-        XCTAssertFalse(without.contains("⌥⌘W"), without)
-        XCTAssertTrue(without.hasPrefix("Show Widget in the menu bar"), without)
-    }
-
     func testEmptyWidgetOffersAnAccessibleControlThatCannotDragTheWindow() throws {
         var opened = false
         let view = HUDEmptyStateView(

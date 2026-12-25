@@ -29,8 +29,7 @@ struct CodexTrustQuestion: Sendable {
     /// of its default one, so the trust would be kept under a path it never looks for.
     let isDefaultFolder: Bool
     let senderPath: String
-    /// The whole command of Git protection's hook, and the script it runs.
-    let gitCommand: String
+    /// The script Git protection's hook runs.
     let gitScript: String
     var timeout = Self.defaultTimeout
     var grace = Self.defaultGrace
@@ -59,7 +58,7 @@ struct CodexTrustQuestion: Sendable {
 
     func questionText(_ hooks: [Hook]) -> String? {
         CodexTrustCore.questionText(
-            hooks, senderPath: senderPath, executor: gitScript, file: folder.appendingPathComponent("hooks.json").path)
+            hooks, senderPath: senderPath, executor: gitScript, file: AgentInstallCore.codexHooks(in: folder).path)
     }
 
     private static var noAnswer: Problem { CodexTrustCore.problem(.noAnswer) }
@@ -76,12 +75,12 @@ struct CodexTrustQuestion: Sendable {
 
     private func list(_ server: Server) throws(Problem) -> [Hook] {
         let listing = try server.request(.list(folder: folder.path))
-        let own = AgentFolders.canonicalPath(of: folder.appendingPathComponent("hooks.json"))
+        let own = AgentFolders.canonicalPath(of: AgentInstallCore.codexHooks(in: folder))
         let files = (CodexTrustCore.listedFiles(in: listing) ?? []).filter {
             AgentFolders.canonicalPath(of: URL(fileURLWithPath: $0)) == own
         }
         return try answered(
-            CodexTrustCore.ourHooks(in: listing, senderPath: senderPath, gitCommand: gitCommand, files: files))
+            CodexTrustCore.ourHooks(in: listing, senderPath: senderPath, gitScript: gitScript, files: files))
     }
 
     private func answered(_ result: Result<[Hook], Problem>?) throws(Problem) -> [Hook] {

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use crate::agent_folders::folder_label;
 use crate::agents_heard::HeardFolder;
+use crate::event::{EventEnvelope, EventKind};
 use crate::freshness::tracks_freshness;
 use crate::process::{DiscoveredAgentProcess, RememberedAgentProcess};
 use crate::session::{SessionPhase, SessionSnapshot};
@@ -81,6 +82,13 @@ impl EndAgentReason {
             Self::ClosedTerminal
         }
     }
+}
+
+/// Whether a click on this session asks to end its agent: it lost its terminal, or it is a run
+/// with no window.
+pub fn asks_to_end_agent(session: &SessionSnapshot) -> bool {
+    session.phase == SessionPhase::TerminalClosed
+        || session.host_kind() == Some(SessionClientKind::Headless)
 }
 
 /// Whether the question "end this agent?" still holds for `session`: it is still without its
@@ -214,17 +222,22 @@ pub fn closed_terminal_ending(
     ending
 }
 
-/// Whether a terminal session's row should be marked as having lost its terminal: a terminal
-/// session, not marked yet, with a process the system says lost it.
+/// The process to ask the system about for a row that may have lost its terminal: a terminal
+/// session's, while the row is not marked yet.
+pub fn terminal_to_ask(session: &SessionSnapshot) -> Option<i32> {
+    let may_be_marked = session.client_kind == Some(SessionClientKind::Cli)
+        && session.phase != SessionPhase::TerminalClosed;
+    may_be_marked.then_some(session.agent_process_id).flatten()
+}
+
+/// Whether a row should be marked as having lost its terminal: one worth asking about, whose
+/// process the system says lost it.
 pub fn has_lost_its_terminal(
     session: &SessionSnapshot,
     terminal_state: impl FnOnce(i32) -> Option<TerminalState>,
 ) -> bool {
-    session.client_kind == Some(SessionClientKind::Cli)
-        && session.phase != SessionPhase::TerminalClosed
-        && session
-            .agent_process_id
-            .is_some_and(|process_id| terminal_state(process_id) == Some(TerminalState::Lost))
+    terminal_to_ask(session)
+        .is_some_and(|process_id| terminal_state(process_id) == Some(TerminalState::Lost))
 }
 
 /// What asking a host for a session's tab came to.
@@ -273,6 +286,45 @@ pub enum TabRoute {
 /// and leave the route to put the right one above the pile.
 pub const fn raises_every_window(route: &TabRoute) -> bool {
     matches!(route, TabRoute::NoTab(_))
+}
+
+/// What a click does with a session's host, once its route is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FocusPlan {
+    /// Nothing comes forward, and the attempt says why.
+    Nothing(TabFocusAttempt),
+    /// The route's link is opened and nothing else: the client brings itself forward.
+    OpenLink,
+    /// The host is raised, then the route is followed.
+    Raise { every_window: bool },
+}
+
+/// The plan for `route`. `desktop_application` says whether the application is a desktop client,
+/// which the caller tells by its identity; a session whose host is one counts as well. With
+/// `require_desktop_link`, such a session is opened by its link alone. A tab that is gone raises
+/// nothing: the window that came forward would show whatever the host had, not the session.
+pub fn focus_plan(
+    host_kind: Option<SessionClientKind>,
+    route: &TabRoute,
+    require_desktop_link: bool,
+    desktop_application: bool,
+) -> FocusPlan {
+    let desktop = host_kind == Some(SessionClientKind::Desktop) || desktop_application;
+    if require_desktop_link && desktop {
+        return match route {
+            TabRoute::DesktopClient(_) => FocusPlan::OpenLink,
+            TabRoute::NoTab(reason) => FocusPlan::Nothing(reason.clone()),
+            TabRoute::Ghostty { .. } | TabRoute::Window { .. } => {
+                FocusPlan::Nothing(TabFocusAttempt::Unaddressable)
+            }
+        };
+    }
+    if let TabRoute::NoTab(attempt @ TabFocusAttempt::Gone(_)) = route {
+        return FocusPlan::Nothing(attempt.clone());
+    }
+    FocusPlan::Raise {
+        every_window: raises_every_window(route),
+    }
 }
 
 /// Opens the chat a waiting-chats click offers. The client's own link brings it forward; raising
@@ -326,17 +378,16 @@ pub fn focus_by_route(
             tab: TabFocusAttempt::Unaddressable,
         };
     };
-    let desktop = session.host_kind() == Some(SessionClientKind::Desktop) || desktop_application;
-    if require_desktop_link && desktop {
-        return open_desktop_chat(&route, follow);
-    }
-    if let TabRoute::NoTab(attempt @ TabFocusAttempt::Gone(_)) = route {
-        return FocusOutcome {
-            raised: false,
-            tab: attempt,
-        };
-    }
-    let raised = raise(raises_every_window(&route));
+    let raised = match focus_plan(
+        session.host_kind(),
+        &route,
+        require_desktop_link,
+        desktop_application,
+    ) {
+        FocusPlan::Nothing(tab) => return FocusOutcome { raised: false, tab },
+        FocusPlan::OpenLink => return open_desktop_chat(&route, follow),
+        FocusPlan::Raise { every_window } => raise(every_window),
+    };
     // The window that came forward is the whole route: there is no tab to ask for.
     let tab = if matches!(route, TabRoute::Window { .. }) {
         TabFocusAttempt::Unaddressable
@@ -535,6 +586,64 @@ pub fn viewer_worth_asking(session: &SessionSnapshot, even_if_known: bool) -> bo
         && (even_if_known || session.viewer_process_id.is_none())
 }
 
+/// Whether the row an event has just changed is worth asking who shows it. Not on a start that
+/// names no original: the copy's process first runs the two-second session `--resume` leaves
+/// behind, and any later hook asks again.
+pub fn event_asks_for_viewer(event: &EventEnvelope) -> bool {
+    event.kind != EventKind::SessionStarted || event.forked_from_session_id.is_some()
+}
+
+/// What finding the terminal that shows a background session needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewerQuestion {
+    /// The process whose record names the job.
+    pub process_id: i32,
+    /// The processes other rows' sessions run in: a terminal gone back to its first conversation
+    /// shows that one, whatever its record still says of the job. A row built from a process is
+    /// no conversation the app knows of, and its terminal may well be the viewer.
+    pub running_other_rows: BTreeSet<i32>,
+}
+
+/// The question to ask about the row `session_id`, or nothing when it is not worth asking
+/// (`viewer_worth_asking`).
+pub fn viewer_question(
+    rows: &BTreeMap<String, SessionSnapshot>,
+    session_id: &str,
+    even_if_known: bool,
+) -> Option<ViewerQuestion> {
+    let session = rows.get(session_id)?;
+    if !viewer_worth_asking(session, even_if_known) {
+        return None;
+    }
+    Some(ViewerQuestion {
+        process_id: session.agent_process_id?,
+        running_other_rows: rows
+            .values()
+            .filter(|row| {
+                row.id() != session_id
+                    && row.phase != SessionPhase::SessionClosed
+                    && row.discovered_process.is_none()
+            })
+            .filter_map(|row| row.agent_process_id)
+            .collect(),
+    })
+}
+
+/// The rows built from a process that know which session they are, in the order they came: the
+/// ones whose transcript can be asked for a name. The rest have no file anyone can call theirs.
+pub fn recognised_rows(rows: &BTreeMap<String, SessionSnapshot>) -> Vec<&SessionSnapshot> {
+    let mut recognised: Vec<_> = rows
+        .values()
+        .filter(|row| {
+            row.discovered_process
+                .as_ref()
+                .is_some_and(|process| process.known_session_label.is_some())
+        })
+        .collect();
+    recognised.sort_by_key(|row| row.arrival_index);
+    recognised
+}
+
 /// How often the sweep runs while there is something for it to do.
 pub const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(15);
 
@@ -559,6 +668,15 @@ pub fn claude_is_working(sessions: &[SessionSnapshot]) -> bool {
             && session.client_kind != Some(SessionClientKind::Headless)
             && tracks_freshness(session.phase)
     })
+}
+
+/// Whether the session is vouched for by its agent's desktop application, whose own end is then
+/// the one fact to trust: Codex Desktop holds all its threads in one process and leaves helper
+/// processes behind when it quits. Not Claude.app, which runs each session as a process of its own
+/// and stops that process while staying open.
+pub fn lives_in_its_app(session: &SessionSnapshot) -> bool {
+    session.source() == AgentSource::Codex
+        && session.client_kind == Some(SessionClientKind::Desktop)
 }
 
 /// The process a row is watched by, for when it exits: the agent's, for every Claude session
@@ -626,27 +744,19 @@ impl AgentProcessPairs {
     }
 
     /// Pairs `session` with its agent process, when it spoke for itself — a row built from a
-    /// process says nothing about which session it runs — and names one. `started_at` is asked
-    /// only when the pair is new. Answers whether anything changed.
+    /// process says nothing about which session it runs — and names one. Claude Code only: no
+    /// search finds a Codex process, so its pair would be forgotten by the next one and written
+    /// to the file again by the next hook. `started_at` is asked only when the pair is new.
+    /// Answers whether anything changed.
     pub fn remember(
         &mut self,
         session: &SessionSnapshot,
         started_at: impl FnOnce(i32) -> Option<Moment>,
     ) -> bool {
-        if session.discovered_process.is_some() {
-            return false;
-        }
-        let Some(process_id) = session.agent_process_id else {
+        let Some(process_id) = self.new_pair(session) else {
             return false;
         };
         let label = session.session_label();
-        if self
-            .by_process
-            .get(&process_id)
-            .is_some_and(|pair| pair.session_label == label)
-        {
-            return false;
-        }
         let Some(started_at) = started_at(process_id) else {
             return false;
         };
@@ -660,6 +770,18 @@ impl AgentProcessPairs {
             },
         );
         true
+    }
+
+    /// The process `remember` would pair the session with, `None` when there is nothing new.
+    pub fn new_pair(&self, session: &SessionSnapshot) -> Option<i32> {
+        if session.source() != AgentSource::Claude || session.discovered_process.is_some() {
+            return None;
+        }
+        let process_id = session.agent_process_id?;
+        self.by_process
+            .get(&process_id)
+            .is_none_or(|pair| pair.session_label != session.session_label())
+            .then_some(process_id)
     }
 
     /// Forgets every pair whose run of the process is not among the live ones. Answers whether

@@ -1,16 +1,17 @@
 //! The account's Codex quota as one chat's transcript last recorded it: the `rate_limits` Codex
-//! writes into a `token_count` event, the twin of Swift's `CodexProfileUsage.latest(inTail:)`.
+//! writes into a `token_count` event.
 //!
 //! Only the default `codex` limit is taken, and of its windows only the five-hour and the
 //! seven-day one, the two the widget shows. The chat's own token total comes with it, for the
 //! profiles page. Reading the tail and deciding which folder is the default one are the caller's.
 //!
-//! A record is read whole or not at all, as Swift's `Decodable` reads it: a field of the wrong
+//! A record is read whole or not at all, as Swift's `Decodable` read it before the rule moved here: a field of the wrong
 //! type anywhere in the parts read costs the record, not just the field. How Swift takes a whole
 //! number written as a float, or a fraction, was probed on a Mac (`Fixtures/CodexQuota`).
 
 use serde::Deserialize;
 
+use crate::time::Moment;
 use crate::transcript_reader::timestamp;
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::wire::AgentSource;
@@ -50,6 +51,18 @@ pub fn latest_in_tail(tail: &[u8], session_label: &str) -> Option<CodexProfileUs
         }
     }
     newest
+}
+
+/// Which of several chats' readings of one account is taken, by its place: the newest, and the
+/// first of those with the same moment.
+pub fn newest_reading(observed_at: impl IntoIterator<Item = Moment>) -> Option<usize> {
+    let mut newest: Option<(usize, Moment)> = None;
+    for (place, moment) in observed_at.into_iter().enumerate() {
+        if newest.is_none_or(|(_, held)| held < moment) {
+            newest = Some((place, moment));
+        }
+    }
+    newest.map(|(place, _)| place)
 }
 
 fn reading(line: &[u8], session_label: &str) -> Option<CodexProfileUsage> {

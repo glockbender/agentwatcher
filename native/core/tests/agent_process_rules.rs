@@ -1,9 +1,5 @@
-//! Which of a hook's ancestors is its agent's process, and what kind of session it runs — the
-//! cases of `AgentProcessLocatorTests` and `AgentProcessRulesTests`, and the two of
-//! `ClaudeUsageProbeTests` about a Claude Code the app started, under the same names. Left on the
-//! Swift side: the two cases that ask the kernel about the test's own process, and Codex's
-//! `liveSessions`, which finds none; the choice of Claude's is in `live_sessions`. The cases about Codex's
-//! `app-server` are Rust's own.
+//! Which of a hook's ancestors is its agent's process, and what kind of session it runs.
+//! The choice of Claude's sessions among all processes is in `live_sessions`.
 
 use agent_watch_core::process::{
     AgentProcessRules, ClaudeProcessRules, CodexProcessRules, PathSpelling, ProcessSnapshot,

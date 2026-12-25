@@ -7,6 +7,8 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::spelling::spelled;
 use crate::time::Moment;
 use crate::wire::AgentSource;
@@ -16,7 +18,7 @@ use crate::wire::AgentSource;
 /// Both agents put their session's identifier in front of every command they start, and the
 /// command keeps it after its parent is gone — the only thing that ties an orphan back to its
 /// session. The raw identifier is labelled where it is read and never kept (ADR-0001).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct SessionMarker {
     pub source: AgentSource,
     /// `label_for_raw_identifier` of the identifier the agent exported.

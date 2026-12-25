@@ -1,11 +1,8 @@
 //! What a look of the theme decides: which colour each lamp, state and mark is drawn in and how
 //! it moves, which states follow a lamp, which text stands out from the background, and what
-//! the menu bar's cells are. In Swift the extension of `WidgetTheme.Look`, `LampScheme`, the
-//! choices in `WidgetBackground`, `SessionAttention.accent` and `MenuBarIconCell.cells`.
-//!
-//! Swift reads the theme on screen and the sessions' phases from a global (`ThemeInUse`); here
-//! they are arguments. A colour is the file's text and, read, always a colour: a spelling that
-//! is not one falls back to the built-in theme's.
+//! the menu bar's cells are. The theme on screen and the sessions' phases are
+//! arguments. A colour is the file's text and, read, always a colour: a spelling that is not one
+//! falls back to the built-in theme's.
 
 use std::collections::BTreeMap;
 
@@ -250,6 +247,10 @@ impl Look {
         MenuMotion::named(&self.menu.motion).unwrap_or(MenuMotion::Still)
     }
 
+    pub fn set_menu_motion(&mut self, motion: MenuMotion) {
+        motion.name().clone_into(&mut self.menu.motion);
+    }
+
     /// Whether every state shown in the menu bar takes a lamp's colour, and the menu's lines
     /// their own session's lamp: the one switch for a person who wants everything to match.
     pub fn follows_lamps(&self) -> bool {
@@ -362,6 +363,10 @@ impl Look {
 
     pub fn widget_material(&self) -> WidgetMaterial {
         WidgetMaterial::named(&self.material).unwrap_or(WidgetMaterial::Glass)
+    }
+
+    pub fn set_widget_material(&mut self, material: WidgetMaterial) {
+        material.name().clone_into(&mut self.material);
     }
 
     pub fn widget_opacity(&self) -> f64 {

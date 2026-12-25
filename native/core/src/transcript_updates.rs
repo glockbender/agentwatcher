@@ -5,7 +5,7 @@ use crate::engine::SessionStateEngine;
 use crate::supervisor_log;
 use crate::transcript_watcher::TranscriptUpdate;
 
-/// What the reads found, given to the engine in Swift's order (`applyTranscript`): the facts,
+/// What the reads found, given to the engine in one order: the facts,
 /// then the newest record's age, the signals, the description, a remembered wait the file answered,
 /// and last the fault, which with the wait alone may move a phase and is always set, so one that
 /// cleared is cleared. True when a row changed.
@@ -37,7 +37,7 @@ pub fn apply(
         if let Some(description) = &update.description {
             changed |= engine.apply_description(description, id).is_some();
         }
-        // On what the three above have just read out of the same file, as Swift's.
+        // On what the three above have just read out of the same file.
         if engine.remembered_waits_awaiting_evidence().contains_key(id)
             && let Some(waiting) = engine.confirm_remembered_wait(id, update.wait_evidence.as_ref())
         {

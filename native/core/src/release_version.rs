@@ -1,8 +1,13 @@
-//! Comparing two version strings, the twin of Swift's `ReleaseVersion`: the rule
+//! Comparing two version strings, for both apps: the rule
 //! lives in one place, because a second copy is how `0.1.10` ends up older than `0.1.9` in one
 //! place and newer in the other.
 
 use std::cmp::Ordering;
+use std::time::Duration;
+
+/// How long after its start the app waits before it looks for an update, so that the check does
+/// not compete with what the person started it for.
+pub const FIRST_CHECK: Duration = Duration::from_secs(5);
 
 /// Whether `version` names a later release than `other`.
 ///

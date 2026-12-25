@@ -7,78 +7,55 @@ public enum SupervisorLogCore {
     /// One line about a session. A session goes over as its identifier: every line names it by
     /// its label alone.
     public enum Note: Encodable {
-        case withheld(source: AgentSource, sessionLabel: String, withheld: RowChange.Withholding?)
-        case continued(id: String, inBackground: Bool, foldedOwnRow: Bool)
-        case released(id: String, copyCount: Int, rowWasClosed: Bool)
-        case unnamedCopy(id: String)
         case terminalClosed(id: String)
         case viewerGone(id: String)
         case viewerFound(id: String)
         case refused(source: AgentSource, error: any Error)
-        case transcriptFact(id: String, fact: TranscriptFact)
-        case refusedFact(sessionID: String, fact: TranscriptFact)
-        case fault(id: String, fault: MonitoringFault?, detail: String?)
+        /// The person took the row away.
+        case removed(id: String)
+        case endedAsAsked(id: String)
+        case beaconReset(id: String)
+        case dialogGone(id: String)
+        case noSignal(id: String)
+        case desktopAppClosed(source: AgentSource, sessions: Int)
+        case restored(restored: Int, remembered: Int)
+        /// The name an unreadable settings file was kept under.
+        case settingsKept(name: String)
 
         private enum Keys: String, CodingKey {
-            case kind, source, sessionLabel, withheld, id, inBackground, foldedOwnRow, copyCount, rowWasClosed
-            case refusal, fact, sessionID, fault, detail
+            case kind, source, id, refusal, sessions, restored, remembered, name
         }
 
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: Keys.self)
             switch self {
-            case let .withheld(source, sessionLabel, withheld):
-                try container.encode("withheld", forKey: .kind)
-                try container.encode(source, forKey: .source)
-                try container.encode(sessionLabel, forKey: .sessionLabel)
-                try container.encodeIfPresent(withheld.map(Self.name), forKey: .withheld)
-            case let .continued(id, inBackground, foldedOwnRow):
-                try container.encode("continued", forKey: .kind)
-                try container.encode(id, forKey: .id)
-                try container.encode(inBackground, forKey: .inBackground)
-                try container.encode(foldedOwnRow, forKey: .foldedOwnRow)
-            case let .released(id, copyCount, rowWasClosed):
-                try container.encode("released", forKey: .kind)
-                try container.encode(id, forKey: .id)
-                try container.encode(copyCount, forKey: .copyCount)
-                try container.encode(rowWasClosed, forKey: .rowWasClosed)
-            case let .unnamedCopy(id):
-                try container.encode("unnamedCopy", forKey: .kind)
-                try container.encode(id, forKey: .id)
-            case let .terminalClosed(id):
-                try container.encode("terminalClosed", forKey: .kind)
-                try container.encode(id, forKey: .id)
-            case let .viewerGone(id):
-                try container.encode("viewerGone", forKey: .kind)
-                try container.encode(id, forKey: .id)
-            case let .viewerFound(id):
-                try container.encode("viewerFound", forKey: .kind)
-                try container.encode(id, forKey: .id)
+            case .terminalClosed(let id): try name("terminalClosed", id)
+            case .viewerGone(let id): try name("viewerGone", id)
+            case .viewerFound(let id): try name("viewerFound", id)
+            case .removed(let id): try name("removed", id)
+            case .endedAsAsked(let id): try name("endedAsAsked", id)
+            case .beaconReset(let id): try name("beaconReset", id)
+            case .dialogGone(let id): try name("dialogGone", id)
+            case .noSignal(let id): try name("noSignal", id)
             case let .refused(source, error):
                 try container.encode("refused", forKey: .kind)
                 try container.encode(source, forKey: .source)
                 try container.encode(Refusal(error), forKey: .refusal)
-            case let .transcriptFact(id, fact):
-                try container.encode("transcriptFact", forKey: .kind)
-                try container.encode(id, forKey: .id)
-                try container.encode(fact, forKey: .fact)
-            case let .refusedFact(sessionID, fact):
-                try container.encode("refusedFact", forKey: .kind)
-                try container.encode(sessionID, forKey: .sessionID)
-                try container.encode(fact, forKey: .fact)
-            case let .fault(id, fault, detail):
-                try container.encode("fault", forKey: .kind)
-                try container.encode(id, forKey: .id)
-                try container.encodeIfPresent(fault, forKey: .fault)
-                try container.encodeIfPresent(detail, forKey: .detail)
+            case let .desktopAppClosed(source, sessions):
+                try container.encode("desktopAppClosed", forKey: .kind)
+                try container.encode(source, forKey: .source)
+                try container.encode(sessions, forKey: .sessions)
+            case let .restored(restored, remembered):
+                try container.encode("restored", forKey: .kind)
+                try container.encode(restored, forKey: .restored)
+                try container.encode(remembered, forKey: .remembered)
+            case let .settingsKept(file):
+                try container.encode("settingsKept", forKey: .kind)
+                try container.encode(file, forKey: .name)
             }
-        }
-
-        private static func name(_ withholding: RowChange.Withholding) -> String {
-            switch withholding {
-            case .announcedItself: "announcedItself"
-            case .endedWithoutWorking: "endedWithoutWorking"
-            case .endedAfterItsRowWasDismissed: "endedAfterItsRowWasDismissed"
+            func name(_ kind: String, _ id: String) throws {
+                try container.encode(kind, forKey: .kind)
+                try container.encode(id, forKey: .id)
             }
         }
     }

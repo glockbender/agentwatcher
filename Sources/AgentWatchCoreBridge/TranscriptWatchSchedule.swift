@@ -185,19 +185,44 @@ public struct TranscriptWatchSchedule {
         }
     }
 
-    /// What one read of one row produced.
-    public struct Update: Decodable, Sendable {
+    /// What one read of one row produced, as the core answers it and takes it back
+    /// (`SessionStateEngine.apply`).
+    public struct Update: Codable, Sendable {
         public let sessionID: String
         public let facts: [TranscriptFact]
-        /// What the app is no longer sure of; `nil` clears what the row carried.
+        /// What the app is no longer sure of, or `nil` when the read went normally. Replaces
+        /// whatever the row carried, so a fault that has cleared is cleared here.
         public let fault: MonitoringFault?
+        /// Which step of the read failed and what the system called it, for the log line alone:
+        /// the row shows the sentence a person can act on.
         public let faultDetail: String?
+        /// When the newest line this read picked up was written, or `nil` when the file did not
+        /// grow. Set even when nothing in those lines was a fact: growth is proof of life.
         public let newestRecordAt: Date?
-        /// Everything the row has said about itself so far.
+        /// Everything the row has said about itself so far, not only what this read found.
         public let signals: TranscriptSignals
+        /// What the session calls itself, read from the end of its file while catching up after a
+        /// restart; `nil` on an ordinary poll.
         public let description: SessionDescription?
-        /// What the file says about a remembered wait; `nil` means it could not be answered.
+        /// What the file says about a remembered wait; `nil` means it could not be answered, which
+        /// retracts the wait (`SessionStateEngine.confirmRememberedWait`).
         public let waitEvidence: SessionHistory.RememberedWaitEvidence?
+
+        public init(
+            sessionID: String, facts: [TranscriptFact], fault: MonitoringFault?, faultDetail: String? = nil,
+            newestRecordAt: Date? = nil, signals: TranscriptSignals = TranscriptSignals(),
+            description: SessionDescription? = nil,
+            waitEvidence: SessionHistory.RememberedWaitEvidence? = nil
+        ) {
+            self.sessionID = sessionID
+            self.facts = facts
+            self.fault = fault
+            self.faultDetail = faultDetail
+            self.newestRecordAt = newestRecordAt
+            self.signals = signals
+            self.description = description
+            self.waitEvidence = waitEvidence
+        }
     }
 }
 

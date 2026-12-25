@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 @testable import AgentWatchApp
@@ -13,7 +14,7 @@ final class ToolingInstallerTests: XCTestCase {
         let sender = try makeSender(in: home)
         let installer = ToolingInstaller(home: home)
 
-        try installer.installHooks(for: .claude, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .claude))
+        try installer.installHooks(for: .claude, senderPath: sender.path)
 
         // The manifest is what makes the folder a plugin rather than a bare skill.
         XCTAssertTrue(
@@ -28,7 +29,7 @@ final class ToolingInstallerTests: XCTestCase {
         let home = try makeHome()
         let sender = try makeSender(in: home)
         let installer = ToolingInstaller(home: home)
-        try installer.installHooks(for: .claude, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .claude))
+        try installer.installHooks(for: .claude, senderPath: sender.path)
 
         try installer.removeHooks(for: .claude)
 
@@ -68,7 +69,7 @@ final class ToolingInstallerTests: XCTestCase {
             .write(to: hooksURL)
         let installer = ToolingInstaller(home: home)
 
-        try installer.installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex))
+        try installer.installHooks(for: .codex, senderPath: sender.path)
         XCTAssertEqual(installer.hookState(for: .codex, delivery: .arrived), .installed)
 
         try installer.removeHooks(for: .codex)
@@ -99,7 +100,7 @@ final class ToolingInstallerTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
         let installer = ToolingInstaller(home: home)
 
-        try installer.installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex))
+        try installer.installHooks(for: .codex, senderPath: sender.path)
 
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), real.path)
         XCTAssertNotEqual(try Data(contentsOf: real), before)
@@ -121,7 +122,7 @@ final class ToolingInstallerTests: XCTestCase {
 
         XCTAssertThrowsError(
             try ToolingInstaller(home: home)
-                .installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex)))
+                .installHooks(for: .codex, senderPath: sender.path))
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), gone.path)
     }
 
@@ -140,7 +141,7 @@ final class ToolingInstallerTests: XCTestCase {
             if let before { try before.write(to: url) } else { try FileManager.default.removeItem(at: url) }
             XCTAssertThrowsError(
                 try installer.installHooks(
-                    for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex)))
+                    for: .codex, senderPath: sender.path))
             XCTAssertEqual(try Data(contentsOf: url), theirs)
         }
     }
@@ -152,7 +153,7 @@ final class ToolingInstallerTests: XCTestCase {
         let home = try makeHome()
         let sender = try makeSender(in: home)
         let installer = ToolingInstaller(home: home)
-        try installer.installHooks(for: .claude, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .claude))
+        try installer.installHooks(for: .claude, senderPath: sender.path)
         let plugin = home.appendingPathComponent(".claude/skills/agent-watch", isDirectory: true)
         let hooks = plugin.appendingPathComponent("hooks").path
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: hooks)
@@ -180,7 +181,7 @@ final class ToolingInstallerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: plugin.path))
 
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
-        try installer.installHooks(for: .claude, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .claude))
+        try installer.installHooks(for: .claude, senderPath: sender.path)
         XCTAssertEqual(installer.hookState(for: .claude, delivery: .arrived), .installed)
     }
 
@@ -219,7 +220,7 @@ final class ToolingInstallerTests: XCTestCase {
         let installer = ToolingInstaller(home: home)
 
         XCTAssertThrowsError(
-            try installer.installHooks(for: .claude, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .claude))
+            try installer.installHooks(for: .claude, senderPath: sender.path)
         )
         XCTAssertEqual(
             try String(contentsOf: theirs.appendingPathComponent("SKILL.md"), encoding: .utf8),
@@ -243,7 +244,7 @@ final class ToolingInstallerTests: XCTestCase {
         let installer = ToolingInstaller(home: home)
 
         XCTAssertThrowsError(
-            try installer.installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex))
+            try installer.installHooks(for: .codex, senderPath: sender.path)
         )
         XCTAssertEqual(try String(contentsOf: hooksURL, encoding: .utf8), theirs)
     }
@@ -260,7 +261,7 @@ final class ToolingInstallerTests: XCTestCase {
             try original.write(to: hooksURL)
             XCTAssertEqual(installer.hookState(for: .codex, delivery: .unknown), .unreadable)
             XCTAssertThrowsError(
-                try installer.installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex))
+                try installer.installHooks(for: .codex, senderPath: sender.path)
             )
             XCTAssertEqual(try Data(contentsOf: hooksURL), original)
         }
@@ -285,10 +286,9 @@ final class ToolingInstallerTests: XCTestCase {
 
         XCTAssertEqual(installer.hookState(for: .claude, delivery: .arrived), .unreadable)
         XCTAssertEqual(installer.hookState(for: .codex, delivery: .arrived), .unreadable)
-        XCTAssertFalse(
-            ToolingInstallationState.unreadable.wantsInstalling,
-            "pressing the line must not write over a file whose contents nobody knows"
-        )
+        XCTAssertEqual(
+            AgentInstallCore.step(in: .unreadable, isListed: false, exists: true, allowsRemoval: true),
+            .refuse(.unreadable), "pressing the line must not write over a file whose contents nobody knows")
     }
 
     // MARK: - Helpers
@@ -305,7 +305,7 @@ final class ToolingInstallerTests: XCTestCase {
 
         for (source, folder) in [(AgentSource.codex, codexWork), (.claude, claudeWork)] {
             try installer.installHooks(
-                for: source, in: folder, senderPath: sender.path, hooks: ToolingHooks.hooks(for: source))
+                for: source, in: folder, senderPath: sender.path)
 
             XCTAssertEqual(installer.hookState(for: source, in: folder, delivery: .arrived), .installed)
             XCTAssertEqual(installer.hookState(for: source, delivery: .arrived), .absent, "\(source)'s default folder")

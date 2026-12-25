@@ -28,10 +28,9 @@ import Foundation
 /// besides.
 @MainActor
 final class SessionRecordWatcher {
-    /// How often a watched record is read. Short because a person is on the other side of it,
-    /// and cheap because it is one small file per row being asked something — which is almost
-    /// always none, and rarely more than one.
-    static let interval: TimeInterval = 0.5
+    /// How often a watched record is read. Cheap, because it is one small file per row being asked
+    /// something — which is almost always none, and rarely more than one.
+    static let interval = SupervisorCore.timings.recordReadInterval
 
     private let claudeHome: URL
     /// The Claude folders a person added beside the default one, asked on every read so a

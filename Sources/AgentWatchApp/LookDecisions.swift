@@ -10,6 +10,16 @@ import AppKit
 /// a preview — so the answers are kept by the look's value rather than dropped on a theme
 /// change: a look changed in place is a new key, never a stale answer.
 struct LookDecisions {
+    /// Text on one kind of background, and the mark of a session the app is not sure about.
+    struct TextColours {
+        let text: NSColor
+        let secondary: NSColor
+        let warning: NSColor
+    }
+
+    let background: WidgetBackground
+    let textOnLight: TextColours
+    let textOnDark: TextColours
     let lampScheme: LampScheme
     private let roles: [WidgetTheme.Role: NSColor]
     private let ownAccents: [SessionAttention: NSColor]
@@ -34,7 +44,7 @@ struct LookDecisions {
     func ownAccent(_ attention: SessionAttention) -> NSColor { ownAccents[attention] ?? .gray }
     func source(_ attention: SessionAttention) -> WidgetTheme.ColourSource { sources[attention] ?? .own }
     func mark(_ attention: SessionAttention) -> LampStyle {
-        marks[attention] ?? LampStyle(color: .gray, motion: .steady)
+        marks[attention] ?? LampStyle(color: .gray, motion: .steady, gradientColor: .gray, animationCycle: 1)
     }
     func menuMark(_ phase: SessionPhase) -> LampStyle { menuMarks[phase] ?? phase.defaultLampStyle }
 
@@ -70,10 +80,15 @@ struct LookDecisions {
     private init?(core answer: ThemeCore.Decisions<WidgetTheme.Sphere>) {
         func colour(_ spelling: String?) -> NSColor? { spelling.flatMap(NSColor.init(hex:)) }
         func style(_ style: ThemeCore.Style?) -> LampStyle? {
-            guard let style, let color = colour(style.color), let fadeTo = colour(style.fadeTo),
-                let motion = SessionLampAppearance.Motion(rawValue: style.motion)
+            style.flatMap {
+                LampStyle(color: $0.color, motion: $0.motion, fadeTo: $0.fadeTo, cycle: $0.cycle)
+            }
+        }
+        func text(_ colours: ThemeCore.TextColours) -> TextColours? {
+            guard let text = colour(colours.text), let secondary = colour(colours.secondary),
+                let warning = colour(colours.warning)
             else { return nil }
-            return LampStyle(color: color, motion: motion, gradientColor: fadeTo, animationCycle: style.cycle)
+            return TextColours(text: text, secondary: secondary, warning: warning)
         }
         func each<Key: Hashable, Value>(_ keys: [Key], _ value: (Key) -> Value?) -> [Key: Value]? {
             var values: [Key: Value] = [:]
@@ -85,20 +100,14 @@ struct LookDecisions {
         }
         let attentions = SessionAttention.allCases
         let phases = SessionPhase.allCases
-        guard let lamps = each(phases, { style(answer.lamps[$0.rawValue]) }),
+        guard let background = WidgetBackground(answer.background),
+            let textOnLight = text(answer.textOnLight), let textOnDark = text(answer.textOnDark),
+            let lamps = each(phases, { style(answer.lamps[$0.rawValue]) }),
             let roles = each(WidgetTheme.Role.allCases, { colour(answer.roles[$0.rawValue]) }),
             let ownAccents = each(attentions, { colour(answer.ownAccents[$0.rawValue]) }),
             let sources = each(
                 attentions,
-                { attention in
-                    answer.sources[attention.rawValue].flatMap { name -> WidgetTheme.ColourSource? in
-                        switch name {
-                        case "own": .own
-                        case WidgetTheme.ColourSource.mostSessionsName: .mostSessions
-                        default: SessionPhase(rawValue: name).map { .lamp($0) }
-                        }
-                    }
-                }),
+                { answer.sources[$0.rawValue].flatMap(WidgetTheme.ColourSource.init(spelling:)) }),
             let accents = each(attentions, { colour(answer.accents[$0.rawValue]) }),
             let marks = each(attentions, { style(answer.marks[$0.rawValue]) }),
             let menuMarks = each(phases, { style(answer.menuMarks[$0.rawValue]) }),
@@ -115,6 +124,7 @@ struct LookDecisions {
             }
         }
         self.init(
+            background: background, textOnLight: textOnLight, textOnDark: textOnDark,
             lampScheme: LampScheme(styles: lamps), roles: roles, ownAccents: ownAccents, sources: sources,
             lampFor: lampFor, accents: accents, marks: marks, menuMarks: menuMarks,
             followsLamps: answer.followsLamps, dependsOnSessionPhases: answer.dependsOnSessionPhases,
@@ -123,13 +133,17 @@ struct LookDecisions {
     }
 
     private init(
-        lampScheme: LampScheme, roles: [WidgetTheme.Role: NSColor], ownAccents: [SessionAttention: NSColor],
+        background: WidgetBackground, textOnLight: TextColours, textOnDark: TextColours, lampScheme: LampScheme,
+        roles: [WidgetTheme.Role: NSColor], ownAccents: [SessionAttention: NSColor],
         sources: [SessionAttention: WidgetTheme.ColourSource], lampFor: [SessionAttention: SessionPhase],
         accents: [SessionAttention: NSColor], marks: [SessionAttention: LampStyle],
         menuMarks: [SessionPhase: LampStyle], followsLamps: Bool, dependsOnSessionPhases: Bool,
         menuColors: WidgetTheme.MenuColors, menuMotion: WidgetTheme.MenuMotion, material: WidgetMaterial,
         opacity: CGFloat, sphere: WidgetTheme.Sphere
     ) {
+        self.background = background
+        self.textOnLight = textOnLight
+        self.textOnDark = textOnDark
         self.lampScheme = lampScheme
         self.roles = roles
         self.ownAccents = ownAccents
@@ -145,6 +159,15 @@ struct LookDecisions {
         self.material = material
         self.opacity = opacity
         self.sphere = sphere
+    }
+
+    /// The lamps of a look built in the core, by phase.
+    static func styles(_ lamps: [String: WidgetTheme.Lamp]) -> [SessionPhase: LampStyle] {
+        lamps.reduce(into: [:]) { styles, lamp in
+            guard let phase = SessionPhase(rawValue: lamp.key) else { return }
+            styles[phase] = LampStyle(
+                color: lamp.value.color, motion: lamp.value.motion, fadeTo: lamp.value.fadeTo, cycle: lamp.value.cycle)
+        }
     }
 
     /// The answers for the last few looks, newest first. A look whose colours do not follow the
@@ -206,5 +229,15 @@ extension WidgetTheme.Look {
             sphere.haloCycle, sphere.swayDegrees, sphere.swayCycle, sphere.swellSeconds, sphere.swellScale,
             sphere.haloRadius, sphere.haloOpacity, sphere.haloBreathLow, sphere.haloBreathHigh,
         ]
+    }
+}
+
+extension LampStyle {
+    /// From the core's spelling; `nil` for what it never answers.
+    fileprivate init?(color: String, motion: String, fadeTo: String, cycle: Double) {
+        guard let color = NSColor(hex: color), let fadeTo = NSColor(hex: fadeTo),
+            let motion = SessionLampAppearance.Motion(rawValue: motion)
+        else { return nil }
+        self.init(color: color, motion: motion, gradientColor: fadeTo, animationCycle: cycle)
     }
 }

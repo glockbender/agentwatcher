@@ -15,7 +15,7 @@ struct GeneralPane: View {
                 Toggle(SettingsWords.general.lockSize, isOn: locksSize)
                     .help(SettingsWords.general.lockSizeHelp)
             } header: {
-                Text("Widget")
+                Text(SettingsWords.general.widget)
             } footer: {
                 SectionButtons {
                     Button(SettingsWords.general.resetPosition) { model.resetWidgetPosition() }
@@ -23,16 +23,16 @@ struct GeneralPane: View {
                 }
             }
             Section {
-                LabeledContent("Show and hide widget") {
+                LabeledContent(SettingsWords.current.shortcut.row) {
                     HStack {
                         ShortcutField(model: model, revision: model.revision)
                             .frame(width: 168, height: 24)
-                        Button(shortcutClearTitle) { model.clearShortcut() }
+                        Button(SettingsWords.current.shortcut.clear) { model.clearShortcut() }
                             .disabled(model.settings.toggleShortcut == nil)
                     }
                 }
             } header: {
-                Text(shortcutSectionTitle)
+                Text(SettingsWords.current.shortcut.title)
             } footer: {
                 Footnote(
                     AgentWatchPaths.isDevelopmentBuild
@@ -49,14 +49,14 @@ struct GeneralPane: View {
             Section(SettingsWords.general.closedSessions) {
                 Picker(SettingsWords.general.closedSessions, selection: retention) {
                     ForEach(WidgetSettingsStore.offeredClosedSessionRetentions, id: \.seconds) { retention in
-                        Text(retention.settingsTitle).tag(retention.seconds)
+                        Text(SettingsWords.retentionTitle(retention)).tag(retention.seconds)
                     }
                 }
             }
             Section {
                 Picker(SettingsWords.general.readTranscripts, selection: transcripts) {
                     ForEach(WidgetSettingsStore.offeredTranscriptPollIntervals, id: \.self) { interval in
-                        Text(transcriptIntervalTitle(interval: interval)).tag(interval)
+                        Text(SettingsWords.transcriptIntervalTitle(interval)).tag(interval)
                     }
                 }
             } header: {
@@ -64,14 +64,14 @@ struct GeneralPane: View {
             } footer: {
                 Footnote(model.transcriptSummary)
             }
-            Section("Updates") {
-                LabeledContent("Version") {
+            Section(SettingsWords.general.updates) {
+                LabeledContent(SettingsWords.general.version) {
                     HStack {
-                        Text(model.version ?? "Development build")
-                        Button("Check Now") { model.checkForUpdates() }
+                        Text(model.version ?? SettingsWords.general.developmentBuild)
+                        Button(SettingsWords.general.checkNow) { model.checkForUpdates() }
                     }
                 }
-                Toggle("Check for updates automatically", isOn: checksOnLaunch)
+                Toggle(SettingsWords.general.checkAutomatically, isOn: checksOnLaunch)
             }
             .disabled(AgentWatchPaths.isDevelopmentBuild)
         }
@@ -135,7 +135,7 @@ struct ShortcutField: NSViewRepresentable {
     let revision: Int
 
     func makeNSView(context: Context) -> ShortcutRecorderButton {
-        let recorder = ShortcutRecorderButton(title: shortcutEmptyButton, target: nil, action: nil)
+        let recorder = ShortcutRecorderButton(title: SettingsWords.current.shortcut.empty, target: nil, action: nil)
         recorder.bezelStyle = .rounded
         recorder.toolTip = shortcutAcceptedKeys
         recorder.target = context.coordinator
@@ -150,8 +150,8 @@ struct ShortcutField: NSViewRepresentable {
     func updateNSView(_ recorder: ShortcutRecorderButton, context: Context) {
         recorder.title =
             recorder.isRecording
-            ? shortcutRecordingButton
-            : (model.settings.toggleShortcut?.displayed ?? shortcutEmptyButton)
+            ? SettingsWords.current.shortcut.recording
+            : (model.settings.toggleShortcut?.displayed ?? SettingsWords.current.shortcut.empty)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -168,19 +168,6 @@ struct ShortcutField: NSViewRepresentable {
 
         @objc func start() {
             model.startRecordingShortcut()
-        }
-    }
-}
-
-extension ClosedSessionRetention {
-    var settingsTitle: String {
-        switch self {
-        case .manual:
-            "Keep until dismissed"
-        case let .after(seconds):
-            seconds < 120
-                ? "Remove after \(Int(seconds)) seconds"
-                : "Remove after \(Int(seconds / 60)) minutes"
         }
     }
 }

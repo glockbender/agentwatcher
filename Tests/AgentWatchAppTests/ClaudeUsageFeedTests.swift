@@ -12,6 +12,8 @@ import XCTest
 @MainActor
 final class ClaudeUsageFeedTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    /// The core's own wait between two runs.
+    private static let interval: TimeInterval = 30 * 60
     private let file = URL(fileURLWithPath: "/nonexistent/.claude.json")
 
     func testTheSnapshotIsReadWhenTheFileChangesAndNotAgainUntilItDoes() async {
@@ -41,6 +43,26 @@ final class ClaudeUsageFeedTests: XCTestCase {
         XCTAssertEqual(reads.value, 2)
     }
 
+    /// Caught in the middle of a write, the file is read again though its date stands still.
+    func testAHalfWrittenFileIsReadAgainUnderTheSameDate() async {
+        let start = start
+        let whole = Self.snapshotFile(fetchedAt: start)
+        let contents = Box(Data(whole.dropLast(20)))
+        let feed = ClaudeUsageFeed(
+            configFile: file, ask: { nil }, now: { start.addingTimeInterval(60) },
+            modificationDate: { _ in start }, readFile: { _ in contents.value })
+        var delivered: [AgentUsageLimits] = []
+
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: false) { delivered.append($0) }
+        await settle(feed)
+        XCTAssertEqual(delivered, [])
+
+        contents.value = whole
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: false) { delivered.append($0) }
+        await settle(feed)
+        XCTAssertEqual(delivered.map(\.fiveHour?.usedPercentage), [18])
+    }
+
     func testRunsOnceWhenClaudeWorksAndNothingRecentIsKnown() async {
         let asks = Counter()
         let feed = makeFeed(asks: asks, reply: .limits(limits(at: start)))
@@ -67,26 +89,24 @@ final class ClaudeUsageFeedTests: XCTestCase {
         await settle(feed)
         XCTAssertEqual(asks.value, 1)
 
-        clock.value = start.addingTimeInterval(ClaudeUsageProbePolicy.interval)
+        clock.value = start.addingTimeInterval(Self.interval)
         feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
         await settle(feed)
         XCTAssertEqual(asks.value, 2)
     }
 
     func testARefusalStopsTheRunsUntilARestart() async {
-        for reply: ClaudeUsageSnapshot.Reply in [.refused, .noPlanLimits, .unknownShape] {
-            let asks = Counter()
-            let clock = Box(start)
-            let feed = makeFeed(asks: asks, reply: reply, now: { clock.value })
+        let asks = Counter()
+        let clock = Box(start)
+        let feed = makeFeed(asks: asks, reply: .endsAsking, now: { clock.value })
 
-            feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
-            await settle(feed)
-            clock.value = start.addingTimeInterval(10 * ClaudeUsageProbePolicy.interval)
-            feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
-            await settle(feed)
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+        await settle(feed)
+        clock.value = start.addingTimeInterval(10 * Self.interval)
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+        await settle(feed)
 
-            XCTAssertEqual(asks.value, 1, "after \(reply)")
-        }
+        XCTAssertEqual(asks.value, 1)
     }
 
     func testNothingRunsWhileNoClaudeSessionWorks() async {
@@ -138,11 +158,11 @@ final class ClaudeUsageFeedTests: XCTestCase {
     func testAReplyWithoutLimitsThisTimeDoesNotStopTheRuns() async {
         let asks = Counter()
         let clock = Box(start)
-        let feed = makeFeed(asks: asks, reply: .unavailableNow, now: { clock.value })
+        let feed = makeFeed(asks: asks, reply: .notThisTime, now: { clock.value })
 
         feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
         await settle(feed)
-        clock.value = start.addingTimeInterval(ClaudeUsageProbePolicy.interval)
+        clock.value = start.addingTimeInterval(Self.interval)
         feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
         await settle(feed)
 
@@ -175,7 +195,7 @@ final class ClaudeUsageFeedTests: XCTestCase {
 
     private func makeFeed(
         asks: Counter,
-        reply: ClaudeUsageSnapshot.Reply?,
+        reply: ClaudeUsageReply?,
         now: @escaping () -> Date = { Date(timeIntervalSince1970: 1_800_000_000) }
     ) -> ClaudeUsageFeed {
         ClaudeUsageFeed(

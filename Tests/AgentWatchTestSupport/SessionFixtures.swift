@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import CryptoKit
 import Foundation
 
 /// One session for a test to draw, measure or sweep.
@@ -105,4 +106,69 @@ public func testRequest(
         clientKind: clientKind,
         description: description
     )
+}
+
+/// How long a silent session is still called connected, as the core has it.
+public let disconnectAfter = SupervisorCore.timings.disconnectAfter
+
+/// What a test reads and sets of a row's dialogs. The app leaves both to the core.
+extension SessionSnapshot {
+    public var unansweredDialogs: [AwaitedDialog] { awaitedDialogs ?? [] }
+
+    public var hasWorked: Bool { workedOnce == true }
+
+    public mutating func setAwaitedDialogs(_ dialogs: [AwaitedDialog]) {
+        awaitedDialogs = dialogs
+        userInputRequestKind = dialogs.first?.kind
+    }
+
+    public mutating func clearAwaited() { setAwaitedDialogs([]) }
+}
+
+extension DiscoveredAgentProcess {
+    /// The same process, known to run the session with this label.
+    public func knowing(sessionLabel: String) -> DiscoveredAgentProcess {
+        DiscoveredAgentProcess(
+            source: source, processID: processID, startedAt: startedAt, projectName: projectName,
+            knownSessionLabel: sessionLabel, clientKind: clientKind)
+    }
+
+    /// The row the core makes of this process alone (`process::DiscoveredAgentProcess::row`), for a
+    /// test that draws one.
+    public func row(arrivalIndex: Int) -> SessionSnapshot {
+        let label = knownSessionLabel ?? "process-\(processID)-\(Int(startedAt.timeIntervalSince1970))"
+        return SessionSnapshot(
+            id: SessionSnapshot.id(source: source, sessionLabel: label), source: source, arrivalIndex: arrivalIndex,
+            projectName: projectName, phase: .disconnected, lastObservedAt: startedAt, agentProcessID: processID,
+            clientKind: clientKind ?? .cli, discoveredProcess: self)
+    }
+}
+
+extension RowChange {
+    public func rowsThatLeft(_ reason: Departure.Reason) -> [SessionSnapshot] {
+        rowsThatLeft.filter { $0.reason == reason }.map(\.row)
+    }
+}
+
+extension HookCaptureRedactor {
+    /// What the sender puts on the socket for this identifier: the redaction applied once, where
+    /// `label(forRawIdentifier:)` is twice. `Fixtures/Wire/labels.jsonl` holds the two together.
+    public static func labelOnTheSocket(forRawIdentifier value: String) -> String {
+        let digest = SHA256.hash(data: Data("agent-watch-hook-capture-v1:\(value)".utf8))
+        return "id_" + digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// One session's record in `session-resources.json`.
+public struct KeptResourceRecord: Decodable, Equatable, Sendable {
+    public let peakFootprint: UInt64
+    public let cpuTime: TimeInterval
+    public let lastSeenAt: Date
+}
+
+/// The records of `session-resources.json` in `folder`, by session identifier.
+public func keptRecords(in folder: URL) throws -> [String: KeptResourceRecord] {
+    struct File: Decodable { let sessions: [String: KeptResourceRecord] }
+    let bytes = try Data(contentsOf: folder.appendingPathComponent("session-resources.json"))
+    return try JSONDecoder().decode(File.self, from: bytes).sessions
 }

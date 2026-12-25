@@ -50,7 +50,7 @@ mod tests {
         buffer
     }
 
-    /// The case of `ProcessResourceSamplerTests` under its name; Rust reads the arguments only.
+    /// The case of the Swift `ProcessResourceSamplerTests` under its name; Rust reads the arguments only.
     #[test]
     fn start_buffer_holds_arguments_then_environment() {
         let words = [

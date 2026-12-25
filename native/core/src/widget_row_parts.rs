@@ -100,10 +100,13 @@ pub enum DismissColumn {
 
 /// What the dismiss column holds for a row offered `dismissal` under `layout`.
 pub fn dismiss_column(dismissal: RowDismissal, layout: &RowLayout) -> DismissColumn {
+    dismiss_column_kept(dismissal, layout.reserves_dismiss_column())
+}
+
+/// `dismiss_column` under a template that does or does not keep the column's place.
+pub(crate) fn dismiss_column_kept(dismissal: RowDismissal, reserves_column: bool) -> DismissColumn {
     match dismissal {
-        RowDismissal::NotOffered { .. } if layout.reserves_dismiss_column() => {
-            DismissColumn::HeldOpen
-        }
+        RowDismissal::NotOffered { .. } if reserves_column => DismissColumn::HeldOpen,
         RowDismissal::NotOffered { .. } => DismissColumn::None,
         RowDismissal::Now => DismissColumn::Button { enabled: true },
         RowDismissal::NotYet { .. } => DismissColumn::Button { enabled: false },

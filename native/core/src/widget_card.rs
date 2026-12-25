@@ -37,6 +37,25 @@ pub fn ordered_usage_limits(limits: &[AgentUsageLimits]) -> Vec<&AgentUsageLimit
     ordered
 }
 
+/// The most accounts the widget writes limits of under its rows.
+pub const MOST_USAGE_LINES: usize = 2;
+
+/// Which accounts' limits the widget writes under its rows, given the agent of each: their places,
+/// in the order of the lines. Two of one agent keep the order they came in.
+pub fn widget_usage_places(sources: &[AgentSource]) -> Vec<usize> {
+    let mut places: Vec<(usize, &str)> = sources
+        .iter()
+        .map(|source| source.name())
+        .enumerate()
+        .collect();
+    places.sort_by_key(|&(_, name)| name);
+    places
+        .into_iter()
+        .take(MOST_USAGE_LINES)
+        .map(|(place, _)| place)
+        .collect()
+}
+
 /// How many sessions are in a state, as the menu's summary line and the widget's counters say
 /// it.
 pub fn attention_summary_phrase(attention: SessionAttention, count: usize) -> String {
@@ -117,6 +136,13 @@ impl HoverCardState {
         Self::default()
     }
 
+    /// The state with the pointer on `session_id`, for a shell that keeps it between two calls.
+    pub fn on(session_id: Option<String>) -> Self {
+        Self {
+            hovered_session_id: session_id,
+        }
+    }
+
     /// The session the pointer is on, or `None` when it is on none.
     pub fn hovered_session_id(&self) -> Option<&str> {
         self.hovered_session_id.as_deref()
@@ -129,6 +155,17 @@ impl HoverCardState {
         self.hovered_session_id = Some(session_id.to_owned());
         HoverCardAction::Arm {
             session_id: session_id.to_owned(),
+        }
+    }
+
+    /// Reported by a row. Only the row the pointer is on may close the card: a row rebuilt behind
+    /// the pointer reports its own exit on the way out, and acting on that would close the card
+    /// under a pointer that never moved.
+    pub fn pointer_left(&mut self, session_id: &str) -> HoverCardAction {
+        if self.hovered_session_id() == Some(session_id) {
+            self.pointer_left_widget()
+        } else {
+            HoverCardAction::None
         }
     }
 

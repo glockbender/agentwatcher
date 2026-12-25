@@ -271,20 +271,6 @@ public enum ClickCore {
         private enum Keys: String, CodingKey { case op, id, session, steps }
     }
 
-    private struct TabForm: Encodable {
-        let kind: String
-        let words: String?
-
-        init(_ tab: TabFocusAttempt) {
-            switch tab {
-            case .asked: (kind, words) = ("asked", nil)
-            case .unaddressable: (kind, words) = ("unaddressable", nil)
-            case .missing(let reason): (kind, words) = ("missing", reason)
-            case .gone(let evidence): (kind, words) = ("gone", evidence)
-            }
-        }
-    }
-
     private struct ClickForm: Decodable {
         let click: Click
 
@@ -302,5 +288,32 @@ public enum ClickCore {
         }
 
         private enum Keys: String, CodingKey { case kind, ending }
+    }
+}
+
+/// `TabFocusAttempt`, under the labels the core reads and writes.
+struct TabForm: Codable {
+    let kind: String
+    let words: String?
+
+    init(_ tab: TabFocusAttempt) {
+        switch tab {
+        case .asked: (kind, words) = ("asked", nil)
+        case .unaddressable: (kind, words) = ("unaddressable", nil)
+        case .missing(let reason): (kind, words) = ("missing", reason)
+        case .gone(let evidence): (kind, words) = ("gone", evidence)
+        }
+    }
+
+    func attempt() throws -> TabFocusAttempt {
+        switch (kind, words) {
+        case ("asked", _): return .asked
+        case ("unaddressable", _): return .unaddressable
+        case ("missing", let reason?): return .missing(reason)
+        case ("gone", let evidence?): return .gone(evidence)
+        default:
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: [], debugDescription: "A tab this version does not know: \(kind)"))
+        }
     }
 }

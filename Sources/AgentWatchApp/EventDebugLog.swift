@@ -1,27 +1,19 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
+/// The event log's entries and the file they are kept in. How many are kept, and whether an entry
+/// is added to the file or the file is written again, is the core's (`EventLogCore`): trimming on
+/// every entry meant rewriting the whole log for each event.
 @MainActor
 final class EventDebugLog {
-    /// How many entries the window keeps. Not private so the tests can state the rule in
-    /// terms of the cap rather than repeat its value, which is a tuning choice.
-    nonisolated static let maximumEntryCount = 500
-    static let maximumFileByteCount = 1024 * 1024
-    /// How far the file is allowed to run past the cap before it is rewritten. Trimming on
-    /// every entry meant reading, joining and atomically rewriting the whole log for each
-    /// event; letting it grow to twice the cap turns that into one rewrite per `maximumEntryCount`
-    /// events and a single appended line for the rest.
-    nonisolated static let maximumLinesOnDisk = maximumEntryCount * 2
-
     private let fileURL: URL?
     private let formatter: DateFormatter
     /// The window's backlog, kept here rather than re-read from disk on every append.
     private var entries: [String]
-    private var linesOnDisk: Int
-    /// Entries still to arrive before a failed rewrite is tried again, or `nil` when the last
-    /// one worked. Without it a disk that refuses the rewrite — full, or read-only — had the
-    /// whole log joined and written out again for every event, each time for nothing.
-    private var entriesBeforeRetry: Int?
+    /// What the file is known to hold, `nil` when there is no file to write or the core stopped
+    /// answering about it.
+    private var file: EventLogCore.FileCount?
 
     /// - Parameter directoryURL: where the log lives. Given only by tests, which must not
     ///   write into the running user's Application Support.
@@ -48,8 +40,8 @@ final class EventDebugLog {
         // A file nobody could read is left alone for this launch: a later rewrite would put the
         // new entries in place of every line it holds.
         self.fileURL = stored == nil ? nil : fileURL
-        linesOnDisk = stored?.entries.count ?? 0
-        entries = Array((stored?.entries ?? []).suffix(Self.maximumEntryCount))
+        file = EventLogCore.opened(lines: stored?.entries.count ?? 0)
+        entries = Array((stored?.entries ?? []).suffix(EventLogRules.maximumEntryCount))
         if let stored, stored.needsRewrite, let fileURL { rewrite(to: fileURL) }
     }
 
@@ -59,7 +51,7 @@ final class EventDebugLog {
 
     /// How many lines the file holds, for a test that checks the log stays bounded.
     var storedLineCount: Int {
-        linesOnDisk
+        file?.linesOnDisk ?? 0
     }
 
     func recentEntries() -> [String] {
@@ -71,66 +63,49 @@ final class EventDebugLog {
     }
 
     func append(_ entry: String) {
-        guard let fileURL, let entry = Self.boundedEntry(entry) else {
+        guard let fileURL, let entry = EventLogRules.bounded(entry) else {
             return
         }
 
         entries.append(entry)
-        if entries.count > Self.maximumEntryCount {
-            entries.removeFirst(entries.count - Self.maximumEntryCount)
+        if entries.count > EventLogRules.maximumEntryCount {
+            entries.removeFirst(entries.count - EventLogRules.maximumEntryCount)
         }
 
-        if let waiting = entriesBeforeRetry, waiting > 0 {
-            // Nothing reaches the disk meanwhile: an append would be the growth the failed
-            // compaction was meant to stop. The window still has every entry.
-            entriesBeforeRetry = waiting - 1
-            return
-        }
-        guard linesOnDisk < Self.maximumLinesOnDisk, appendLine(entry, to: fileURL) else {
+        // The handle is opened and closed each time rather than held. A handle kept open across
+        // a rewrite would go on appending to the replaced file, which no longer has a name and
+        // so cannot be found again by anything measuring the disk.
+        let handle = FileHandle(forWritingAtPath: fileURL.path)
+        defer { try? handle?.close() }
+        let line = Data("\(entry)\n".utf8)
+        guard let file, let answer = EventLogCore.next(file, size: try? handle?.seekToEnd(), bytes: line.count)
+        else { return }
+        self.file = answer.file
+        switch answer.step {
+        case .nothing:
+            // The window still has every entry.
+            break
+        case .append:
+            // A line that did not get there falls back to the rewrite, which also brings back a
+            // file somebody deleted underneath us.
+            if let handle, (try? handle.write(contentsOf: line)) != nil {
+                self.file = EventLogCore.appended(answer.file)
+            } else {
+                rewrite(to: fileURL)
+            }
+        case .rewrite:
             rewrite(to: fileURL)
-            return
         }
-        linesOnDisk += 1
-    }
-
-    /// One line onto the end of the file. Answers whether it got there — a failure falls back
-    /// to the rewrite, which also recreates a file somebody deleted underneath us.
-    ///
-    /// The handle is opened and closed each time rather than held. A handle kept open across
-    /// a rewrite would go on appending to the replaced file, which no longer has a name and
-    /// so cannot be found again by anything measuring the disk.
-    private func appendLine(_ entry: String, to fileURL: URL) -> Bool {
-        guard let handle = FileHandle(forWritingAtPath: fileURL.path) else {
-            return false
-        }
-        defer { try? handle.close() }
-        let data = Data("\(entry)\n".utf8)
-        guard
-            let size = try? handle.seekToEnd(),
-            size <= UInt64(Self.maximumFileByteCount - data.count),
-            (try? handle.write(contentsOf: data)) != nil
-        else {
-            return false
-        }
-        return true
     }
 
     private func rewrite(to fileURL: URL) {
+        guard let file else { return }
         let contents = entries.joined(separator: "\n") + "\n"
-        do {
-            try contents.write(to: fileURL, atomically: true, encoding: .utf8)
+        let succeeded = (try? contents.write(to: fileURL, atomically: true, encoding: .utf8)) != nil
+        if succeeded {
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
-            linesOnDisk = entries.count
-            entriesBeforeRetry = nil
-        } catch {
-            // Keep the old count so a failed compaction cannot reopen an append allowance, and
-            // wait as long as a working log waits between two rewrites before trying again.
-            entriesBeforeRetry = Self.maximumEntryCount
         }
-    }
-
-    static func boundedEntry(_ entry: String) -> String? {
-        EventLogRules.bounded(entry)
+        self.file = EventLogCore.rewritten(file, succeeded: succeeded, entries: entries.count)
     }
 
     /// `nil` when the file's bytes were read and nobody could say what they hold.
@@ -140,10 +115,11 @@ final class EventDebugLog {
         }
         defer { try? handle.close() }
         do {
+            let limit = EventLogCore.words.maximumFileByteCount
             let size = try handle.seekToEnd()
-            let offset = size > maximumFileByteCount ? size - UInt64(maximumFileByteCount) : 0
+            let offset = size > limit ? size - UInt64(limit) : 0
             try handle.seek(toOffset: offset)
-            let data = try handle.read(upToCount: maximumFileByteCount) ?? Data()
+            let data = try handle.read(upToCount: limit) ?? Data()
             return EventLogRules.stored(tail: data, cut: offset > 0)
         } catch {
             return ([], false)

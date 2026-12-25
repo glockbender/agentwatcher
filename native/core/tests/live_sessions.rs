@@ -1,7 +1,6 @@
-//! Which of a machine's processes are Claude sessions (`ClaudeProcessRules::live_sessions`). Swift
-//! chooses them in `ClaudeProcessRules.liveSessions` against the live process table and has no case
-//! for the choice itself, so these are Rust's own; its rules one by one are in
-//! `agent_process_rules` and `claude_record_recognition`.
+//! Which of a machine's processes are Claude sessions (`ClaudeProcessRules::live_sessions`). The
+//! rules one by one are in `agent_process_rules` and `claude_record_recognition`; how an app that
+//! holds the machine's list asks for the choice is in `process_search_bridge`.
 
 use std::collections::BTreeMap;
 
@@ -101,6 +100,16 @@ fn an_agents_helper_is_no_session_and_does_not_hide_the_one_under_it() {
         machine.sessions(&[]),
         [(21, Some(SessionClientKind::Background))]
     );
+
+    let through_a_shell = Machine::new(&[
+        (20, 1, VERSION, &["claude", "bg-spare"]),
+        (21, 20, "/bin/zsh", &["zsh"]),
+        (22, 21, VERSION, &["claude"]),
+    ]);
+    assert_eq!(
+        through_a_shell.sessions(&[]),
+        [(22, Some(SessionClientKind::Background))]
+    );
 }
 
 #[test]
@@ -137,4 +146,34 @@ fn a_record_names_the_folder_its_session_works_in_and_not_the_path() {
     }
     let without = ClaudeSessionRecord::from_bytes(br#"{"pid":7}"#).expect("a record");
     assert_eq!(without.project_name(windows), None);
+}
+
+/// A press on a background session's row looks for the terminal that shows it already.
+#[test]
+fn a_claude_is_found_by_the_words_it_was_started_with() {
+    let machine = Machine::new(&[
+        (10, 1, "/bin/zsh", &["zsh", "attach", "3345bfdf"]),
+        (20, 10, VERSION, &["claude"]),
+        (30, 10, VERSION, &["claude", "attach", "3345bfdf"]),
+    ]);
+    let running = |words: &[&str]| {
+        ClaudeProcessRules::by_path_alone().is_running(
+            &[10, 20, 30],
+            &words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>(),
+            &|id| {
+                let (_, path, _) = machine.0.get(&id)?;
+                Some(ProcessSnapshot::new(id, "claude", Some(path)))
+            },
+            &|id| {
+                let (.., words) = machine.0.get(&id)?;
+                Some(words.iter().map(|word| (*word).to_owned()).collect())
+            },
+        )
+    };
+    assert!(running(&["attach", "3345bfdf"]));
+    assert!(!running(&["attach", "77777777"]), "another job's viewer");
+    assert!(!running(&["attach"]), "every word counts");
 }

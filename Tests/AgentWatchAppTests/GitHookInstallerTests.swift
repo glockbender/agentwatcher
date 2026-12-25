@@ -111,7 +111,7 @@ final class GitHookInstallerTests: XCTestCase {
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
         func installMonitoring() throws {
             try monitoring.installHooks(
-                for: .codex, in: profile, senderPath: "/tmp/AgentWatchSend", hooks: ["PreToolUse"])
+                for: .codex, in: profile, senderPath: "/tmp/AgentWatchSend")
         }
         let config = profile.appendingPathComponent("hooks.json")
         try installMonitoring()

@@ -25,8 +25,8 @@ final class InstallFixtureTests: XCTestCase {
         try Data(contentsOf: Self.fixtures.appendingPathComponent("codex-hooks-before.json")).write(to: codexHooks)
 
         let sender = "/A/AgentWatchSend"
-        try installer.installHooks(for: .claude, senderPath: sender, hooks: ToolingHooks.hooks(for: .claude))
-        try installer.installHooks(for: .codex, senderPath: sender, hooks: ToolingHooks.hooks(for: .codex))
+        try installer.installHooks(for: .claude, senderPath: sender)
+        try installer.installHooks(for: .codex, senderPath: sender)
 
         let claudeHooks = installer.hooksPath(for: .claude)
         let written = [

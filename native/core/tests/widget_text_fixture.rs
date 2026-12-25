@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use agent_watch_core::memory_files::read_session_memory;
 use agent_watch_core::presence::{RowDismissal, dismissal};
 use agent_watch_core::widget_card::{
-    dismiss_hint, hover_card_text, lamp_word, monitoring_fault_summary, monitoring_fault_text,
-    no_name_text, resource_card_lines, transcript_interval_title, transcript_reading_summary,
+    dismiss_hint, hover_card_text, monitoring_fault_summary, monitoring_fault_text, no_name_text,
+    resource_card_lines, transcript_interval_title, transcript_reading_summary,
 };
 use agent_watch_core::widget_row::{
     CardResources, ContextStyle, ModelStyle, NameStyle, RowLayout, RowLayoutChange, RowPart,
@@ -290,12 +290,6 @@ fn the_texts_of_each_session_are_the_ones_swift_wrote() {
             "dismissHint",
             text(field(entry, "dismissHint")),
             dismiss_hint(dismissal(snapshot, now()), now()),
-        );
-        check(
-            id,
-            "lamp word",
-            text(field(entry, "lampName")),
-            Some(lamp_word(snapshot).to_owned()),
         );
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));

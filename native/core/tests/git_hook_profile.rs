@@ -4,7 +4,10 @@
 
 mod support;
 
+use std::collections::BTreeSet;
+
 use agent_watch_core::agent_install::{adding_our_hooks, configuration_file, removing_our_hooks};
+use agent_watch_core::git_hook_macos::{hook_command, is_our_command};
 use agent_watch_core::git_hook_profile::{
     GIT_HOOK_TIMEOUT_SECONDS, GitHookAction, GitHookEdit, GitHookRefusal, GitHookState,
     edit_git_hook, owned_group, profile_bytes, profile_file_name,
@@ -653,4 +656,129 @@ fn test_the_encoder_order_of_the_same_keys() {
         String::from_utf8(configuration_file(&document).unwrap()).unwrap(),
         after
     );
+}
+
+// MARK: - What the Swift app made of every shape of a profile
+
+/// The names of the recorded profiles this crate refuses, where Foundation read them: a nesting
+/// past 127 levels, UTF-16, and a whole number past every integer, which it would write back with
+/// other digits. A person is told the file cannot be edited, and it stays as it is.
+const REFUSED_HERE: [&str; 5] = [
+    "UTF-16",
+    "a line nested deeper than the core reads",
+    "a whole number past every integer",
+    "a whole number past every integer with an exponent",
+    "integers at the edges",
+];
+
+/// Written with the same values and in other bytes: Foundation orders keys outside ASCII by the
+/// whole collation, writes `-0` as `0` and keeps a fraction longer than a double digit for digit.
+const OTHER_BYTES: [&str; 8] = [
+    "Czech and Polish keys",
+    "German keys",
+    "Russian keys with ё",
+    "Greek, CJK and emoji keys",
+    "é composed and decomposed",
+    "minus zero as a whole number",
+    "a fraction longer than a double",
+    "fractions of 18 digits",
+];
+
+/// `Fixtures/GitHook/shapes.json` holds what the Swift app's own editor, through Foundation, made
+/// of 58 profiles for both agents and every action (measured on macOS 27.2), before that editor
+/// was deleted. This crate gives the same state, bytes and refusal but where the lists above say.
+#[test]
+fn every_shape_of_a_profile_is_edited_as_the_swift_app_edited_it() {
+    const SCRIPT: &str =
+        "/ROOT/Agent Watch's Test.app/Contents/Resources/GitProtection/hooks/git-guard.sh";
+    let escaped = |text: &str| {
+        let quoted = serde_json::to_string(text).unwrap();
+        quoted[1..quoted.len() - 1].to_owned()
+    };
+    let command = hook_command("|", AgentSource::Claude);
+    let (launcher, fallback) = command.split_once("'|'").unwrap();
+    let whole = |text: &str| {
+        text.replace("<LAUNCHER>", &escaped(launcher))
+            .replace("<FALLBACK>", &escaped(fallback))
+    };
+    let recorded: Value = serde_json::from_slice(&recorded("", "shapes.json").unwrap()).unwrap();
+    let (mut refused, mut other) = (BTreeSet::new(), BTreeSet::new());
+    for source in SOURCES {
+        let file = format!("/PROFILE/{}", profile_file_name(source));
+        for case in recorded[source.name()].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let before = case["before"].as_str().map(|text| {
+                if case["utf16"] == json!(true) {
+                    let units = std::iter::once(0xFEFF)
+                        .chain(whole(text).encode_utf16().collect::<Vec<_>>());
+                    units.flat_map(u16::to_le_bytes).collect()
+                } else {
+                    whole(text).into_bytes()
+                }
+            });
+            for (action, key) in [
+                (GitHookAction::Status, "status"),
+                (GitHookAction::Install, "install"),
+                (GitHookAction::Remove, "remove"),
+            ] {
+                let label = format!("{source:?} {key} {name}");
+                let said = &case[key];
+                let edit = edit_git_hook(
+                    before.as_deref(),
+                    action,
+                    source,
+                    &hook_command(SCRIPT, source),
+                    |command| is_our_command(command, SCRIPT, source),
+                );
+                let state = |state| match state {
+                    GitHookState::Absent => "absent",
+                    GitHookState::Registered => "registered",
+                    GitHookState::NeedsRepair => "needsRepair",
+                };
+                match edit {
+                    Ok(GitHookEdit::Leave(left)) => {
+                        assert_eq!(said, &json!({ "state": state(left) }), "{label}");
+                    }
+                    Ok(GitHookEdit::Write {
+                        document,
+                        state: left,
+                    }) => {
+                        assert_eq!(said["state"], json!(state(left)), "{label}");
+                        let after = whole(said["after"].as_str().expect(&label));
+                        let bytes = String::from_utf8(profile_bytes(&document).unwrap()).unwrap();
+                        if bytes != after {
+                            other.insert(name.to_owned());
+                            // Two spellings of one letter are one key to Foundation, which lost
+                            // the second; here both come back.
+                            let mut after: Value = serde_json::from_str(&after).unwrap();
+                            if name == "é composed and decomposed" {
+                                assert_eq!(after.get("\u{E9}"), None, "{label}");
+                                after["\u{E9}"] = json!(1);
+                            }
+                            if name == "minus zero as a whole number" {
+                                after["z"] = json!(-0.0);
+                            }
+                            let ours: Value = serde_json::from_str(&bytes).unwrap();
+                            assert_eq!(ours, after, "{label}");
+                        }
+                    }
+                    Err(refusal) => {
+                        let foundation =
+                            "The data couldn’t be read because it isn’t in the correct format.";
+                        if said["failed"] == json!(foundation) {
+                            // Foundation's own sentence did not name the file; this one does.
+                            assert_eq!(refusal, GitHookRefusal::Invalid, "{label}");
+                        } else if said["failed"].is_null() {
+                            assert_eq!(refusal, GitHookRefusal::Invalid, "{label}");
+                            refused.insert(name.to_owned());
+                        } else {
+                            assert_eq!(said["failed"], json!(refusal.text(&file)), "{label}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(refused, REFUSED_HERE.map(str::to_owned).into());
+    assert_eq!(other, OTHER_BYTES.map(str::to_owned).into());
 }

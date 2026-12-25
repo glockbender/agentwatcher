@@ -144,6 +144,16 @@ pub fn powershell_unquoted(word: &str) -> Option<String> {
 /// The plugin folder's name under Claude Code's `skills/`, and the plugin's own name.
 pub const CLAUDE_PLUGIN_NAME: &str = "agent-watch";
 
+/// Where the plugin lies in a folder of Claude's, name by name: Claude Code loads a personal plugin
+/// from `skills/` in whichever folder it was started with.
+pub const CLAUDE_PLUGIN_FOLDER: [&str; 2] = ["skills", CLAUDE_PLUGIN_NAME];
+/// The plugin's manifest and its hooks, inside the plugin's folder.
+pub const CLAUDE_PLUGIN_MANIFEST: [&str; 2] = [".claude-plugin", "plugin.json"];
+pub const CLAUDE_PLUGIN_HOOKS: [&str; 2] = ["hooks", "hooks.json"];
+
+/// Codex's hooks, in whichever folder it was started with.
+pub const CODEX_HOOKS_FILE: &str = "hooks.json";
+
 /// The plugin's `.claude-plugin/plugin.json`, which makes the folder a plugin.
 pub fn claude_plugin_manifest() -> JsonValue {
     JsonValue::object([
@@ -267,7 +277,7 @@ pub fn adding_our_hooks_written_as(
 /// A group left with no entries goes, and an event left with no groups goes with it. Codex
 /// records the trust of a hook by its place (`path:event:group:hook`), so for Codex a group
 /// of ours that has a group of somebody else's after it stays, emptied, and theirs keeps its
-/// index. A group that was empty before is somebody else's and stays.
+/// index: moved, it would have to be approved again (Measured on Codex 0.140). A group that was empty before is somebody else's and stays.
 pub fn removing_our_hooks(document: &JsonValue, source: AgentSource) -> JsonValue {
     let JsonValue::Object(root) = document else {
         return document.clone();

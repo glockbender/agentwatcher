@@ -48,7 +48,7 @@ final class EventDebugLogTests: XCTestCase {
             .appendingPathComponent("AgentWatchLogTests.\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directoryURL) }
 
-        let cap = EventDebugLog.maximumEntryCount
+        let cap = EventLogRules.maximumEntryCount
         let written = cap * 3
         let log = EventDebugLog(directoryURL: directoryURL)
         for index in 0..<written {
@@ -70,7 +70,7 @@ final class EventDebugLogTests: XCTestCase {
             .appendingPathComponent("AgentWatchLogTests.\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directoryURL) }
 
-        let cap = EventDebugLog.maximumEntryCount
+        let cap = EventLogRules.maximumEntryCount
         let written = cap + cap / 4
         let first = EventDebugLog(directoryURL: directoryURL)
         for index in 0..<written {
@@ -188,13 +188,13 @@ final class EventDebugLogTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         let afterFailure = try Data(contentsOf: file)
 
-        for _ in 0..<EventDebugLog.maximumEntryCount { log.append("while waiting") }
+        for _ in 0..<EventLogRules.maximumEntryCount { log.append("while waiting") }
         XCTAssertEqual(try Data(contentsOf: file), afterFailure, "tried again before its turn")
 
         log.append("newest")
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(lines.last, "newest", "the disk works again, so the log should reach it")
-        XCTAssertLessThanOrEqual(lines.count, EventDebugLog.maximumEntryCount + 1)
+        XCTAssertLessThanOrEqual(lines.count, EventLogRules.maximumEntryCount + 1)
     }
 
     /// The red button closes the window past the switch in Settings, which has to hear of it.

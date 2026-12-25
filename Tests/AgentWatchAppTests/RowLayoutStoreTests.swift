@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 @testable import AgentWatchApp
@@ -221,15 +222,17 @@ final class RowLayoutStoreTests: XCTestCase {
         XCTAssertEqual(preferences.flag(forKey: "rowLayout.reservesDismissColumn"), true)
     }
 
-    /// A value of another type, however deep, is no value: it cannot cost the row its parts.
+    /// A value of another type is no value: it cannot cost the row its parts, not even one as deep
+    /// as a settings file may hold. Such a file can still be written.
     func testAValueNestedDeepByHandLeavesThePartsAsWritten() throws {
-        let preferences = try isolatedPreferences()
-        let deep = (0..<200).reduce(JSONValue.string("title")) { inner, _ in .array([inner]) }
-        preferences.replace(["rowLayout.parts": .string("lamp,name,gap"), "rowLayout.nameStyle": deep])
+        let deep = String(repeating: "[", count: 124) + String(repeating: "]", count: 124)
+        let preferences = try isolatedPreferences(
+            holding: #"{"rowLayout.parts": "lamp,name,gap", "rowLayout.nameStyle": \#(deep)}"#)
 
         let layout = RowLayoutStore(preferences: preferences).layout
 
         XCTAssertEqual(layout.parts, [.lamp, .name, .gap])
         XCTAssertEqual(layout.nameStyle, .fallback)
+        XCTAssertNotNil(WidgetSettingsCore.file(holding: preferences.allValues))
     }
 }

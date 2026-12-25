@@ -10,25 +10,18 @@ import AppKit
 ///
 /// The rules are the Rust core's (`ThemeStoreCore`): which files are themes and under which
 /// names, which theme is in use, what may be saved, deleted and imported, which file a theme
-/// goes into and what the settings file gets. This store lists the folder, reads and writes the
-/// files, and keeps its own reading of each theme: a file is a theme when both readers take it.
+/// goes into and what the settings file gets — and so is what a file says. This store lists the
+/// folder and reads and writes the files' bytes.
 final class ThemeStore: PreferenceDefaults {
 
     enum Problem: Error, LocalizedError, Equatable {
-        case noFolder
-        case unreadable(String)
-        case nameTaken(String)
-        case emptyName
-        case builtIn
+        /// The core's words for why it cannot be done.
+        case refused(String)
         case unanswered
 
         var errorDescription: String? {
             switch self {
-            case .noFolder: "There is no folder to keep themes in."
-            case let .unreadable(reason): "Not a theme: \(reason)"
-            case let .nameTaken(name): "A theme called “\(name)” already exists."
-            case .emptyName: "A theme needs a name."
-            case .builtIn: "The built-in theme cannot be changed; edit a copy of it."
+            case let .refused(sentence): sentence
             case .unanswered: "Agent Watch could not work this out. Quitting and reopening it may help."
             }
         }
@@ -124,10 +117,8 @@ final class ThemeStore: PreferenceDefaults {
         theme.look(dark: isDark)
     }
 
-    /// What the widget's text is drawn for (`WidgetMaterial.textBackground`).
     @MainActor var textBackground: WidgetBackground {
-        let look = look
-        return look.widgetMaterial.drawn.textBackground(for: look, dark: isDark)
+        look.textBackground(dark: isDark)
     }
 
     func select(_ theme: WidgetTheme) {
@@ -177,29 +168,17 @@ final class ThemeStore: PreferenceDefaults {
                 refused.append((file.lastPathComponent, error.localizedDescription))
             }
         }
-        guard let loaded = ThemeStoreCore.load(files: read.map { ($0.key, $0.value.data) }) else {
+        guard let loaded = ThemeStoreCore.load(files: read.map { ($0.key, $0.value.data) }, as: WidgetTheme.self)
+        else {
             refused.append(("Themes", Problem.unanswered.localizedDescription))
             themes = [.standard]
             return
         }
-        var found: [WidgetTheme] = [.standard]
-        for theme in loaded.themes {
-            guard let file = read[theme.file] else { continue }
-            do {
-                var decoded = try Self.decode(file.data)
-                decoded.name = theme.name
-                found.append(decoded)
-                files[theme.name] = file.url
-            } catch {
-                refused.append((theme.file, error.localizedDescription))
-            }
+        for loaded in loaded.themes {
+            files[loaded.theme.name] = read[loaded.file]?.url
         }
-        for problem in loaded.problems {
-            // Foundation's sentence where this app's reading refuses the file too.
-            let reason = read[problem.file].flatMap { Self.refusal(of: $0.data) }
-            refused.append((problem.file, reason ?? problem.refusal.sentence))
-        }
-        themes = found
+        refused += loaded.problems.map { ($0.file, $0.refusal.sentence) }
+        themes = [.standard] + loaded.themes.map(\.theme)
     }
 
     // MARK: - Making and changing themes
@@ -219,7 +198,7 @@ final class ThemeStore: PreferenceDefaults {
 
     /// A new theme with these colours, under a name nobody has taken, in use at once.
     @discardableResult
-    func create(from source: WidgetTheme = .standard, named name: String = "New Theme") throws -> WidgetTheme {
+    func create(from source: WidgetTheme = .standard, named name: String? = nil) throws -> WidgetTheme {
         guard let free = ThemeStoreCore.newName(name, shelf: shelf()) else {
             throw Problem.unanswered
         }
@@ -315,21 +294,14 @@ final class ThemeStore: PreferenceDefaults {
     /// in use. Read by the same rules as the folder, so what imports is what would load.
     @discardableResult
     func importTheme(from url: URL) throws -> WidgetTheme {
-        let data: Data
-        let theme: WidgetTheme
-        do {
-            data = try Data(contentsOf: url)
-            theme = try Self.decode(data)
-        } catch {
-            throw Problem.unreadable(error.localizedDescription)
-        }
-        guard let answer = ThemeStoreCore.importName(of: data, shelf: shelf()) else {
+        let data = try Data(contentsOf: url)
+        guard let answer = ThemeStoreCore.imported(data, shelf: shelf()) else {
             throw Problem.unanswered
         }
-        guard answer.problem == nil, let name = answer.name else {
-            throw Self.problem(answer)
+        guard let theme = answer.theme else {
+            throw answer.sentence.map(Problem.refused) ?? .unanswered
         }
-        return try add(theme, named: name)
+        return try add(theme, named: theme.name)
     }
 
     /// The theme as a file somebody else can import.
@@ -337,26 +309,13 @@ final class ThemeStore: PreferenceDefaults {
         try Self.encode(theme).write(to: url, options: .atomic)
     }
 
-    /// Why this app's reading refuses `data`, or `nil` when it takes it.
-    private static func refusal(of data: Data) -> String? {
-        do {
-            _ = try decode(data)
-            return nil
-        } catch {
-            return error.localizedDescription
-        }
+    /// A refusal of the core's.
+    private static func problem(_ answer: ThemeStoreCore.Outcome) -> Problem {
+        answer.sentence.map(Problem.refused) ?? .unanswered
     }
 
-    /// A refusal of the core's in this store's words.
-    private static func problem(_ answer: ThemeStoreCore.Outcome) -> Problem {
-        switch answer.problem {
-        case "noFolder": .noFolder
-        case "unreadable": .unreadable(answer.refusal?.sentence ?? "")
-        case "nameTaken": .nameTaken(answer.name ?? "")
-        case "emptyName": .emptyName
-        case "builtIn": .builtIn
-        default: .unanswered
-        }
+    private static func noFolder() -> Problem {
+        ThemeStoreCore.noFolder().map(Problem.refused) ?? .unanswered
     }
 
     // MARK: - Files
@@ -366,7 +325,7 @@ final class ThemeStore: PreferenceDefaults {
     /// all, so a file the core offers that is there is offered back as taken.
     private func target(for name: String, over old: URL?) throws -> ThemeStoreCore.Target {
         guard let folder else {
-            throw Problem.noFolder
+            throw Self.noFolder()
         }
         var taken: [String] = []
         while true {
@@ -389,7 +348,7 @@ final class ThemeStore: PreferenceDefaults {
     /// the same theme, so it goes for good rather than to the Trash.
     private func write(_ theme: WidgetTheme, to target: ThemeStoreCore.Target) throws -> URL {
         guard let folder else {
-            throw Problem.noFolder
+            throw Self.noFolder()
         }
         let url = folder.appendingPathComponent(target.file)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -398,10 +357,6 @@ final class ThemeStore: PreferenceDefaults {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(removes))
         }
         return url
-    }
-
-    static func decode(_ data: Data) throws -> WidgetTheme {
-        try JSONDecoder().decode(WidgetTheme.self, from: data)
     }
 
     /// The theme's file as the core writes it (`theme_file`). A core that does not answer leaves

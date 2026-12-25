@@ -647,8 +647,13 @@ pub fn shown<'a>(
 ) -> Vec<&'a SessionSnapshot> {
     sessions
         .into_iter()
-        .filter(|session| including_headless_runs || !session.is_headless_run())
+        .filter(|session| is_shown(session, including_headless_runs))
         .collect()
+}
+
+/// Whether a person is shown this session.
+pub fn is_shown(session: &SessionSnapshot, including_headless_runs: bool) -> bool {
+    including_headless_runs || !session.is_headless_run()
 }
 
 /// How many sessions are in each of the four states a person acts on.

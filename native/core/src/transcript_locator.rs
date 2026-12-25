@@ -25,6 +25,10 @@ use crate::wire::AgentSource;
 /// sessions folder. Measured on 0.162.0-alpha.2 inside ChatGPT.app 26.1002.52244.
 pub const CODEX_ARCHIVE_NAME: &str = "archived_sessions";
 
+/// How many of a root's newest day folders may hold the file of a subagent that asks now: today's,
+/// and yesterday's for one started before midnight.
+pub const NEWEST_DAYS: usize = 2;
+
 /// Where Codex keeps the name of every thread, one short record each, beside the sessions
 /// folder rather than inside it.
 pub const CODEX_THREAD_INDEX_NAME: &str = "session_index.jsonl";

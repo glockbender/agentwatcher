@@ -57,17 +57,6 @@ final class ToolingReportTests: XCTestCase {
         XCTAssertTrue(steps.contains { $0.contains("trust") }, "Codex fires nothing until it is told to trust")
     }
 
-    /// Installing over a broken installation repairs it, so the press says so rather than
-    /// offering to install what is already there.
-    func testThePressSaysWhatItWillDoRatherThanAlwaysSayingInstall() {
-        XCTAssertEqual(ToolingRules.hookActionTitle(state: .absent), "Install")
-        XCTAssertEqual(ToolingRules.hookActionTitle(state: .installed), "Remove")
-        XCTAssertEqual(ToolingRules.hookActionTitle(state: .unheard), "Remove")
-        XCTAssertEqual(ToolingRules.hookActionTitle(state: .incomplete(missing: ["Stop"])), "Repair")
-        XCTAssertEqual(ToolingRules.hookActionTitle(state: .stale(senderPaths: ["/gone"])), "Point at this build")
-        XCTAssertNil(ToolingRules.hookActionTitle(state: .unreadable))
-    }
-
     /// A listed folder gets a row of its own, named by the folder, with the press any hooks
     /// row has and one more: taking the folder off the list. And every agent says where to add
     /// one, because nothing else on the page would tell a person that an agent can have two.

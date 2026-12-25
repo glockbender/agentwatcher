@@ -1383,6 +1383,12 @@ impl SessionStateEngine {
         &self.remembered_waits
     }
 
+    /// Gives up the remembered waits whose session's transcript no read was started for: nothing
+    /// was read, so nothing is claimed.
+    pub fn give_up_unread_waits(&mut self, read: &BTreeSet<String>) {
+        self.remembered_waits.retain(|id, _| read.contains(id));
+    }
+
     /// Puts back a wait that was remembered, once the session's own transcript has answered
     /// for it — or drops it when nothing can.
     ///

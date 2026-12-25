@@ -50,7 +50,7 @@ enum AgentIcon {
     }
 
     static func name(for source: AgentSource) -> String {
-        source == .claude ? "Claude Code" : "Codex"
+        SettingsWords.current.agents[source.rawValue]?.name ?? ""
     }
 
     private static func applicationIcon(for source: AgentSource) -> NSImage? {
@@ -85,7 +85,7 @@ enum ActivityIcon {
     static func image(for kind: ActivityKind) -> NSImage? {
         let image = NSImage(
             systemSymbolName: symbolName(for: kind),
-            accessibilityDescription: name(for: kind, count: 1)
+            accessibilityDescription: SettingsWords.current.activities[kind.rawValue]
         )
         image?.isTemplate = true
         return image
@@ -103,29 +103,6 @@ enum ActivityIcon {
         case .advisor: "lightbulb"
         case .elicitation: "questionmark.bubble"
         case .tool: "wrench.and.screwdriver.fill"
-        }
-    }
-
-    /// A count and what it counts, for the hover card: `2 shell commands`. The number is in
-    /// it because the number beside the symbol is exactly what raises the question.
-    ///
-    /// The card puts "waiting on" in front of the whole list, once — see the core's `activities_text`.
-    ///
-    /// Compaction is the one entry with no number, for the same reason the row shows none: a
-    /// session compacts one context at a time, so the digit never varies and `1 compacting
-    /// context` only read as broken English.
-    nonisolated static func name(for kind: ActivityKind, count: Int) -> String {
-        switch kind {
-        // No number, for the same reason compaction has none: the turn waits on one advisor
-        // call at a time, so the digit would never vary.
-        case .advisor: "asking the advisor"
-        case .compaction: "compacting context"
-        // No number either: the main thread is asked one thing at a time.
-        case .elicitation: "your answer to an MCP server"
-        case .subagent: "\(count) \(count == 1 ? "subagent" : "subagents")"
-        case .shell: "\(count) \(count == 1 ? "shell command" : "shell commands")"
-        case .backgroundTask: "\(count) \(count == 1 ? "background task" : "background tasks")"
-        case .tool: "\(count) \(count == 1 ? "tool call" : "tool calls")"
         }
     }
 }

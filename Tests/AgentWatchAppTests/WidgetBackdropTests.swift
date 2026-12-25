@@ -13,15 +13,14 @@ final class WidgetBackdropTests: XCTestCase {
     /// On glass the desktop is behind the text, so the text follows the mode; on the others it
     /// is drawn for the theme's own colour.
     func testTextOnGlassFollowsTheModeAndElsewhereTheThemesColour() {
-        let look = WidgetTheme.standard.dark
-        let theme = look.widgetBackground
-        for material in [WidgetMaterial.glass, .clearGlass] {
-            XCTAssertEqual(material.textBackground(for: look, dark: true), .graphite, material.rawValue)
-            XCTAssertEqual(material.textBackground(for: look, dark: false), .pearl, material.rawValue)
-        }
-        for material in [WidgetMaterial.frosted, .solid] {
-            XCTAssertEqual(material.textBackground(for: look, dark: true), theme, material.rawValue)
-            XCTAssertEqual(material.textBackground(for: look, dark: false), theme, material.rawValue)
+        for material in WidgetMaterial.allCases {
+            var look = WidgetTheme.standard.dark
+            look.widgetMaterial = material
+            let onGlass = material.drawn.needsLiquidGlass
+            XCTAssertEqual(
+                look.textBackground(dark: true), onGlass ? .graphite : look.widgetBackground, material.rawValue)
+            XCTAssertEqual(
+                look.textBackground(dark: false), onGlass ? .pearl : look.widgetBackground, material.rawValue)
         }
     }
 

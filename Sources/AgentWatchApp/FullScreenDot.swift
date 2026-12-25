@@ -215,7 +215,7 @@ final class WaitingBeaconMenu: NSMenu, NSMenuDelegate {
         reset.action = #selector(resetChosen)
         addItem(reset)
         let configure = addItem(
-            withTitle: "Waiting Beacon Settings…", action: #selector(settingsChosen), keyEquivalent: "")
+            withTitle: CatalogCore.words.beaconSettings, action: #selector(settingsChosen), keyEquivalent: "")
         configure.target = self
         menuNeedsUpdate(self)
     }
@@ -225,7 +225,7 @@ final class WaitingBeaconMenu: NSMenu, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         reset.isEnabled = canReset()
-        reset.title = reset.isEnabled ? "Reset Beacon" : "Reset Beacon: No Codex Questions"
+        reset.title = reset.isEnabled ? CatalogCore.words.resetBeacon : CatalogCore.words.nothingToReset
     }
 
     @objc private func resetChosen() { onReset() }
@@ -236,10 +236,10 @@ final class WaitingBeaconMenu: NSMenu, NSMenuDelegate {
 /// A native button so the whole target can be clicked on the first press or activated with VoiceOver.
 @MainActor
 final class WaitingBeaconButton: NSButton {
-    static let side: CGFloat = 44
+    static let side = CGFloat(WindowConstants.current.beaconSide)
     private let orbit = CALayer()
     private let light = CALayer()
-    private(set) var diameter: CGFloat = WidgetTheme.Timing.Dot().ringDiameter
+    private(set) var diameter: CGFloat = WidgetTheme.standard.timing.dot.ringDiameter
     private let openWaiting: (NSScreen?) -> Void
 
     init(menu: NSMenu? = nil, openWaiting: @escaping (NSScreen?) -> Void) {

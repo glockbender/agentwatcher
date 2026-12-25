@@ -1,9 +1,7 @@
 //! Which session a process's memory and processor time belong to, and how the time becomes a
 //! load.
 //!
-//! The cases of `ResourceAttributionTests` on the Swift side, under the same names, and the
-//! rules those leave open; which case has no pair there is listed in
-//! `docs/rust-core-plan.md`. The rules are listed on `resource_attribution`.
+//! The rules are listed on `resource_attribution`.
 
 mod support;
 

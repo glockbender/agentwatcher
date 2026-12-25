@@ -8,7 +8,7 @@
 //! What the hook process says to the app: the request (`wire`), the JSON it carries (`json`),
 //! the names of the hooks (`hook_event`) and the redaction every payload goes through before
 //! it crosses (`capture`, ADR-0001). The Swift app asks this crate and keeps no copy of its rules
-//! (ADR-0071); the few still on both sides are listed in `docs/rust-core-plan.md`, and the files
+//! (ADR-0071); what each app still decides alone is listed in `docs/rust-core-shells.md`, and the files
 //! under `Fixtures` keep them from drifting apart.
 //!
 //! `request` is what a sender is given to send: a request that cannot be built without the
@@ -39,7 +39,9 @@
 //! working copies from what Git answered: which belong to whom, what speaks against touching
 //! them, and which folder a chat works in. `agent_install` is what the app writes into each
 //! agent's configuration and what it reads back out of it, and `git_hook_profile` where Git
-//! protection's hook goes in an agent's profile.
+//! protection's hook goes in an agent's profile. `tooling_changes` is what a press on a folder's
+//! hooks comes to and `listed_folders` what adding or forgetting a folder does. `git_command` is how
+//! Git is called and `git_preview` what it is asked about a branch.
 //!
 //! `settings_file` reads the settings file as a table of values, and `widget_settings` says
 //! what the keys of the widget, the menu, the resources and the update check in it mean;
@@ -113,8 +115,10 @@
 
 pub mod agent_folders;
 pub mod agent_install;
+mod agent_install_bridge;
 pub mod agents_heard;
 pub mod background_session;
+mod background_session_bridge;
 pub mod byte_count;
 mod calendar;
 pub mod capture;
@@ -142,14 +146,20 @@ pub mod file_names;
 mod foreign_json;
 pub mod freshness;
 pub mod geometry;
+pub mod git_command;
+mod git_command_bridge;
 mod git_hook_bridge;
+pub mod git_hook_macos;
 pub mod git_hook_profile;
+pub mod git_preview;
 pub mod git_rules;
+mod git_rules_bridge;
 mod heard_bridge;
 pub mod history;
 pub mod history_store;
 pub mod hook_event;
 pub mod json;
+pub mod listed_folders;
 mod memory_bridge;
 pub mod memory_files;
 pub mod menu;
@@ -160,6 +170,7 @@ pub mod ordering;
 mod page_words_bridge;
 pub mod presence;
 pub mod process;
+mod process_search_bridge;
 pub mod project_catalog;
 pub mod read_schedule;
 pub mod record_watch;
@@ -171,18 +182,26 @@ pub mod resource_attribution;
 mod resource_bridge;
 pub mod resource_figures;
 pub mod resource_history;
+mod resource_history_bridge;
 pub mod resource_monitor;
+pub mod resource_sampler;
+mod resource_sampler_bridge;
 pub mod resources;
 pub mod resources_page;
 mod row_bridge;
 pub mod session;
+mod session_bridge;
 pub mod session_description;
+mod session_facts_bridge;
+mod session_files_bridge;
 pub mod session_reach;
 mod settings_bridge;
 pub mod settings_file;
 pub mod settings_pages;
 pub mod settings_window;
 mod settings_window_bridge;
+pub mod setup_guide;
+mod setup_guide_bridge;
 pub mod silence;
 mod spelling;
 mod supervisor_bridge;
@@ -199,6 +218,7 @@ pub mod theme_store;
 mod theme_store_bridge;
 pub mod time;
 mod tooling_bridge;
+pub mod tooling_changes;
 pub mod tooling_page;
 pub mod tooling_text;
 pub mod transcript;
@@ -210,6 +230,7 @@ pub mod transcript_watch;
 mod transcript_watch_bridge;
 pub mod transcript_watcher;
 mod transcript_watcher_bridge;
+mod update_bridge;
 pub mod usage;
 pub mod usage_profiles;
 pub mod virtual_key_shortcut;
@@ -226,6 +247,7 @@ pub mod widget_text;
 mod window_bridge;
 pub mod wire;
 pub mod working_copies;
+mod working_copies_bridge;
 pub mod working_copies_page;
 
 pub use capture::{HookCaptureError, Redacted, label_for_raw_identifier, redact};

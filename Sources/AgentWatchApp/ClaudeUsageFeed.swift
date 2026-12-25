@@ -15,7 +15,7 @@ import Foundation
 @MainActor
 final class ClaudeUsageFeed {
     /// One run: what Claude Code replied, or `nil` when nothing usable came back in time.
-    typealias Ask = @Sendable () -> ClaudeUsageSnapshot.Reply?
+    typealias Ask = @Sendable () -> ClaudeUsageReply?
 
     private let configFile: URL
     private let modificationDate: @Sendable (URL) -> Date?
@@ -91,12 +91,10 @@ final class ClaudeUsageFeed {
             var limits: AgentUsageLimits?
             var settled = modified
             if let modified, modified != lastRead {
-                let data = readFile(file)
-                limits = data.flatMap { Self.limits(inConfigFile: $0, now: moment) }
-                // A file caught mid-write is read again on the next sweep; a whole file that
-                // holds nothing usable is not, until it changes.
-                let isWhole = data.map { (try? JSONSerialization.jsonObject(with: $0)) != nil } ?? false
-                if !isWhole {
+                let read = readFile(file).flatMap { ClaudeUsageCore.configFile($0, now: moment) }
+                limits = read?.limits
+                // Read again on the next sweep, though the file may not change by then.
+                if read?.isWhole != true {
                     settled = lastRead
                 }
             }
@@ -138,28 +136,14 @@ final class ClaudeUsageFeed {
                 switch reply {
                 case let .limits(limits)?:
                     deliver(limits)
-                case .noPlanLimits?, .refused?, .unknownShape?:
-                    // Asking again cannot help: the sign-in has no plan limits, or this Claude
-                    // Code does not know the request or answers it in a shape the app cannot
-                    // read. A restart asks once more.
-                    self.policy.stop()
-                case .unavailableNow?, .unrecognised?, nil:
-                    break
+                case .endsAsking?: self.policy.stop()
+                case .notThisTime?, .unrecognised?, nil: break
                 }
             }
         }
     }
 
     // MARK: - Rules
-
-    /// The limits in the file, as the core reads them (`claude_usage`); Foundation's reading when
-    /// the core does not read the bytes as JSON — a line nested deeper than the core reads would
-    /// otherwise cost the snapshot until the file changes, and every limit would wait for a run.
-    /// `ClaudeUsageRulesTests` holds the two equal.
-    nonisolated static func limits(inConfigFile data: Data, now: Date) -> AgentUsageLimits? {
-        ClaudeUsageCore.limits(inConfigFile: data, now: now)
-            ?? ClaudeUsageSnapshot.limits(inConfigFile: data, now: now)
-    }
 
     /// Whether to start Claude Code now, as the core decides; no run without its answer.
     static func shouldProbe(

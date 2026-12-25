@@ -133,7 +133,7 @@ final class ThemeMotionTests: XCTestCase {
         let halfway = try alpha(of: XCTUnwrap(MenuMarkAnimator.frame(of: style, attention: .needsPerson, at: 11)))
 
         XCTAssertEqual(start, 1, accuracy: 0.02)
-        XCTAssertEqual(halfway, 1 - SessionAttention.needsPerson.breathDepth, accuracy: 0.05)
+        XCTAssertEqual(halfway, 1 - ThemeInUse.breathDepth(of: .needsPerson), accuracy: 0.05)
     }
 
     /// The menu's marks move only while it is open, only when the theme asks, and stop when it

@@ -17,9 +17,7 @@ use crate::Moment;
 use crate::memory_files::{SessionRecord, clamped_moment, file_seconds, moment_at};
 use crate::ordering::{SessionBlock, SessionOrder};
 use crate::row_bridge::Template;
-use crate::session::ActivityKind;
-use crate::session::SessionAttention;
-use crate::session::SessionPhase;
+use crate::session::{ActivityKind, MonitoringFault, SessionAttention, SessionPhase};
 use crate::settings_pages::{self, SIDEBAR, SettingsHistory, SettingsPage};
 use crate::settings_window::{
     ORDER_DEMO_SCRIPT, OrderDemo, activity_settings_name, block_explanation, block_title,
@@ -28,10 +26,21 @@ use crate::settings_window::{
     part_variant_titles, parts_from_listed, parts_switching, sample_session, synced_listed_parts,
     variant_index,
 };
+use crate::theme::{phase_explanation, phase_settings_name};
 use crate::theme_editor::corner_title;
+use crate::virtual_key_shortcut;
+use crate::widget_card::{
+    monitoring_fault_summary, transcript_interval_title, transcript_reading_summary,
+};
 use crate::widget_row::RowLayout;
 use crate::widget_row::RowPart;
-use crate::widget_settings::WaitingBeaconScope;
+use crate::widget_settings::{
+    ClosedSessionRetention, MENU_SESSIONS_BEFORE_SCROLLING, MenuBarIconStyle,
+    OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, WaitingBeaconScope,
+    offered_scales,
+};
+use crate::widget_text::activity_name;
+use crate::wire::AgentSource;
 
 #[derive(Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
@@ -91,8 +100,25 @@ pub(crate) enum Rule {
     SampleSession { id: String, phase: String },
     /// The Appearance page's sample rows: each session, and whether its row offers the `×`.
     SamplePhases,
+    /// The Widget and Rows pages' sample rows: the same session at work and finished.
+    SamplePair,
     /// A size on offer as the Appearance page's list names it.
     ScaleTitle { scale: f64 },
+    /// What happens to a closed session, as the General page's list names it; `0` keeps it.
+    RetentionTitle { seconds: f64 },
+    /// How often transcripts may be read, as the General page's list names it; none is never.
+    TranscriptIntervalTitle {
+        #[serde(default)]
+        interval: Option<f64>,
+    },
+    /// The General page's line about whether reading is happening at all.
+    #[serde(rename_all = "camelCase")]
+    TranscriptSummary {
+        #[serde(default)]
+        interval: Option<f64>,
+        is_reading: bool,
+        faulted: usize,
+    },
     /// A list of `count` items with the one at `from` dragged to `at`, as the items' places in
     /// the list before the drag: one rule for the Rows page and the Order page.
     Moving {
@@ -195,18 +221,13 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::OrderDemoStart { now } => demo_value(&OrderDemo::new(clamped_moment(now)?))?,
         Rule::OrderDemoAdvance { demo, step_seconds } => advanced(demo, step_seconds)?,
         Rule::OrderDemoPlays { order } => json!(OrderDemo::plays(SessionOrder::named(&order)?)),
-        Rule::OrderDefaults => {
-            let [order, blocks] = crate::settings_window::restore_order_defaults();
-            json!({
-                "order": serde_json::to_value(&order.value).ok()?,
-                "blocks": serde_json::to_value(&blocks.value).ok()?,
-            })
-        }
+        Rule::OrderDefaults => order_defaults()?,
         Rule::SampleSession { id, phase } => serde_json::to_value(SessionRecord::of(
             &sample_session(&id, SessionPhase::named(&phase)?),
         )?)
         .ok()?,
-        Rule::SamplePhases => sample_phases()?,
+        Rule::SamplePhases => sample_rows(&crate::settings_window::sample_phases())?,
+        Rule::SamplePair => sample_rows(&crate::settings_window::sample_pair())?,
         Rule::ScaleTitle { scale } => {
             // Swift's `Int()` stops on a size that is not a number; the core refuses it.
             if !scale.is_finite() {
@@ -214,6 +235,15 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             }
             json!(settings_pages::appearance::scale_title(scale))
         }
+        Rule::RetentionTitle { seconds } => {
+            json!(ClosedSessionRetention::from_seconds(seconds).title())
+        }
+        Rule::TranscriptIntervalTitle { interval } => json!(transcript_interval_title(interval)),
+        Rule::TranscriptSummary {
+            interval,
+            is_reading,
+            faulted,
+        } => json!(transcript_reading_summary(interval, is_reading, faulted)),
         Rule::Caption {
             order,
             step_seconds,
@@ -240,12 +270,21 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
     })
 }
 
-/// The Appearance page's sample rows, each with whether its row offers the `×`.
-fn sample_phases() -> Option<Value> {
+/// What the Order page's reset writes, by setting.
+fn order_defaults() -> Option<Value> {
+    let [order, blocks] = crate::settings_window::restore_order_defaults();
+    Some(json!({
+        "order": serde_json::to_value(&order.value).ok()?,
+        "blocks": serde_json::to_value(&blocks.value).ok()?,
+    }))
+}
+
+/// A page's sample rows, each with whether its row offers the `×`.
+fn sample_rows(rows: &[(crate::SessionSnapshot, bool)]) -> Option<Value> {
     let mut samples = Vec::new();
-    for (session, offers_dismiss) in crate::settings_window::sample_phases() {
+    for (session, offers_dismiss) in rows {
         samples.push(json!({
-            "session": serde_json::to_value(SessionRecord::of(&session)?).ok()?,
+            "session": serde_json::to_value(SessionRecord::of(session)?).ok()?,
             "offersDismiss": offers_dismiss,
         }));
     }
@@ -497,31 +536,120 @@ fn words() -> Value {
         ("blocks".to_owned(), json!(blocks)),
         ("beaconScopes".to_owned(), json!(scopes)),
         ("corners".to_owned(), json!(corners)),
+        ("phases".to_owned(), phases()),
+        ("faults".to_owned(), faults()),
+        ("activities".to_owned(), activities()),
+        ("agents".to_owned(), agents()),
+        ("iconStyles".to_owned(), icon_styles()),
+        ("choices".to_owned(), choices()),
     ]);
     words
+}
+
+/// Each phase as a place that sets it up names it, and when it happens.
+fn phases() -> Value {
+    let phases: Map<String, Value> = SessionPhase::ALL
+        .into_iter()
+        .map(|phase| {
+            (
+                phase.name().to_owned(),
+                json!({ "title": phase_settings_name(phase), "explanation": phase_explanation(phase) }),
+            )
+        })
+        .collect();
+    json!(phases)
+}
+
+/// Each monitoring fault in three words.
+fn faults() -> Value {
+    let faults: Map<String, Value> = MonitoringFault::ALL
+        .into_iter()
+        .map(|fault| {
+            (
+                fault.name().to_owned(),
+                json!(monitoring_fault_summary(fault)),
+            )
+        })
+        .collect();
+    json!(faults)
+}
+
+/// One of each kind of work, for the symbol that stands for it.
+fn activities() -> Value {
+    let activities: Map<String, Value> = ActivityKind::ALL
+        .into_iter()
+        .map(|kind| (kind.name().to_owned(), json!(activity_name(kind, 1))))
+        .collect();
+    json!(activities)
+}
+
+/// Each agent's full name, and its name in one word.
+fn agents() -> Value {
+    let agents: Map<String, Value> = AgentSource::ALL
+        .into_iter()
+        .map(|source| {
+            (
+                source.name().to_owned(),
+                json!({ "name": source.shown_name(), "short": source.short_name() }),
+            )
+        })
+        .collect();
+    json!(agents)
+}
+
+/// The menu bar icon's styles, in the order they are offered.
+fn icon_styles() -> Value {
+    json!(
+        MenuBarIconStyle::ALL
+            .into_iter()
+            .map(|style| json!({ "name": style.name(), "title": style.title() }))
+            .collect::<Vec<_>>()
+    )
+}
+
+/// The values the settings offer, in the order their lists show them.
+fn choices() -> Value {
+    json!({
+        "retentions": OFFERED_CLOSED_SESSION_RETENTIONS.map(ClosedSessionRetention::seconds),
+        "transcriptIntervals": OFFERED_TRANSCRIPT_POLL_INTERVALS,
+        "scales": offered_scales(),
+        "menuSessionsFrom": MENU_SESSIONS_BEFORE_SCROLLING.start(),
+        "menuSessionsThrough": MENU_SESSIONS_BEFORE_SCROLLING.end(),
+    })
+}
+
+fn general_words() -> Value {
+    use settings_pages::general;
+    json!({
+        "widget": general::WIDGET,
+        "showWidget": general::SHOW_WIDGET,
+        "lockPosition": general::LOCK_POSITION,
+        "lockPositionHelp": general::LOCK_POSITION_HELP,
+        "lockSize": general::LOCK_SIZE,
+        "lockSizeHelp": general::LOCK_SIZE_HELP,
+        "resetPosition": general::RESET_POSITION,
+        "resetSize": general::RESET_SIZE,
+        "headlessRuns": general::HEADLESS_RUNS,
+        "showHeadlessRuns": general::SHOW_HEADLESS_RUNS,
+        "headlessRunsFootnote": general::HEADLESS_RUNS_FOOTNOTE,
+        "closedSessions": general::CLOSED_SESSIONS,
+        "transcripts": general::TRANSCRIPTS,
+        "readTranscripts": general::READ_TRANSCRIPTS,
+        "updates": general::UPDATES,
+        "version": general::VERSION,
+        "developmentBuild": general::DEVELOPMENT_BUILD,
+        "checkNow": general::CHECK_NOW,
+        "checkAutomatically": general::CHECK_AUTOMATICALLY,
+    })
 }
 
 /// The words each page says beside its settings' own titles.
 fn page_words() -> Value {
     use settings_pages::{
-        IconHome, appearance, general, menu_bar, order, rows, timing, waiting_beacon, widget,
+        IconHome, appearance, menu_bar, order, rows, themes, timing, waiting_beacon, widget,
     };
     json!({
-        "general": {
-            "showWidget": general::SHOW_WIDGET,
-            "lockPosition": general::LOCK_POSITION,
-            "lockPositionHelp": general::LOCK_POSITION_HELP,
-            "lockSize": general::LOCK_SIZE,
-            "lockSizeHelp": general::LOCK_SIZE_HELP,
-            "resetPosition": general::RESET_POSITION,
-            "resetSize": general::RESET_SIZE,
-            "headlessRuns": general::HEADLESS_RUNS,
-            "showHeadlessRuns": general::SHOW_HEADLESS_RUNS,
-            "headlessRunsFootnote": general::HEADLESS_RUNS_FOOTNOTE,
-            "closedSessions": general::CLOSED_SESSIONS,
-            "transcripts": general::TRANSCRIPTS,
-            "readTranscripts": general::READ_TRANSCRIPTS,
-        },
+        "general": general_words(),
         "rows": {
             "parts": rows::PARTS,
             "partsHint": rows::PARTS_HINT,
@@ -569,6 +697,26 @@ fn page_words() -> Value {
             "machineResources": menu_bar::MACHINE_RESOURCES,
             "resourcesDetail": menu_bar::RESOURCES_DETAIL,
             "beaconDetail": menu_bar::BEACON_DETAIL,
+        },
+        "yourThemes": {
+            "title": themes::YOUR_THEMES,
+            "noneYet": themes::NONE_YET,
+            "inUse": themes::IN_USE,
+            "edit": themes::EDIT,
+            "duplicate": themes::DUPLICATE,
+            "export": themes::EXPORT,
+            "delete": themes::DELETE,
+            "import": themes::IMPORT,
+            "newTheme": themes::NEW_THEME,
+            "showFolder": themes::SHOW_FOLDER,
+        },
+        // What a shortcut may be made of, and how it stands, is each system's own to say.
+        "shortcut": {
+            "title": virtual_key_shortcut::SECTION_TITLE,
+            "row": virtual_key_shortcut::ROW_TITLE,
+            "clear": virtual_key_shortcut::CLEAR_TITLE,
+            "empty": virtual_key_shortcut::EMPTY_RECORDER,
+            "recording": virtual_key_shortcut::RECORDING_RECORDER,
         },
         // Its widget draws the outline the timing hint names.
         "theme": theme_words(),
@@ -657,6 +805,47 @@ mod tests {
         assert_eq!(words["blocks"]["closed"]["title"], "Closed");
         assert_eq!(words["beaconScopes"]["allModes"], "All modes");
         assert_eq!(words["corners"]["right"], "Top right");
+        let phases = words["phases"].as_object();
+        assert_eq!(phases.map(Map::len), Some(SessionPhase::ALL.len()));
+        let faults = words["faults"].as_object();
+        assert_eq!(faults.map(Map::len), Some(MonitoringFault::ALL.len()));
+        assert_eq!(
+            words["agents"],
+            json!({ "claude": { "name": "Claude Code", "short": "Claude" },
+                "codex": { "name": "Codex", "short": "Codex" } })
+        );
+        assert_eq!(
+            words["iconStyles"],
+            json!([{ "name": "sphere", "title": "Sphere" }, { "name": "counts", "title": "Counts" }])
+        );
+    }
+
+    #[test]
+    fn the_choices_are_the_settings_files_and_each_has_a_name() {
+        let choices = choices();
+        assert_eq!(choices["retentions"], json!([120.0, 600.0, 0.0]));
+        assert_eq!(
+            choices["transcriptIntervals"],
+            json!([3.0, 5.0, 10.0, null])
+        );
+        assert_eq!(choices["scales"][0], 0.5);
+        assert_eq!(choices["scales"][30], 2.0);
+        assert_eq!(choices["menuSessionsFrom"], 3);
+        assert_eq!(choices["menuSessionsThrough"], 20);
+        let title_of = |seconds| answer(Rule::RetentionTitle { seconds });
+        let titles: BTreeSet<String> = [120.0, 600.0, 0.0]
+            .into_iter()
+            .filter_map(|seconds| title_of(seconds)?.as_str().map(str::to_owned))
+            .collect();
+        assert_eq!(titles.len(), 3);
+        assert_eq!(
+            answer(Rule::TranscriptSummary {
+                interval: None,
+                is_reading: false,
+                faulted: 0
+            }),
+            Some(json!(transcript_reading_summary(None, false, 0)))
+        );
     }
 
     fn template(layout: &RowLayout) -> Template {
@@ -998,6 +1187,24 @@ mod tests {
                 .collect();
             assert_eq!(asked, Value::Object(writes));
         }
+    }
+
+    #[test]
+    fn the_pair_is_one_session_at_work_and_finished() {
+        let rows = answer(Rule::SamplePair).unwrap();
+        let shown: Vec<_> = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| (row["session"]["id"].clone(), row["offersDismiss"].clone()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (json!("codex:sample"), json!(false)),
+                (json!("codex:sample-finished"), json!(true)),
+            ]
+        );
     }
 
     #[test]

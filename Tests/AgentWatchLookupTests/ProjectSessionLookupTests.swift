@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -59,11 +60,10 @@ final class ProjectSessionLookupTests: XCTestCase {
         XCTAssertFalse(ProjectSessionLookup.isCandidate(served), "it has no window of the application's")
 
         XCTAssertEqual(lookup.openWorkingFolders(of: [session(.codex, phase: .sessionClosed)]), [])
-        XCTAssertEqual(named.link, DesktopSessionLink.codex(transcript: file, sessionLabel: row.transcriptLabel))
+        let threadLink = URL(string: "codex://threads/\(thread)")
+        XCTAssertEqual(named.link, threadLink)
         XCTAssertEqual(lookup.location(of: row)?.directory?.path, home.path)
-        XCTAssertEqual(
-            lookup.location(of: row)?.link,
-            DesktopSessionLink.codex(transcript: file, sessionLabel: row.transcriptLabel))
+        XCTAssertEqual(lookup.location(of: row)?.link, threadLink)
         XCTAssertNil(lookup.location(of: session(.codex, phase: .sessionClosed)))
         try metadata(UUID().uuidString)
         XCTAssertNil(lookup.location(of: row)?.directory)
@@ -115,11 +115,13 @@ final class ProjectSessionLookupTests: XCTestCase {
     func testClaudeRequiresMatchingSessionAndLiveProcess() throws {
         let folder = try folder()
         let started = Date(timeIntervalSince1970: 1_000)
-        let registry = ClaudeSessionRegistry(directory: folder, startTime: { _ in started })
+        let folders = AgentFolders(home: folder)
         let lookup = ProjectSessionLookup(
-            folders: AgentFolders(home: folder), transcriptFiles: nil, registry: registry,
+            folders: folders, transcriptFiles: nil, startTime: { _ in started },
             workingDirectory: { _ in folder.path })
-        let file = folder.appendingPathComponent("357.json")
+        let records = ClaudeSessionRegistry.directory(inFolder: folders.defaultFolder(for: .claude))
+        try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
+        let file = records.appendingPathComponent("357.json")
         func record(_ id: String, seconds: Double) throws {
             let fields: [String: Any] = [
                 "pid": 357, "startedAt": seconds * 1_000, "entrypoint": "claude-desktop",
@@ -132,7 +134,7 @@ final class ProjectSessionLookupTests: XCTestCase {
         XCTAssertEqual(lookup.location(of: row)?.directory?.path, folder.path)
         XCTAssertEqual(
             try XCTUnwrap(lookup.location(of: row)).link,
-            try XCTUnwrap(DesktopSessionLink.claude(desktopSessionID: "local_example")))
+            URL(string: "claude://code/continue?session=local_example"))
         try record("other-session", seconds: 1_000)
         XCTAssertNil(lookup.location(of: row))
         try record(thread, seconds: 50)

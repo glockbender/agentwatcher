@@ -11,13 +11,23 @@ struct ProjectBrowserEntry: Identifiable, Equatable, Sendable {
 
     /// The entry as the core reads it.
     var core: CatalogCore.Entry {
-        CatalogCore.Entry(
-            session: session,
-            copy: copy.map {
-                CatalogCore.Copy(
-                    commonDirectory: $0.commonDirectory.path, root: $0.root.path, project: $0.projectURL.path)
-            })
+        CatalogCore.Entry(session: session, copy: copy.map(CatalogCore.Copy.init))
     }
+}
+
+extension CatalogCore.Copy {
+    init(_ copy: GitWorkingCopy) {
+        self.init(
+            commonDirectory: copy.commonDirectory.path, root: copy.root.path, project: copy.projectURL.path)
+    }
+}
+
+/// A chat the window lists, with its words.
+struct ProjectBrowserRow: Identifiable, Equatable {
+    let entry: ProjectBrowserEntry
+    let title: String
+    let detail: String
+    var id: String { entry.id }
 }
 
 enum ProjectBrowserFilter: String, CaseIterable {
@@ -53,22 +63,22 @@ enum WatchDestination: String, CaseIterable {
 }
 
 /// The chats the window lists, asked of the core (`docs/rust-core-decisions.md`, «Каталог чатов»).
-/// Without an answer the window lists every chat it was given.
+/// Without an answer the window keeps the list it has.
 enum ProjectBrowserCatalog {
-    static let recentLimit = 20
-
     static func visible(
         _ entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
         search: String, now: Date
-    ) -> [ProjectBrowserEntry] {
+    ) -> [ProjectBrowserRow]? {
         guard
-            let ids = CatalogCore.visibleIDs(
+            let rows = CatalogCore.visible(
                 of: entries.map(\.core), scope: scope.core, filter: filter.rawValue, search: search, now: now)
         else {
-            return entries
+            return nil
         }
         let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return ids.compactMap { byID[$0] }
+        return rows.compactMap { row in
+            byID[row.id].map { ProjectBrowserRow(entry: $0, title: row.title, detail: row.detail) }
+        }
     }
 }
 
@@ -100,20 +110,21 @@ struct VisibleCatalogAnswer {
         }
     }
 
-    private var last: (question: Question, entries: [ProjectBrowserEntry])?
+    private var last: (question: Question, rows: [ProjectBrowserRow])?
     /// How many times it asked; for tests.
     private(set) var asked = 0
 
-    mutating func entries(
+    mutating func rows(
         for question: Question,
         listing: ([ProjectBrowserEntry], ProjectBrowserScope, ProjectBrowserFilter, String, Date) ->
-            [ProjectBrowserEntry] = ProjectBrowserCatalog.visible
-    ) -> [ProjectBrowserEntry] {
-        if let last, last.question == question { return last.entries }
+            [ProjectBrowserRow]? = ProjectBrowserCatalog.visible
+    ) -> [ProjectBrowserRow] {
+        if let last, last.question == question { return last.rows }
         asked += 1
         // With no clock in the question, any moment gives the same answer.
-        let visible = listing(
-            question.entries, question.scope, question.filter, question.search, question.now ?? .distantPast)
+        let visible =
+            listing(question.entries, question.scope, question.filter, question.search, question.now ?? .distantPast)
+            ?? last?.rows ?? []
         last = (question, visible)
         return visible
     }
@@ -125,13 +136,15 @@ final class ProjectBrowserModel: ObservableObject {
     @Published var filter = ProjectBrowserFilter.all
     @Published var search = ""
 
-    var showsWaitingChats: Bool { (scope ?? .recent) == .recent && filter == .waiting }
+    var showsWaitingChats: Bool {
+        CatalogCore.showsWaitingChats(scope: scope?.core, filter: filter.rawValue) ?? false
+    }
 
     private var visibleAnswer = VisibleCatalogAnswer()
 
     /// The chats the window lists at `now`.
-    func visibleEntries(now: Date) -> [ProjectBrowserEntry] {
-        visibleAnswer.entries(
+    func visibleRows(now: Date) -> [ProjectBrowserRow] {
+        visibleAnswer.rows(
             for: VisibleCatalogAnswer.Question(
                 entries: entries, scope: scope ?? .recent, filter: filter, search: search, now: now))
     }
@@ -143,7 +156,23 @@ final class ProjectBrowserModel: ObservableObject {
         message = nil
     }
 
-    @Published private(set) var entries: [ProjectBrowserEntry] = []
+    @Published private(set) var entries: [ProjectBrowserEntry] = [] {
+        didSet {
+            let copies = entries.map(\.copy)
+            guard copies != oldValue.map(\.copy) else { return }
+            sidebar = CatalogCore.sidebar(of: copies.map { $0.map(CatalogCore.Copy.init) }) ?? sidebar
+        }
+    }
+    /// The projects beside the list. Asked of the core only when a chat's working copy changes.
+    private(set) var sidebar = CatalogCore.Sidebar(projects: [], hasUnknown: false)
+
+    /// The sidebar's projects, in its order.
+    var projects: [GitWorkingCopy] {
+        let copies = Dictionary(
+            entries.compactMap(\.copy).map { ($0.commonDirectory.path, $0) }, uniquingKeysWith: { first, _ in first })
+        return sidebar.projects.compactMap { copies[$0] }
+    }
+
     @Published private(set) var reading = false
     @Published private(set) var readsTranscripts = false
     @Published var message: String?
@@ -161,7 +190,7 @@ final class ProjectBrowserModel: ObservableObject {
     var locate: @Sendable (SessionSnapshot, AgentFolders) -> ProjectSessionLocation? = { snapshot, folders in
         ProjectSessionLookup(folders: folders, transcriptFiles: nil).location(of: snapshot)
     }
-    var locateAll: @Sendable ([SessionSnapshot], AgentFolders, Bool) -> [String: ProjectSessionLocation] = {
+    var locateAll: @Sendable ([SessionSnapshot], AgentFolders, Bool) -> [String: ProjectSessionLocation]? = {
         snapshots, folders, readsTranscripts in
         ProjectSessionLookup(folders: folders, transcriptFiles: readsTranscripts ? .live : nil)
             .locations(of: snapshots)
@@ -171,27 +200,21 @@ final class ProjectBrowserModel: ObservableObject {
     /// that does not answer gets less than Git's usual limit.
     var readCopy: @Sendable (URL) -> GitWorkingCopy? = { GitWorkingCopy.read(in: $0, timeout: 5) }
 
-    /// The sessions the usage profiles page counts: every Codex session still open. A rule of its
-    /// own so that `CatalogFixtureTests` records the one the window uses.
-    nonisolated static func profileSessions(of sessions: [SessionSnapshot]) -> [SessionSnapshot] {
-        sessions.filter { $0.source == .codex && $0.phase != .sessionClosed }
-    }
-
     /// Live phase/title changes are cheap. Only new identities, a changed host or an explicit
     /// refresh require another disk lookup; no monitor is started for a hidden window.
     func update(
         _ sessions: [SessionSnapshot], folders: AgentFolders, claudeUsage: AgentUsageLimits?,
         readsTranscripts: Bool, refresh: Bool = false
     ) {
-        profileSessions = Self.profileSessions(of: sessions)
         if self.claudeUsage != claudeUsage { self.claudeUsage = claudeUsage }
-        let candidates = sessions.filter(ProjectSessionLookup.isCandidate).sorted { $0.id < $1.id }
-        let sameIdentities = snapshots.elementsEqual(candidates) {
-            $0.id == $1.id && $0.transcriptLabel == $1.transcriptLabel && $0.livingProcessID == $1.livingProcessID
-                && $0.projectName == $1.projectName && $0.gitBranch == $1.gitBranch
-        }
         let sourceChanged = self.readsTranscripts != readsTranscripts || self.folders != folders
-        let reread = refresh || sourceChanged || !sameIdentities
+        guard
+            let update = CatalogCore.update(
+                previous: snapshots, sessions: sessions, sourceChanged: sourceChanged, refresh: refresh)
+        else { return }
+        let byID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        profileSessions = update.profileSessions.compactMap { byID[$0] }
+        let candidates = update.candidates.compactMap { byID[$0] }
         if sourceChanged {
             self.readsTranscripts = readsTranscripts
             entries = []
@@ -202,7 +225,7 @@ final class ProjectBrowserModel: ObservableObject {
         entries = entries.compactMap { entry in
             latest[entry.id].map { ProjectBrowserEntry(session: $0, copy: entry.copy) }
         }
-        if reread { readAgain() }
+        if update.reread { readAgain() }
     }
 
     /// Looks every chat up again, dropping the answer of a lookup still under way.
@@ -219,8 +242,8 @@ final class ProjectBrowserModel: ObservableObject {
         let readsTranscripts = readsTranscripts
         let locateAll = locateAll
         let readCopy = readCopy
-        let worker = Task.detached(priority: .utility) {
-            let locations = locateAll(candidates, folders, readsTranscripts)
+        let worker = Task.detached(priority: .utility) { () -> [ProjectBrowserEntry]? in
+            guard let locations = locateAll(candidates, folders, readsTranscripts) else { return nil }
             var copies: [URL: GitWorkingCopy?] = [:]
             var found: [ProjectBrowserEntry] = []
             for session in candidates {
@@ -246,11 +269,13 @@ final class ProjectBrowserModel: ObservableObject {
                 worker.cancel()
             }
             guard !Task.isCancelled, expected == generation else { return }
+            reading = false
+            // Without an answer the window keeps the chats it shows.
+            guard let found else { return }
             let latest = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.id, $0) })
             entries = found.compactMap { entry in
                 latest[entry.id].map { ProjectBrowserEntry(session: $0, copy: entry.copy) }
             }
-            reading = false
         }
     }
 
@@ -280,18 +305,22 @@ final class ProjectBrowserModel: ObservableObject {
             let location = await Task.detached(priority: .userInitiated) { locate(snapshot, folders) }.value
             guard openGeneration == expected else { return }
             guard let location else {
-                // The chat came back under a new process while the old one was looked for.
-                if let current = snapshots.first(where: { $0.id == entry.id }),
-                    current.livingProcessID != snapshot.livingProcessID
-                {
+                // No facts of the chat are no answer about it, not a sign that it is gone.
+                guard ![snapshot].facts.isEmpty else { return }
+                let missed = CatalogCore.missed(
+                    clicked: snapshot, now: snapshots.first { $0.id == entry.id },
+                    readMayBeOlder: reading || generation != clicked)
+                switch missed {
+                case .askAgain?:
                     open(entry)
                     return
+                case .gone?: entries.removeAll { $0.id == entry.id }
+                case .goneAndReread?:
+                    entries.removeAll { $0.id == entry.id }
+                    readAgain()
+                case nil: return
                 }
-                entries.removeAll { $0.id == entry.id }
-                message = "This chat is no longer available in its desktop app."
-                // A lookup under way may have found the chat before it went, and would list it
-                // again. One begun after the click may know better than the click's answer.
-                if reading || generation != clicked { readAgain() }
+                message = CatalogCore.words.chatGone
                 return
             }
             if !openLink(location.link) { message = "macOS could not open this chat." }
@@ -309,7 +338,7 @@ final class ProjectBrowserWindow: NSWindowController, NSWindowDelegate {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 840, height: 540),
             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Projects & Recent"
+        window.title = CatalogCore.words.windowTitle
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 700, height: 370)
         window.center()
@@ -369,19 +398,15 @@ private struct ProjectBrowserView: View {
     let refresh: () -> Void
     let settings: () -> Void
 
-    private var projects: [GitWorkingCopy] {
-        var seen = Set<URL>()
-        return model.entries.compactMap(\.copy).filter { seen.insert($0.commonDirectory).inserted }
-            .sorted { $0.projectURL.path < $1.projectURL.path }
-    }
+    private let words = CatalogCore.words
 
     var body: some View {
         NavigationSplitView {
             List(selection: $model.scope) {
-                Label("Recent", systemImage: "clock").tag(ProjectBrowserScope.recent)
-                Label("Usage profiles", systemImage: "chart.bar").tag(ProjectBrowserScope.profiles)
-                Section("Projects") {
-                    ForEach(projects, id: \.commonDirectory) { copy in
+                Label(words.recent, systemImage: "clock").tag(ProjectBrowserScope.recent)
+                Label(words.usageProfiles, systemImage: "chart.bar").tag(ProjectBrowserScope.profiles)
+                Section(words.projects) {
+                    ForEach(model.projects, id: \.commonDirectory) { copy in
                         VStack(alignment: .leading) {
                             Text(copy.projectURL.lastPathComponent)
                             Text(copy.projectURL.path).lineLimit(1).truncationMode(.middle).font(.caption)
@@ -389,8 +414,8 @@ private struct ProjectBrowserView: View {
                         }
                         .help(copy.projectURL.path).tag(ProjectBrowserScope.project(copy.commonDirectory))
                     }
-                    if model.entries.contains(where: { $0.copy == nil }) {
-                        Label("Unknown project", systemImage: "questionmark.folder").tag(ProjectBrowserScope.unknown)
+                    if model.sidebar.hasUnknown {
+                        Label(words.unknownProject, systemImage: "questionmark.folder").tag(ProjectBrowserScope.unknown)
                     }
                 }
             }
@@ -412,8 +437,8 @@ private struct ProjectBrowserView: View {
     private var chats: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                TextField("Search chats, projects or branches", text: $model.search)
-                Button(action: refresh) { Label("Refresh", systemImage: "arrow.clockwise") }
+                TextField(words.searchPrompt, text: $model.search)
+                Button(action: refresh) { Label(words.refresh, systemImage: "arrow.clockwise") }
                     .keyboardShortcut("r", modifiers: .command)
             }
             Picker("Filter", selection: $model.filter) {
@@ -437,38 +462,29 @@ private struct ProjectBrowserView: View {
             chatList(now: .now)
         }
         if let message = model.message { Text(message).foregroundStyle(.secondary) }
-        Text(
-            "Observed desktop chats with a verified link. Recent shows up to \(ProjectBrowserCatalog.recentLimit). Closed chats are excluded."
-        )
-        .font(.caption).foregroundStyle(.secondary)
+        Text(words.note).font(.caption).foregroundStyle(.secondary)
     }
 
     @ViewBuilder
     private func chatList(now: Date) -> some View {
-        let rows = model.visibleEntries(now: now)
+        let rows = model.visibleRows(now: now)
         if rows.isEmpty {
             ContentUnavailableView(
-                model.reading ? "Reading projects…" : "No matching chats", systemImage: "bubble.left.and.bubble.right")
+                model.reading ? words.reading : words.noMatch, systemImage: "bubble.left.and.bubble.right")
         } else {
-            List(rows) { entry in
+            List(rows) { row in
+                let entry = row.entry
                 Button {
                     model.open(entry)
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
-                            Text(entry.session.title ?? "Untitled chat").font(.headline)
+                            Text(row.title).font(.headline)
                             Spacer()
                             Text(entry.session.lastObservedAt, style: .relative).font(.caption)
                                 .help(entry.session.lastObservedAt.formatted())
                         }
-                        Text(
-                            [
-                                entry.session.source == .claude ? "Claude" : "Codex", entry.session.phase.settingsName,
-                                entry.session.activities.max(by: { $0.startedAt < $1.startedAt })?.kind.rawValue,
-                                entry.session.gitBranch, entry.copy?.root.path ?? "Unknown project",
-                            ].compactMap { $0 }.joined(separator: " · ")
-                        )
-                        .lineLimit(2).font(.caption).foregroundStyle(.secondary)
+                        Text(row.detail).lineLimit(2).font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)

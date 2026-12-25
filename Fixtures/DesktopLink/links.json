@@ -108,7 +108,7 @@
     },
     {
       "fileName" : "rollout-０１９a２b３c-４d５e-７f６０-８a９b-０c１d２e３f４a５b.jsonl",
-      "link" : "codex://threads/%EF%BC%90%EF%BC%91%EF%BC%99a%EF%BC%92b%EF%BC%93c-%EF%BC%94d%EF%BC%95e-%EF%BC%97f%EF%BC%96%EF%BC%90-%EF%BC%98a%EF%BC%99b-%EF%BC%90c%EF%BC%91d%EF%BC%92e%EF%BC%93f%EF%BC%94a%EF%BC%95b",
+      "link" : null,
       "sessionLabel" : "id_e9f6b93c461f59d6",
       "stem" : "rollout-０１９a２b３c-４d５e-７f６０-８a９b-０c１d２e３f４a５b"
     },
@@ -150,13 +150,13 @@
     },
     {
       "fileName" : "rollout-019ａ2b3c-4d5e-7f60-8ａ9b-0c1d2e3f4ａ5b.jsonl",
-      "link" : "codex://threads/019%EF%BD%812b3c-4d5e-7f60-8%EF%BD%819b-0c1d2e3f4%EF%BD%815b",
+      "link" : null,
       "sessionLabel" : "id_592c99f062546e58",
       "stem" : "rollout-019ａ2b3c-4d5e-7f60-8ａ9b-0c1d2e3f4ａ5b"
     },
     {
       "fileName" : "rollout-؀019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
-      "link" : null,
+      "link" : "codex://threads/019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
       "sessionLabel" : "id_3c4cb7cdc3eccebb",
       "stem" : "rollout-؀019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
     }

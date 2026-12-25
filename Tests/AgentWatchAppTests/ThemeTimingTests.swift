@@ -5,44 +5,43 @@ import XCTest
 
 /// The theme's timing: a file that says nothing about it, or only part of it, still reads, and a
 /// number out of range is held to the range the Timing page offers.
+@MainActor
 final class ThemeTimingTests: XCTestCase {
     func testAThemeWithoutTimingTakesTheDefaults() throws {
-        let theme = try JSONDecoder().decode(WidgetTheme.self, from: Data(#"{"name": "Old"}"#.utf8))
+        let theme = try ThemeStore.decode(Data(#"{"name": "Old"}"#.utf8))
 
-        XCTAssertEqual(theme.timing, WidgetTheme.Timing())
+        XCTAssertEqual(theme.timing, WidgetTheme.standard.timing)
     }
 
     func testAPartOfTheTimingKeepsTheRestAsDefault() throws {
         let json = #"{"name": "Mine", "timing": {"dot": {"diameter": 12, "corner": "topLeft"}}}"#
-        let timing = try JSONDecoder().decode(WidgetTheme.self, from: Data(json.utf8)).timing
+        let timing = try ThemeStore.decode(Data(json.utf8)).timing
 
         XCTAssertEqual(timing.dot.ringDiameter, 24)
         XCTAssertFalse(timing.dot.isOnTheRight)
-        XCTAssertEqual(timing.dot.inset, WidgetTheme.Timing.Dot().inset)
-        XCTAssertEqual(timing.widget, WidgetTheme.Timing.Widget())
+        XCTAssertEqual(timing.dot.inset, WidgetTheme.standard.timing.dot.inset)
+        XCTAssertEqual(timing.widget, WidgetTheme.standard.timing.widget)
     }
 
     func testBeaconDiameterRoundTripsAndStaysInsideItsClickTarget() throws {
-        var dot = WidgetTheme.Timing.Dot()
-        dot.ringDiameter = 30
-        let data = try JSONEncoder().encode(dot)
-        XCTAssertEqual(try JSONDecoder().decode(WidgetTheme.Timing.Dot.self, from: data).ringDiameter, 30)
-        dot.ringDiameter = 100
-        XCTAssertEqual(dot.clamped.ringDiameter, 34)
-        dot.ringDiameter = 0
-        XCTAssertEqual(dot.clamped.ringDiameter, 20)
+        var timing = WidgetTheme.standard.timing
+        timing.dot.ringDiameter = 30
+        let data = try JSONEncoder().encode(timing)
+        XCTAssertEqual(try JSONDecoder().decode(WidgetTheme.Timing.self, from: data).dot.ringDiameter, 30)
+        timing.dot.ringDiameter = 100
+        XCTAssertEqual(timing.clamped.dot.ringDiameter, 34)
+        timing.dot.ringDiameter = 0
+        XCTAssertEqual(timing.clamped.dot.ringDiameter, 20)
     }
 
     func testANumberOutOfRangeIsHeldToIt() {
-        var timing = WidgetTheme.Timing()
+        var timing = WidgetTheme.standard.timing
         timing.widget.glassTint = 7
-        timing.dot.inset = .nan
         timing.dot.corner = "bottom"
 
         let clamped = timing.clamped
 
         XCTAssertEqual(clamped.widget.glassTint, 1)
-        XCTAssertEqual(clamped.dot.inset, WidgetTheme.Timing.Dot().inset)
         XCTAssertEqual(clamped.dot.corner, "topRight")
     }
 

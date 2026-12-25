@@ -28,6 +28,14 @@ enum SettingsWords {
         WidgetSettingsStore.offeredScales.map { ($0, SettingsWindowCore.scaleTitle(Double($0)) ?? "") },
         uniquingKeysWith: { first, _ in first })
 
+    static func retentionTitle(_ retention: ClosedSessionRetention) -> String {
+        SettingsWindowCore.retentionTitle(seconds: retention.seconds) ?? ""
+    }
+
+    static func transcriptIntervalTitle(_ interval: TimeInterval?) -> String {
+        SettingsWindowCore.transcriptIntervalTitle(interval) ?? ""
+    }
+
     /// The Menu Bar page's stepper line for `count` sessions.
     static func sessionsBeforeScrolling(_ count: Int) -> String {
         SettingsWindowCore.sessionsBeforeScrolling(count: count) ?? ""
@@ -89,4 +97,25 @@ extension SessionOrder {
 extension SessionBlock {
     var settingsTitle: String { SettingsWords.current.blocks[rawValue]?.title ?? "" }
     var settingsExplanation: String { SettingsWords.current.blocks[rawValue]?.explanation ?? "" }
+}
+
+/// How a place that sets a phase up talks about it. Neither is the row's own wording: a row says
+/// `approval needed` or `choice needed` by what the session waits for, while the window has one line
+/// for the phase itself.
+extension SessionPhase {
+    private var words: SettingsWindowCore.Titled? { SettingsWords.current.phases[rawValue] }
+
+    var settingsName: String { words?.title ?? "" }
+    /// When the phase happens and what it means.
+    var explanation: String { words?.explanation ?? "" }
+}
+
+extension MonitoringFault {
+    /// The fault in three words, for the picture that stands for it.
+    var summary: String { SettingsWords.current.faults[rawValue] ?? "" }
+}
+
+extension AgentSource {
+    /// The agent's name in one word.
+    var shortName: String { SettingsWords.current.agents[rawValue]?.short ?? "" }
 }

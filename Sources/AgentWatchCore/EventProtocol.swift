@@ -137,28 +137,6 @@ public enum EventNormalizationError: Error, Equatable, Sendable {
     case missingSessionID
     case missingActivityID
 
-    /// Why the event was refused, in a form safe to write into a local log.
-    ///
-    /// Built here rather than at the log because the interesting part — the event's declared
-    /// name — arrives over a socket that any process running as this user can write to. Left
-    /// raw it could put a newline into a file whose whole structure is one entry per line, or
-    /// a bidirectional override that makes everything after it read backwards. The same
-    /// sanitiser the description fields go through handles both.
-    public var safeDescription: String {
-        switch self {
-        case let .unsupportedEvent(source, name):
-            let named = HookIngressRequest.sanitizedText(
-                name,
-                limit: HookIngressRequest.maximumShortFieldLength
-            )
-            return
-                "\(source.rawValue) sent \(named.map { "\"\($0)\"" } ?? "an event with no name"), which this app does not handle"
-        case .missingSessionID:
-            return "an event with no session it belongs to"
-        case .missingActivityID:
-            return "a tool event with no call it belongs to"
-        }
-    }
 }
 
 public enum EventIngestionError: Error, Equatable, Sendable {
@@ -214,15 +192,6 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
     /// sender that predates the field, which is read as the agent's default folder.
     public let agentFolderLabel: String?
 
-    public static let maximumSessionTitleLength = 120
-    /// A directory name and a branch name are both short by nature, and a long one is a
-    /// sign of something other than a directory or a branch.
-    public static let maximumShortFieldLength = 60
-    /// Above any number of background tasks a session plausibly has, and far below a number
-    /// that would cost anything to hold. A session runs a handful; a list longer than this
-    /// is not a session reporting itself.
-    public static let maximumBackgroundTaskCount = 32
-
     public init(
         schemaVersion: Int = HookIngressRequest.currentSchemaVersion,
         source: AgentSource,
@@ -247,63 +216,6 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
         self.toolRunsInBackground = toolRunsInBackground
         self.backgroundWork = backgroundWork
         self.agentFolderLabel = agentFolderLabel
-    }
-
-    /// Keeps hostile or malformed text from reaching the widget as layout or as an
-    /// unbounded string.
-    ///
-    /// Public because the socket is no longer the only way in: the app reads the same values
-    /// out of a transcript when it catches up after a restart, and a transcript is a file on
-    /// disk that anything can write to. The socket path is capped by the Rust core now
-    /// (`sanitized_description`), which counts characters the same way (`Fixtures/Wire/cuts.jsonl`).
-    public static func sanitized(_ raw: SessionDescription?) -> SessionDescription? {
-        guard let raw else {
-            return nil
-        }
-        let sanitized = SessionDescription(
-            title: sanitizedText(raw.title, limit: maximumSessionTitleLength),
-            // A directory's own name never contains a separator. ADR-0001
-            // promises the app never receives a path, and this is where that promise is kept
-            // rather than merely intended: the field skips the redaction entirely,
-            // so a sender built from another tree could otherwise put a whole path in it.
-            projectName: sanitizedText(raw.projectName, limit: maximumShortFieldLength)
-                .flatMap { $0.contains("/") ? nil : $0 },
-            gitBranch: sanitizedText(raw.gitBranch, limit: maximumShortFieldLength)
-        )
-        return sanitized.isEmpty ? nil : sanitized
-    }
-
-    /// U+202A-202E and U+2066-2069: the embeddings, overrides and isolates.
-    private static let bidirectionalControls: Set<Unicode.Scalar> = [
-        "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
-        "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
-    ]
-
-    static func sanitizedText(_ raw: String?, limit: Int) -> String? {
-        guard let raw else {
-            return nil
-        }
-        // True control characters (general category Cc) are dropped, and so are the
-        // bidirectional overrides and isolates. Not the whole `.format` category, and not
-        // `CharacterSet.controlCharacters`: both cover the zero-width joiner, and removing
-        // that would split a composed emoji into pieces. The overrides are separable from it
-        // and are the ones that can make a label read backwards.
-        let withoutControls = String(
-            String.UnicodeScalarView(
-                raw.unicodeScalars.map {
-                    $0.properties.generalCategory == .control || Self.bidirectionalControls.contains($0)
-                        ? " " : $0
-                }
-            )
-        )
-        let collapsed =
-            withoutControls
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-        guard !collapsed.isEmpty else {
-            return nil
-        }
-        return String(collapsed.prefix(limit))
     }
 }
 

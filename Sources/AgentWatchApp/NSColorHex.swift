@@ -28,11 +28,12 @@ extension NSColor {
         return byte == 255 ? hex : hex + String(format: "%02X", byte)
     }
 
-    /// Reads `#RRGGBB` or `#RRGGBBAA`, and nothing else. Written by this app and, when it goes
-    /// wrong, by a person editing the file, so the only sensible answer to anything else is `nil`.
+    /// Reads `#RRGGBB` or `#RRGGBBAA`, as the core spells every colour it answers.
     convenience init?(hex: String) {
         let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
-        guard digits.count == 6 || digits.count == 8, let value = Int(digits, radix: 16) else {
+        guard digits.count == 6 || digits.count == 8, digits.allSatisfy(\.isHexDigit),
+            let value = Int(digits, radix: 16)
+        else {
             return nil
         }
         let rgb = digits.count == 8 ? value >> 8 : value
@@ -41,21 +42,6 @@ extension NSColor {
             green: CGFloat((rgb >> 8) & 0xFF) / 255,
             blue: CGFloat(rgb & 0xFF) / 255,
             alpha: digits.count == 8 ? CGFloat(value & 0xFF) / 255 : 1
-        )
-    }
-
-    /// A fixed colour from its `#RRGGBB` spelling, for the values written into the source.
-    /// Distinct from `init?(hex:)`, which reads what a person may have typed: a literal is
-    /// checked when the tests run, and a failure would mean the source is wrong.
-    convenience init(sRGB hex: String) {
-        guard let color = NSColor(hex: hex) else {
-            preconditionFailure("not a colour: \(hex)")
-        }
-        self.init(
-            srgbRed: color.redComponent,
-            green: color.greenComponent,
-            blue: color.blueComponent,
-            alpha: 1
         )
     }
 }

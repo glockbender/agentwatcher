@@ -1,7 +1,6 @@
-//! The two files the app remembers between launches, `sessions-remembered.json` and
-//! `session-resources.json`, for the Swift app (ADR-0032): when the session memory is written
-//! again (`history_store`), the text of each file (`memory_files`), and what a file read back
-//! holds.
+//! The file the app remembers its sessions in between launches, `sessions-remembered.json`, for
+//! the Swift app (ADR-0032): when it is written again (`history_store`), its text
+//! (`memory_files`), and what a file read back holds.
 //!
 //! What was last written crosses back with each list (`Written`), the identities as this core
 //! spells them, unread by the app. A file this core cannot hold reads as an empty one. Writing the text
@@ -15,8 +14,7 @@ use serde_json::{Value, json};
 use crate::engine_bridge::{self, Wait};
 use crate::history_store::HistoryWrites;
 use crate::memory_files::{
-    ProcessPairing, ResourceRecord, SessionRecord, read_resource_history, read_session_memory,
-    resource_history_file, session_memory_file,
+    ProcessPairing, SessionRecord, read_session_memory, session_memory_file,
 };
 use crate::time::Moment;
 
@@ -33,10 +31,6 @@ pub(crate) enum Rule {
         agent_processes: Vec<ProcessPairing>,
         moment: f64,
         written: Option<Written>,
-    },
-    /// The text of `session-resources.json` for these records.
-    ResourceHistoryFile {
-        records: BTreeMap<String, ResourceRecord>,
     },
 }
 
@@ -95,13 +89,6 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 },
             })
         }
-        Rule::ResourceHistoryFile { records } => {
-            let records = records
-                .into_iter()
-                .map(|(id, record)| Some((id, record.record()?)))
-                .collect::<Option<BTreeMap<_, _>>>()?;
-            json!(String::from_utf8(resource_history_file(&records)?).ok()?)
-        }
     })
 }
 
@@ -117,18 +104,6 @@ pub(crate) fn read_sessions(bytes: &[u8]) -> Option<Value> {
             .map(ProcessPairing::of)
             .collect::<Option<Vec<_>>>()?,
     }))
-}
-
-/// The records in `session-resources.json`, by session identifier, as the app's own types
-/// spell them: none when the bytes are not that file.
-pub(crate) fn read_resources(bytes: &[u8]) -> Option<Value> {
-    serde_json::to_value(
-        read_resource_history(bytes)
-            .iter()
-            .map(|(id, record)| Some((id.clone(), ResourceRecord::of(record)?)))
-            .collect::<Option<BTreeMap<_, _>>>()?,
-    )
-    .ok()
 }
 
 #[cfg(test)]
@@ -206,17 +181,6 @@ mod tests {
         assert_eq!(
             read_sessions(b"not json"),
             Some(json!({ "sessions": [], "agentProcesses": [] }))
-        );
-        let records = json!({ "rule": "resourceHistoryFile",
-            "records": { "a": { "peakFootprint": 10, "cpuTime": 1.5, "lastSeenAt": 7.0 } } });
-        let text = serde_json::from_value(records)
-            .ok()
-            .and_then(answer)
-            .unwrap_or_default();
-        let read = read_resources(text.as_str().unwrap_or_default().as_bytes());
-        assert_eq!(
-            read,
-            Some(json!({ "a": { "peakFootprint": 10, "cpuTime": 1.5, "lastSeenAt": 7.0 } }))
         );
     }
 }

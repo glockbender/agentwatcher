@@ -247,11 +247,11 @@ final class SettingsModel: ObservableObject {
     var isShowingResources: Bool { isShown && page == .resources }
 
     var transcriptSummary: String {
-        transcriptReadingSummary(
+        SettingsWindowCore.transcriptSummary(
             interval: settings.transcriptPollInterval,
             isReading: host?.isReadingTranscripts ?? false,
-            faultedSessionCount: host?.transcriptFaultedSessionCount ?? 0
-        )
+            faulted: host?.transcriptFaultedSessionCount ?? 0
+        ) ?? ""
     }
 
     func checkForUpdates() {

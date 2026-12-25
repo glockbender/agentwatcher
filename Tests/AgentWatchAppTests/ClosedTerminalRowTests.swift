@@ -23,9 +23,8 @@ final class ClosedTerminalRowTests: XCTestCase {
     /// Red like a failure, because it is one a person has to deal with. Still rather than
     /// blinking: nothing is lost by waiting, and such a row can stand for days.
     func testTheLampReadsAsAFailureThatDoesNotBlink() {
-        let look = SessionLamp.builtInAppearance(for: testSession(phase: .terminalClosed, lastObservedAt: now))
+        let look = SessionLamp.builtIn(for: testSession(phase: .terminalClosed, lastObservedAt: now))
 
-        XCTAssertEqual(look.name, "terminal closed")
         XCTAssertEqual(look.color.srgbHex, SessionPhase.failed.defaultLampStyle.color.srgbHex)
         XCTAssertEqual(look.motion, .steady)
         XCTAssertTrue(look.isFilled)

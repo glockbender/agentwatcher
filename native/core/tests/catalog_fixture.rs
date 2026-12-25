@@ -3,12 +3,13 @@
 
 mod support;
 
-use agent_watch_core::SessionSnapshot;
 use agent_watch_core::memory_files::read_session_memory;
 use agent_watch_core::project_catalog::{
-    self, CatalogEntry, CatalogFilter, CatalogScope, GitWorkingCopy, WatchDestination,
+    self, CatalogEntry, CatalogFilter, CatalogScope, GitWorkingCopy, MissedChat, WatchDestination,
+    missed,
 };
 use agent_watch_core::time::Moment;
+use agent_watch_core::{AgentSource, SessionSnapshot};
 use serde_json::Value;
 
 /// Seconds from 1970 to 2001, where Swift's dates count from.
@@ -94,5 +95,21 @@ fn every_list_and_link_is_as_in_swift() {
             case["destination"].as_str(),
             "{link} {development}"
         );
+    }
+}
+
+/// Only the Mac app asks this one so far, so it is not in the recording.
+#[test]
+fn a_chat_that_came_back_under_another_process_is_asked_about_again() {
+    let chat = |process_id| {
+        let mut chat = SessionSnapshot::new("claude:a", AgentSource::Claude, 0, support::moment(0));
+        chat.agent_process_id = Some(process_id);
+        chat
+    };
+    assert_eq!(missed(&chat(7), Some(&chat(8)), true), MissedChat::AskAgain);
+    for reread in [false, true] {
+        let gone = MissedChat::Gone { reread };
+        assert_eq!(missed(&chat(7), Some(&chat(7)), reread), gone);
+        assert_eq!(missed(&chat(7), None, reread), gone);
     }
 }

@@ -1,87 +1,6 @@
 import AgentWatchCoreBridge
 import AppKit
 
-/// What to do with the hover card, given what just happened to the pointer or to the list.
-enum HoverCardAction: Equatable {
-    /// Nothing — by far the commonest answer, and the one that keeps a card alive while the
-    /// list is rebuilt underneath it.
-    case none
-    /// Start the countdown. Nothing is shown until it finishes.
-    case arm(sessionID: String)
-    /// Put the card in front of this session's row, now.
-    case present(sessionID: String)
-    /// The pointer is still on this session, but the row it was on has been replaced: put the
-    /// row's highlight back, and restate whatever the card is showing.
-    case reattach(sessionID: String)
-    /// Put the card away and stop waiting.
-    case dismiss
-}
-
-/// When the hover card appears, stays and closes.
-///
-/// Kept apart from the card itself and free of any view, because this is where the mistakes
-/// happen and a view is what makes them hard to check. Both of the ones below were found in
-/// the running app rather than in a test:
-///
-/// - a rebuild hands the pointer a new view for the same session, and that view reports an
-///   arrival although the pointer never moved. Re-arming on it restarted the half-second
-///   countdown on every event, so on a busy session — the one most worth inspecting — the
-///   card never appeared at all;
-/// - a card stayed open above a session that had already left the list.
-///
-/// Its whole state is the session the pointer is on, so a test states a situation in one line
-/// and reads the answer out of the returned action.
-struct HoverCardState: Equatable {
-    /// The session the pointer is on, or `nil` when it is on none.
-    private(set) var hoveredSessionID: String?
-
-    mutating func pointerEntered(sessionID: String) -> HoverCardAction {
-        guard hoveredSessionID != sessionID else {
-            return .none
-        }
-        hoveredSessionID = sessionID
-        return .arm(sessionID: sessionID)
-    }
-
-    /// Reported by a row. Only the row the pointer is actually on may close the card: a row
-    /// rebuilt behind the pointer reports its own exit on the way out, and acting on that
-    /// would close the card under a pointer that never moved.
-    mutating func pointerLeft(sessionID: String) -> HoverCardAction {
-        guard hoveredSessionID == sessionID else {
-            return .none
-        }
-        return pointerLeftWidget()
-    }
-
-    /// Reported by the widget itself, which is the one view that cannot miss the pointer
-    /// leaving: a row replaced under a resting pointer never gets to report anything.
-    mutating func pointerLeftWidget() -> HoverCardAction {
-        guard hoveredSessionID != nil else {
-            return .none
-        }
-        hoveredSessionID = nil
-        return .dismiss
-    }
-
-    /// The countdown that `arm` started has finished. The pointer may have left, or moved to
-    /// another row, in the meantime.
-    func countdownFinished(for sessionID: String) -> HoverCardAction {
-        hoveredSessionID == sessionID ? .present(sessionID: sessionID) : .none
-    }
-
-    /// The list has been rebuilt, which happens on every event.
-    mutating func sessionsChanged(to liveSessionIDs: some Collection<String>) -> HoverCardAction {
-        guard let hoveredSessionID else {
-            return .none
-        }
-        guard liveSessionIDs.contains(hoveredSessionID) else {
-            self.hoveredSessionID = nil
-            return .dismiss
-        }
-        return .reattach(sessionID: hoveredSessionID)
-    }
-}
-
 /// The panel that appears under a hovered row.
 ///
 /// A window of its own rather than `NSView.toolTip`. AppKit's tooltips are built for an
@@ -95,7 +14,7 @@ final class SessionHoverCard {
     static var appearanceDelay: TimeInterval { ThemeInUse.timing.widget.hoverCardDelay }
     /// How far below the hovered row the card sits. Unscaled, unlike everything else about
     /// the card: it is the distance between two windows, not part of either drawing.
-    static let rowGap: CGFloat = 4
+    static let rowGap = CGFloat(WindowConstants.current.cardRowGap)
 
     /// The size the card is drawn at, which the widget's own scale decides.
     ///

@@ -16,7 +16,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-idle",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Phase idle",
       "fallback,unmarked" : "Phase idle",
@@ -237,7 +236,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-planning",
-    "lampName" : "planning",
     "names" : {
       "fallback" : "Phase planning",
       "fallback,unmarked" : "Phase planning",
@@ -458,7 +456,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-executing",
-    "lampName" : "working",
     "names" : {
       "fallback" : "Phase executing",
       "fallback,unmarked" : "Phase executing",
@@ -679,7 +676,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-waitingForUser",
-    "lampName" : "approval needed",
     "names" : {
       "fallback" : "Phase waitingForUser",
       "fallback,unmarked" : "Phase waitingForUser",
@@ -900,7 +896,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-waitingForChildren",
-    "lampName" : "waiting for subtasks",
     "names" : {
       "fallback" : "Phase waitingForChildren",
       "fallback,unmarked" : "Phase waitingForChildren",
@@ -1121,7 +1116,6 @@
     },
     "dismissHint" : "× in 23m — the row is kept until then in case the session speaks again",
     "id" : "claude:phase-completed",
-    "lampName" : "completed",
     "names" : {
       "fallback" : "Phase completed",
       "fallback,unmarked" : "Phase completed",
@@ -1342,7 +1336,6 @@
     },
     "dismissHint" : "× in 23m — the row is kept until then in case the session speaks again",
     "id" : "claude:phase-failed",
-    "lampName" : "failed",
     "names" : {
       "fallback" : "Phase failed",
       "fallback,unmarked" : "Phase failed",
@@ -1563,7 +1556,6 @@
     },
     "dismissHint" : "× in 23m — the row is kept until then in case the session speaks again",
     "id" : "claude:phase-rateLimited",
-    "lampName" : "limit reached",
     "names" : {
       "fallback" : "Phase rateLimited",
       "fallback,unmarked" : "Phase rateLimited",
@@ -1784,7 +1776,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-terminalClosed",
-    "lampName" : "terminal closed",
     "names" : {
       "fallback" : "Phase terminalClosed",
       "fallback,unmarked" : "Phase terminalClosed",
@@ -2005,7 +1996,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-disconnected",
-    "lampName" : "no signal",
     "names" : {
       "fallback" : "Phase disconnected",
       "fallback,unmarked" : "Phase disconnected",
@@ -2226,7 +2216,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:phase-sessionClosed",
-    "lampName" : "session closed",
     "names" : {
       "fallback" : "Phase sessionClosed",
       "fallback,unmarked" : "Phase sessionClosed",
@@ -2447,7 +2436,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:asks-approval",
-    "lampName" : "approval needed",
     "names" : {
       "fallback" : "[still no name] in agent-watch ⓘ",
       "fallback,unmarked" : "[still no name] in agent-watch",
@@ -2668,7 +2656,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:asks-selection",
-    "lampName" : "choice needed",
     "names" : {
       "fallback" : "[still no name] in agent-watch ⓘ",
       "fallback,unmarked" : "[still no name] in agent-watch",
@@ -2889,7 +2876,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:asks-elicitation",
-    "lampName" : "input needed",
     "names" : {
       "fallback" : "[still no name] in agent-watch ⓘ",
       "fallback,unmarked" : "[still no name] in agent-watch",
@@ -3110,7 +3096,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:no-name",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "[still no name] in plata ⓘ",
       "fallback,unmarked" : "[still no name] in plata",
@@ -3331,7 +3316,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:no-name-no-project",
-    "lampName" : "idle",
     "names" : {
       "fallback" : null,
       "fallback,unmarked" : null,
@@ -3552,7 +3536,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:empty-project",
-    "lampName" : "idle",
     "names" : {
       "fallback" : null,
       "fallback,unmarked" : null,
@@ -3802,7 +3785,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:busy",
-    "lampName" : "working",
     "names" : {
       "fallback" : "Port the widget",
       "fallback,unmarked" : "Port the widget",
@@ -4023,7 +4005,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:small-context",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Small",
       "fallback,unmarked" : "Small",
@@ -4244,7 +4225,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:full-context",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Full",
       "fallback,unmarked" : "Full",
@@ -4469,7 +4449,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:background-work",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Background",
       "fallback,unmarked" : "Background",
@@ -4694,7 +4673,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:background-only-other",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Others",
       "fallback,unmarked" : "Others",
@@ -4915,7 +4893,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:background-in-terminal",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Attached",
       "fallback,unmarked" : "Attached",
@@ -5136,7 +5113,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:background-alone",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Headless",
       "fallback,unmarked" : "Headless",
@@ -5357,7 +5333,6 @@
     },
     "dismissHint" : null,
     "id" : "codex:codex-thread",
-    "lampName" : "working",
     "names" : {
       "fallback" : "Review the port",
       "fallback,unmarked" : "Review the port",
@@ -5578,7 +5553,6 @@
     },
     "dismissHint" : null,
     "id" : "codex:codex-thread-closed",
-    "lampName" : "session closed",
     "names" : {
       "fallback" : "Closed thread",
       "fallback,unmarked" : "Closed thread",
@@ -5799,7 +5773,6 @@
     },
     "dismissHint" : null,
     "id" : "codex:codex-review",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "[still no name] in agent-watch ⓘ",
       "fallback,unmarked" : "[still no name] in agent-watch",
@@ -6020,7 +5993,6 @@
     },
     "dismissHint" : null,
     "id" : "codex:codex-user-thread",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Main",
       "fallback,unmarked" : "Main",
@@ -6241,7 +6213,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:fault-transcriptNotFound",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Faulted",
       "fallback,unmarked" : "Faulted",
@@ -6462,7 +6433,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:fault-transcriptUnreadable",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Faulted",
       "fallback,unmarked" : "Faulted",
@@ -6683,7 +6653,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:fault-transcriptResynchronized",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Faulted",
       "fallback,unmarked" : "Faulted",
@@ -6904,7 +6873,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:fault-unexplainedSilence",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Faulted",
       "fallback,unmarked" : "Faulted",
@@ -7125,7 +7093,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:discovered",
-    "lampName" : "idle",
     "names" : {
       "fallback" : null,
       "fallback,unmarked" : null,
@@ -7346,7 +7313,6 @@
     },
     "dismissHint" : null,
     "id" : "codex:discovered-codex",
-    "lampName" : "idle",
     "names" : {
       "fallback" : null,
       "fallback,unmarked" : null,
@@ -7567,7 +7533,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:closed-long-ago",
-    "lampName" : "completed",
     "names" : {
       "fallback" : "Done",
       "fallback,unmarked" : "Done",
@@ -7788,7 +7753,6 @@
     },
     "dismissHint" : "× in 23m — the row is kept until then in case the session speaks again",
     "id" : "claude:rate-limited",
-    "lampName" : "limit reached",
     "names" : {
       "fallback" : "Limited",
       "fallback,unmarked" : "Limited",
@@ -8009,7 +7973,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:title-spaces",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "   ",
       "fallback,unmarked" : "   ",
@@ -8230,7 +8193,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:title-empty",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "[still no name] in plata ⓘ",
       "fallback,unmarked" : "[still no name] in plata",
@@ -8451,7 +8413,6 @@
     },
     "dismissHint" : null,
     "id" : "claude:long-name",
-    "lampName" : "idle",
     "names" : {
       "fallback" : "Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title ",
       "fallback,unmarked" : "Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title ",

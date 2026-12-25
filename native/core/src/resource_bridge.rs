@@ -14,17 +14,21 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::engine_bridge::{moment, optional, snapshots};
 use crate::memory_files::{SessionRecord, file_seconds};
+use crate::menu::machine_line;
 use crate::resource_attribution;
+use crate::resource_figures::format;
 use crate::resources::{
     ApplicationResources, Boundary, DesktopApplication, HostPart, HostResources, MachineMemory,
     Member, MemoryPressure, ProcessTable, ProcessorTicks, RateBasis, ResourcePart, ResourceReport,
     ResourceTotals, ResourceUsage, SampledProcess, SessionMarker, SessionResources,
     SharedAgentHost,
 };
+use crate::row_bridge::Figure;
+use crate::session::SessionSnapshot;
 use crate::spelling::Swift;
 use crate::wire::AgentSource;
 
@@ -41,13 +45,25 @@ impl Question {
     /// `{"report": …, "previous": …}`, or `None` when an argument does not convert.
     pub(crate) fn answer(self) -> Option<Value> {
         let table = self.table.table()?;
-        let sessions = snapshots(self.sessions)?;
         let previous = optional(self.previous, |text| kept_report(&text)).ok()?;
-        let report = resource_attribution::report(&table, &sessions, previous.as_ref());
-        let shown = Report::of(&report, false)?;
-        let kept = serde_json::to_string(&Report::of(&report, true)?).ok()?;
-        Some(json!({ "report": shown, "previous": kept }))
+        report_answer(&table, &snapshots(self.sessions)?, previous.as_ref()).map(Value::Object)
     }
+}
+
+/// `report`, what the app reads of the report of `table`, and `previous`, the whole of it as text
+/// for the next one.
+pub(crate) fn report_answer(
+    table: &ProcessTable,
+    sessions: &[SessionSnapshot],
+    previous: Option<&ResourceReport>,
+) -> Option<Map<String, Value>> {
+    let report = resource_attribution::report(table, sessions, previous);
+    let shown = serde_json::to_value(Shown::of(&report)?).ok()?;
+    let kept = serde_json::to_string(&Report::of(&report)?).ok()?;
+    let mut answer = Map::new();
+    answer.insert("report".to_owned(), shown);
+    answer.insert("previous".to_owned(), json!(kept));
+    Some(answer)
 }
 
 /// The report a `previous` text holds, every figure of it, or `None` when the text is not one.
@@ -208,7 +224,7 @@ impl Usage {
 /// `MachineMemory`.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Machine {
+pub(crate) struct Machine {
     physical: u64,
     used: Option<u64>,
     swap_used: u64,
@@ -227,7 +243,7 @@ impl Machine {
         }
     }
 
-    fn memory(self) -> MachineMemory {
+    pub(crate) fn memory(self) -> MachineMemory {
         MachineMemory {
             physical: self.physical,
             used: self.used,
@@ -240,7 +256,7 @@ impl Machine {
 
 /// `ProcessorTicks`.
 #[derive(Serialize, Deserialize, Clone, Copy)]
-struct Ticks {
+pub(crate) struct Ticks {
     busy: u64,
     total: u64,
     cores: u32,
@@ -255,7 +271,7 @@ impl Ticks {
         }
     }
 
-    fn ticks(self) -> ProcessorTicks {
+    pub(crate) fn ticks(self) -> ProcessorTicks {
         ProcessorTicks {
             busy: self.busy,
             total: self.total,
@@ -266,7 +282,56 @@ impl Ticks {
 
 // MARK: - The report
 
-/// `ResourceReport`. With `basis`, it is what the next question hands back as `previous`.
+/// What the app reads of a report. The menu's words are said here once a report rather than at
+/// every redraw of the menu.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Shown {
+    sampled_at: f64,
+    sessions: Vec<SessionCost>,
+    codex_application: Option<Figure>,
+    /// The agents' figure beside the menu's summary, and what a screen reader says for it.
+    agents: Agents,
+    /// The menu's machine line, or none until the memory in use could be read.
+    machine_line: Option<Line>,
+}
+
+#[derive(Serialize)]
+struct Agents {
+    short: String,
+    spoken: String,
+}
+
+#[derive(Serialize)]
+struct Line {
+    title: String,
+    tooltip: String,
+}
+
+impl Shown {
+    fn of(report: &ResourceReport) -> Option<Self> {
+        let agents = report.agents();
+        Some(Self {
+            sampled_at: file_seconds(report.sampled_at)?,
+            sessions: report.sessions.values().map(SessionCost::of).collect(),
+            codex_application: report.codex_application().map(Figure::of),
+            agents: Agents {
+                short: format::short(agents),
+                spoken: format::spoken(agents),
+            },
+            machine_line: report.machine_figure().map(|figure| {
+                // This bridge is the Mac app's.
+                let line = machine_line("Mac", &figure);
+                Line {
+                    title: line.title,
+                    tooltip: line.tooltip,
+                }
+            }),
+        })
+    }
+}
+
+/// `ResourceReport`, whole: what the next question hands back as `previous`.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Report {
@@ -280,12 +345,11 @@ struct Report {
     machine: Option<Machine>,
     processor: Option<Ticks>,
     machine_load: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    basis: Option<Basis>,
+    basis: Basis,
 }
 
 impl Report {
-    fn of(report: &ResourceReport, with_basis: bool) -> Option<Self> {
+    fn of(report: &ResourceReport) -> Option<Self> {
         Some(Self {
             sampled_at: file_seconds(report.sampled_at)?,
             sessions: report.sessions.values().map(SessionCost::of).collect(),
@@ -301,7 +365,7 @@ impl Report {
             machine: report.machine.as_ref().map(Machine::of),
             processor: report.processor.as_ref().map(Ticks::of),
             machine_load: report.machine_load,
-            basis: with_basis.then(|| Basis::of(&report.rate_basis)),
+            basis: Basis::of(&report.rate_basis),
         })
     }
 
@@ -328,7 +392,7 @@ impl Report {
             machine: self.machine.map(Machine::memory),
             processor: self.processor.map(Ticks::ticks),
             machine_load: self.machine_load,
-            rate_basis: self.basis?.basis(),
+            rate_basis: self.basis.basis(),
         })
     }
 }

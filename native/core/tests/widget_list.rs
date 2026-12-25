@@ -293,3 +293,16 @@ fn a_counter_names_the_hidden_rows_that_need_a_person() {
         Some(" · 1 needs you".to_owned())
     );
 }
+
+/// A row being replaced reports its own exit on the way out. Acting on that would close the card
+/// under a pointer that had already moved to the next row.
+#[test]
+fn a_row_left_behind_cannot_close_somebody_elses_card() {
+    let mut hover = HoverCardState::new();
+    hover.pointer_entered("a");
+    hover.pointer_entered("b");
+    assert_eq!(hover.pointer_left("a"), HoverCardAction::None);
+    assert_eq!(hover.hovered_session_id(), Some("b"));
+    assert_eq!(hover.pointer_left("b"), HoverCardAction::Dismiss);
+    assert_eq!(hover.hovered_session_id(), None);
+}

@@ -1,39 +1,28 @@
-import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// What the widget's text and controls are drawn for: a colour, and whether text on it is dark.
 struct WidgetBackground: Hashable {
     let color: NSColor
-    /// Whether the text on it is dark. Worked out from the colour, once, for every background
-    /// alike — see `wantsDarkText(on:)`.
+    /// Whether the text on it is dark: the one of the two text colours that stands out from it
+    /// more, by WCAG contrast. The core's (`wants_dark_text`).
     let isLight: Bool
 
-    private init(color: NSColor) {
+    init(color: NSColor, isLight: Bool) {
         self.color = color
-        isLight = Self.wantsDarkText(on: color)
+        self.isLight = isLight
     }
 
-    /// A theme's colour, at the precision a theme file keeps it.
-    ///
-    /// Taken through `#RRGGBB` here, so the widget that is drawn while the wheel is being dragged
-    /// is the widget the next launch draws. `nil` for what has no such spelling — a pattern from
-    /// the panel's image page, say.
-    init?(custom color: NSColor) {
-        guard let hex = color.srgbHex, let stored = NSColor(hex: hex) else {
+    /// `nil` for a spelling that is no colour, which the core never answers.
+    init?(_ answer: ThemeCore.Background) {
+        guard let color = NSColor(hex: answer.colour) else {
             return nil
         }
-        self.init(color: stored)
+        self.init(color: color, isLight: answer.darkText)
     }
 
-    static let defaultBackground = WidgetBackground(color: NSColor(sRGB: "#006996"))
-
-    /// The built-in theme's two neutral backgrounds: what the text on glass is drawn for in dark
-    /// and in light mode (`WidgetMaterial.textBackground`).
-    static let graphite = WidgetBackground(color: WidgetTheme.standardColor(.glassDark))
-    static let pearl = WidgetBackground(color: WidgetTheme.standardColor(.glassLight))
-
     @MainActor var foregroundColor: NSColor {
-        isLight ? ThemeInUse.look.color(.ink) : .white
+        ThemeInUse.look.textColours(onLight: isLight).text
     }
 
     /// The appearance AppKit is to draw controls on this background in — the bezel of a row's
@@ -41,37 +30,6 @@ struct WidgetBackground: Hashable {
     /// a dark widget under the light appearance drew a near-black `×` on a dark bezel.
     var controlAppearance: NSAppearance? {
         NSAppearance(named: isLight ? .aqua : .darkAqua)
-    }
-
-    /// The built-in theme's text on a light background, which the choice of dark or white text
-    /// is made against: a theme's own ink does not move where that line falls.
-    private static let darkText = WidgetTheme.standardColor(.ink)
-
-    /// Whether dark text stands out from this colour more than white does.
-    ///
-    /// Judged by the contrast ratio WCAG defines, against the two text colours the widget
-    /// actually has, rather than by a brightness cut-off chosen by eye. The cut-off that falls
-    /// out of the arithmetic is a relative luminance of 0.224: `#828282` still takes white,
-    /// `#838383` takes dark.
-    private static func wantsDarkText(on color: NSColor) -> Bool {
-        let background = relativeLuminance(of: color)
-        let againstWhite = 1.05 / (background + 0.05)
-        let againstDark = (background + 0.05) / (relativeLuminance(of: darkText) + 0.05)
-        return againstDark > againstWhite
-    }
-
-    /// WCAG's relative luminance: the sRGB channels made linear, weighted the way the eye
-    /// weighs them.
-    private static func relativeLuminance(of color: NSColor) -> CGFloat {
-        // Every colour here is a literal or a `#RRGGBB` one, and both convert.
-        guard let rgb = color.usingColorSpace(.sRGB) else {
-            return 0
-        }
-        let linear = { (channel: CGFloat) -> CGFloat in
-            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent)
-            + 0.0722 * linear(rgb.blueComponent)
     }
 
     /// The wash under a hovered row. Faint on purpose: it answers "which row am I on"
@@ -82,7 +40,7 @@ struct WidgetBackground: Hashable {
     }
 
     @MainActor var secondaryForegroundColor: NSColor {
-        ThemeInUse.look.color(isLight ? .inkSecondaryOnLight : .inkSecondaryOnDark)
+        ThemeInUse.look.textColours(onLight: isLight).secondary
     }
 
     /// The marker for a session the app has stopped being sure about.
@@ -93,7 +51,7 @@ struct WidgetBackground: Hashable {
     /// which matters here more than anywhere, because `systemYellow` is invisible on a light
     /// background.
     @MainActor var warningColor: NSColor {
-        ThemeInUse.look.color(isLight ? .warningOnLight : .warningOnDark)
+        ThemeInUse.look.textColours(onLight: isLight).warning
     }
 }
 
@@ -108,18 +66,16 @@ enum WidgetMaterial: String, CaseIterable {
     /// The chosen colour and nothing behind it, for a busy wallpaper.
     case solid
 
-    var name: String {
-        switch self {
-        case .glass: "Glass"
-        case .clearGlass: "Clear glass"
-        case .frosted: "Frosted"
-        case .solid: "Solid"
+    /// The core's word on it: its name, whether it is glass and what this system draws for it.
+    private var facts: ThemeCore.Constants<WidgetTheme>.Material {
+        guard let facts = WidgetTheme.constants.materials[rawValue] else {
+            fatalError("The core says nothing about the material \(rawValue)")
         }
+        return facts
     }
 
-    var needsLiquidGlass: Bool {
-        self == .glass || self == .clearGlass
-    }
+    var name: String { facts.title }
+    var needsLiquidGlass: Bool { facts.needsLiquidGlass }
 
     /// The system, and the build: one made with an SDK older than macOS 26 draws no glass
     /// anywhere (`makeGlass`), and settings that offered it would promise what it cannot draw.
@@ -139,17 +95,41 @@ enum WidgetMaterial: String, CaseIterable {
     }
 
     func drawn(reducesTransparency: Bool) -> WidgetMaterial {
-        if reducesTransparency { return .solid }
-        return needsLiquidGlass && !Self.systemHasLiquidGlass ? .frosted : self
+        WidgetMaterial(rawValue: reducesTransparency ? facts.drawnReducingTransparency : facts.drawn) ?? .solid
+    }
+}
+
+extension WidgetTheme.Look {
+    /// What the widget's text is drawn for. On glass the desktop, not the theme's colour, is
+    /// behind the text, so the text follows light and dark mode as the Dock's labels do.
+    /// - Parameter drawn: the material on the screen; a test names it, since this Mac's own answer
+    ///   depends on Reduce Transparency.
+    @MainActor func textBackground(dark: Bool, drawn: WidgetMaterial? = nil) -> WidgetBackground {
+        TextBackgrounds.of(self, dark: dark, drawn: drawn ?? widgetMaterial.drawn)
+    }
+}
+
+/// The last answer about the text's background: the order example asks at every step.
+@MainActor
+private enum TextBackgrounds {
+    private struct Question: Equatable {
+        let look: WidgetTheme.Look
+        let dark: Bool
+        let drawn: WidgetMaterial
     }
 
-    /// What the widget's text is drawn for on this material. On glass the desktop, not the
-    /// theme's colour, is behind the text, so the text follows light and dark mode as the Dock's
-    /// labels do.
-    func textBackground(for look: WidgetTheme.Look, dark: Bool) -> WidgetBackground {
-        guard needsLiquidGlass else {
-            return look.widgetBackground
+    private static var last: (question: Question, answer: WidgetBackground)?
+
+    /// The theme's own background when the core has no answer.
+    static func of(_ look: WidgetTheme.Look, dark: Bool, drawn: WidgetMaterial) -> WidgetBackground {
+        let question = Question(look: look, dark: dark, drawn: drawn)
+        if let last, last.question == question {
+            return last.answer
         }
-        return WidgetBackground(custom: look.color(dark ? .glassDark : .glassLight)) ?? (dark ? .graphite : .pearl)
+        let answer =
+            ThemeCore.textBackground(of: look, dark: dark, drawnMaterial: drawn.rawValue)
+            .flatMap(WidgetBackground.init) ?? look.widgetBackground
+        last = (question, answer)
+        return answer
     }
 }

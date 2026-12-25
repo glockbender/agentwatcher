@@ -219,6 +219,45 @@ fn update(update: &TranscriptUpdate) -> Option<Value> {
     }))
 }
 
+/// An update as `update` writes it, handed back to be applied (`session_bridge`).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UpdateForm {
+    #[serde(rename = "sessionID")]
+    session_id: String,
+    facts: Vec<Fact>,
+    #[serde(default)]
+    fault: Option<Swift<MonitoringFault>>,
+    #[serde(default)]
+    fault_detail: Option<String>,
+    #[serde(default)]
+    newest_record_at: Option<f64>,
+    signals: Signals,
+    #[serde(default)]
+    description: Option<SessionDescription>,
+    #[serde(default)]
+    wait_evidence: Option<Evidence>,
+}
+
+impl UpdateForm {
+    pub(crate) fn update(self) -> Option<TranscriptUpdate> {
+        Some(TranscriptUpdate {
+            session_id: self.session_id,
+            facts: self
+                .facts
+                .into_iter()
+                .map(Fact::fact)
+                .collect::<Option<_>>()?,
+            fault: self.fault.map(|fault| fault.0),
+            fault_detail: self.fault_detail,
+            newest_record_at: optional(self.newest_record_at, moment).ok()?,
+            signals: self.signals.signals(),
+            description: self.description,
+            wait_evidence: optional(self.wait_evidence, Evidence::evidence).ok()?,
+        })
+    }
+}
+
 /// One job's result as Swift writes it.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -226,7 +227,6 @@ final class WidgetTextFixtureTests: XCTestCase {
         /// The card with memory and processor read: `measured` of the fixture's resources.
         let cardMeasured: String
         let dismissHint: String?
-        let lampName: String
 
         @MainActor
         init(_ snapshot: SessionSnapshot) {
@@ -246,7 +246,7 @@ final class WidgetTextFixtureTests: XCTestCase {
                     })
             }
             self.parts = parts
-            activityCounts = AgentWatchApp.activityCounts(for: snapshot).map {
+            activityCounts = AgentWatchAppTests.activityCounts(for: snapshot).map {
                 Counted(kind: $0.kind.rawValue, count: $0.count, text: counterText(for: $0.kind, count: $0.count))
             }
             activitiesText = AgentWatchAppTests.activitiesText(for: snapshot)
@@ -265,7 +265,6 @@ final class WidgetTextFixtureTests: XCTestCase {
                 for: snapshot, now: now, layout: .standard,
                 resources: .measured(WidgetTextFixtureTests.resources[0].session, source: snapshot.source))
             dismissHint = cardDismissHint(of: snapshot, now: now)
-            lampName = SessionLamp.builtInAppearance(for: snapshot).name
         }
 
         /// Optionals are written as `null` rather than left out: the Rust side reads every key.
@@ -285,12 +284,11 @@ final class WidgetTextFixtureTests: XCTestCase {
             try container.encode(cardNotRead, forKey: .cardNotRead)
             try container.encode(cardMeasured, forKey: .cardMeasured)
             try container.encode(Nullable(dismissHint), forKey: .dismissHint)
-            try container.encode(lampName, forKey: .lampName)
         }
 
         private enum Keys: String, CodingKey {
             case id, names, parts, activityCounts, activitiesText, backgroundWorkText, context, threadText
-            case noNameText, card, cardTitled, cardNotRead, cardMeasured, dismissHint, lampName
+            case noNameText, card, cardTitled, cardNotRead, cardMeasured, dismissHint
         }
     }
 
@@ -325,7 +323,7 @@ final class WidgetTextFixtureTests: XCTestCase {
                 Dismissal(coreDismissal(of: later, now: later.lastObservedAt.addingTimeInterval($0)))
             }
             canMeasure = coreCanMeasure(snapshot)
-            isAppThread = WidgetResources.isAppThread(snapshot)
+            isAppThread = snapshot.facts.isAppThread
         }
     }
 
@@ -446,18 +444,18 @@ final class WidgetTextFixtureTests: XCTestCase {
                 }
             }
             faults = MonitoringFault.allCases.map {
-                Fault(fault: $0.rawValue, text: monitoringFaultText(for: $0), summary: monitoringFaultSummary(for: $0))
+                Fault(fault: $0.rawValue, text: monitoringFaultText(for: $0), summary: $0.summary)
             }
             transcriptIntervals = [nil, 0, 1, 1.9, 5, 60, 90].map {
-                Interval(interval: $0, title: transcriptIntervalTitle(interval: $0))
+                Interval(interval: $0, title: SettingsWords.transcriptIntervalTitle($0))
             }
             transcriptSummaries = [nil, 5].flatMap { interval in
                 [false, true].flatMap { reading in
                     [0, 1, 3].map {
                         Summary(
                             interval: interval, isReading: reading, faulted: $0,
-                            text: transcriptReadingSummary(
-                                interval: interval, isReading: reading, faultedSessionCount: $0))
+                            text: SettingsWindowCore.transcriptSummary(
+                                interval: interval, isReading: reading, faulted: $0) ?? "")
                     }
                 }
             }
@@ -513,20 +511,15 @@ final class WidgetTextFixtureTests: XCTestCase {
                 footprint: parts.reduce(0) { $0 + $1.1 } * megabyte,
                 resident: parts.reduce(0) { $0 + $1.1 } * megabyte * 3 / 2,
                 cpuLoad: cpuLoad)
-            var usage: [ResourcePart: ResourceUsage] = [:]
-            for part in input.parts {
+            let shares = input.parts.map { part -> SessionResources.Share in
                 let name: ResourcePart =
-                    switch part.part {
-                    case "agent": .agent
-                    case "commands": .commands
-                    case "finishedCommands": .finishedCommands
-                    case "orphans": .orphans
-                    default: .helper(String(part.part.dropFirst("helper:".count)))
-                    }
-                usage[name] = ResourceUsage(footprint: part.footprint, resident: part.resident)
+                    part.part.hasPrefix("helper:")
+                    ? .helper(String(part.part.dropFirst("helper:".count))) : ResourcePart(kind: part.part, name: nil)
+                return SessionResources.Share(
+                    part: name, usage: ResourceUsage(footprint: part.footprint, resident: part.resident))
             }
             let session = SessionResources(
-                sessionID: "claude:busy", parts: usage,
+                sessionID: "claude:busy", parts: shares,
                 total: ResourceUsage(footprint: input.footprint, resident: input.resident), cpuLoad: cpuLoad)
             return (input, session)
         }

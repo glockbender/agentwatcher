@@ -69,8 +69,10 @@ final class TranscriptWatchRulesTests: XCTestCase {
         let boundary = Date(timeIntervalSince1970: 1_788_574_210)
         let all = Data((Self.claude.joined(separator: "\n") + "\n").utf8)
         let first = try XCTUnwrap(
-            TranscriptWatchCore.firstRead(all, start: 40, source: .claude, boundary: boundary)
+            TranscriptWatchCore.firstRead(
+                all, start: 40, source: .claude, boundary: boundary, opening: TranscriptSignals(gitBranch: "main"))
         ).found()
+        XCTAssertEqual(first.signals.gitBranch, "main", "what the file's opening said stays")
         XCTAssertEqual(first.parsedFrom, Self.claude[0].utf8.count + 1)
         XCTAssertEqual(first.offset, 40 + UInt64(all.count))
         XCTAssertEqual(first.facts.count, 2, "the error and the interruption, after the boundary")
@@ -89,7 +91,8 @@ final class TranscriptWatchRulesTests: XCTestCase {
         let data = Data(count: TranscriptReader.maximumIncrementByteCount + 1)
         for found in [
             TranscriptWatchCore.ordinary(data, offset: 0, source: .claude, observedAt: Date()),
-            TranscriptWatchCore.firstRead(data, start: 0, source: .codex, boundary: Date()),
+            TranscriptWatchCore.firstRead(
+                data, start: 0, source: .codex, boundary: Date(), opening: TranscriptSignals()),
         ] {
             XCTAssertThrowsError(try XCTUnwrap(found).found()) { error in
                 XCTAssertEqual(

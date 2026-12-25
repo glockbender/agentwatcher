@@ -72,8 +72,8 @@ public enum CardCore {
         RustCore.ask(
             Decide(
                 session: snapshot, isWatching: reading.isWatching, showsInCard: reading.showsInCard,
-                hasReport: reading.hasReport, held: reading.held.map(SessionCostForm.init),
-                application: reading.application.map(FigureForm.init)),
+                hasReport: reading.hasReport, held: reading.held,
+                application: reading.application),
             answering: ResourcesForm?.self
         ).map { $0?.resources }
     }
@@ -116,6 +116,31 @@ public enum CardCore {
         )?.map { $0?.map(\.piece) }
     }
 
+    /// Which accounts' limits the widget writes under its rows, given the agent of each: their
+    /// places, in the order of the lines.
+    public static func widgetUsage(of sources: [AgentSource]) -> [Int]? {
+        RustCore.ask(WidgetUsage(sources: sources), answering: [Int].self)
+    }
+
+    /// The menu's line for every account's limits, in the order the core lists them.
+    public struct MenuLine: Equatable, Sendable {
+        /// The short forms, for the line itself.
+        public let title: [Piece]
+        /// The full forms, one under another.
+        public let tooltip: [Piece]
+    }
+
+    /// `nil` when there is no line to show.
+    public static func menuUsageLine(_ limits: [AgentUsageLimits], now: Date) -> MenuLine? {
+        guard !limits.isEmpty,
+            let form =
+                RustCore.ask(
+                    MenuUsage(limits: limits, now: now.timeIntervalSinceReferenceDate),
+                    answering: MenuLineForm?.self) ?? nil
+        else { return nil }
+        return MenuLine(title: form.title.map(\.piece), tooltip: form.tooltip.map(\.piece))
+    }
+
     /// When the short form of any of these lines next says something else with no new figure:
     /// a window starts again, or its figure grows as old as the window is long. `nil` when none
     /// ever will.
@@ -143,20 +168,8 @@ public enum CardCore {
         let isWatching: Bool
         let showsInCard: Bool
         let hasReport: Bool
-        let held: SessionCostForm?
-        let application: FigureForm?
-    }
-
-    private struct FigureForm: Codable {
-        let footprint: UInt64
-        let cpuLoad: Double?
-
-        init(_ figure: ResourceFigure) {
-            footprint = figure.footprint
-            cpuLoad = figure.cpuLoad
-        }
-
-        var figure: ResourceFigure { ResourceFigure(footprint: footprint, cpuLoad: cpuLoad) }
+        let held: SessionResources?
+        let application: ResourceFigure?
     }
 
     private struct ReachForm: Encodable {
@@ -208,9 +221,9 @@ public enum CardCore {
                 try container.encode("notRead", forKey: .kind)
             case let .measured(session, source, application):
                 try container.encode("measured", forKey: .kind)
-                try container.encode(SessionCostForm(session), forKey: .session)
+                try container.encode(session, forKey: .session)
                 try container.encode(source, forKey: .source)
-                try container.encodeIfPresent(application.map(FigureForm.init), forKey: .application)
+                try container.encodeIfPresent(application, forKey: .application)
             }
         }
 
@@ -222,9 +235,9 @@ public enum CardCore {
                 resources = .notRead
             case "measured":
                 resources = .measured(
-                    try container.decode(SessionForm.self, forKey: .session).resources,
+                    try container.decode(SessionResources.self, forKey: .session),
                     source: try container.decode(AgentSource.self, forKey: .source),
-                    application: try container.decodeIfPresent(FigureForm.self, forKey: .application)?.figure)
+                    application: try container.decodeIfPresent(ResourceFigure.self, forKey: .application))
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .kind, in: container, debugDescription: "A card this version does not know: \(kind)")
@@ -232,47 +245,26 @@ public enum CardCore {
         }
     }
 
-    /// `SessionResources` as the core's report writes it, its parts a list.
-    private struct SessionCostForm: Encodable {
-        let sessionID: String
-        let parts: [Share]
-        let total: UsageForm
-        let cpuLoad: Double?
-        let inSharedServer: Bool
-
-        struct Share: Encodable {
-            let part: PartForm
-            let usage: UsageForm
-        }
-
-        struct PartForm: Encodable {
-            let kind: String
-            let name: String?
-        }
-
-        init(_ resources: SessionResources) {
-            sessionID = resources.sessionID
-            inSharedServer = resources.inSharedServer
-            parts = resources.parts.map { part, usage in
-                let form =
-                    switch part {
-                    case .agent: PartForm(kind: "agent", name: nil)
-                    case let .helper(name): PartForm(kind: "helper", name: name)
-                    case .commands: PartForm(kind: "commands", name: nil)
-                    case .finishedCommands: PartForm(kind: "finishedCommands", name: nil)
-                    case .orphans: PartForm(kind: "orphans", name: nil)
-                    }
-                return Share(part: form, usage: UsageForm(usage))
-            }
-            total = UsageForm(resources.total)
-            cpuLoad = resources.cpuLoad
-        }
-    }
-
     private struct Usage: Encodable {
         let op = "usageLines"
         let limits: [AgentUsageLimits]
         let compactAt: TimeInterval?
+    }
+
+    private struct WidgetUsage: Encodable {
+        let op = "widgetUsage"
+        let sources: [AgentSource]
+    }
+
+    private struct MenuUsage: Encodable {
+        let op = "menuUsageLine"
+        let limits: [AgentUsageLimits]
+        let now: TimeInterval
+    }
+
+    private struct MenuLineForm: Decodable {
+        let title: [PieceForm]
+        let tooltip: [PieceForm]
     }
 
     private struct Change: Encodable {

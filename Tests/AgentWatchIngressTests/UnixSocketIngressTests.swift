@@ -69,7 +69,7 @@ final class UnixSocketIngressTests: XCTestCase {
 
         wait(for: [received], timeout: 30)
         let request = try XCTUnwrap(try results.snapshot().first?.get())
-        XCTAssertTrue(LocalAgentWatchControl.isRevealExistingInstance(request))
+        XCTAssertTrue(LocalControl.isReveal(request))
     }
 
     func testLocalControlSenderRetriesUntilThePrimarySocketIsReady() throws {
@@ -111,7 +111,7 @@ final class UnixSocketIngressTests: XCTestCase {
         XCTAssertTrue(delivery.value)
         wait(for: [received], timeout: 30)
         let request = try XCTUnwrap(try results.snapshot().first?.get())
-        XCTAssertTrue(LocalAgentWatchControl.isRevealExistingInstance(request))
+        XCTAssertTrue(LocalControl.isReveal(request))
     }
 
     func testExecutableRedactsPayloadBeforeSendingItToIngress() throws {

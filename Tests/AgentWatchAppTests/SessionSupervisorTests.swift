@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AgentWatchTestSupport
 import AppKit
@@ -211,12 +212,12 @@ final class SessionSupervisorTests: XCTestCase {
         supervisor.ingest(testRequest(event: "UserPromptSubmit", sessionID: "watched"))
         XCTAssertEqual(Set(supervisor.sessions.map(\.phase)), [.executing])
 
-        clock = start.addingTimeInterval(SessionFreshnessEvaluator.defaultDisconnectAfter - 1)
+        clock = start.addingTimeInterval(disconnectAfter - 1)
         supervisor.runMaintenance()
         XCTAssertEqual(Set(supervisor.sessions.map(\.phase)), [.executing], "half an hour has not passed")
 
         logged.removeAll()
-        clock = start.addingTimeInterval(SessionFreshnessEvaluator.defaultDisconnectAfter + 1)
+        clock = start.addingTimeInterval(disconnectAfter + 1)
         supervisor.runMaintenance()
 
         // By arrival rather than by name: identifiers are hashed on the way in, and the list
@@ -467,7 +468,7 @@ final class SessionSupervisorTests: XCTestCase {
 
         XCTAssertEqual(
             supervisor.nextTranscriptReadAt,
-            clock.addingTimeInterval(TranscriptWatcher.coalesceWindow)
+            clock.addingTimeInterval(0.5)
         )
     }
 
@@ -794,6 +795,29 @@ final class SessionSupervisorTests: XCTestCase {
             [session.id],
             "the row is the session, not a row about the process it runs in"
         )
+    }
+
+    /// The search asks the core, and no answer is no sign that the agents are gone.
+    func testASearchWithoutAnAnswerKeepsTheRowsItFound() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let running = DiscoveredAgentProcess(
+            source: .claude, processID: ProcessInfo.processInfo.processIdentifier,
+            startedAt: Date(timeIntervalSince1970: 3_000), projectName: "sample-cli")
+        var found: [DiscoveredAgentProcess]? = [running]
+        let supervisor = try makeSupervisor(
+            history: SessionHistoryStore(directoryURL: directory), settings: makeSettings(), home: directory,
+            liveAgentProcesses: { found }, agentProcessStartedAt: { _ in running.startedAt })
+        defer { supervisor.stop() }
+
+        supervisor.discoverAgentProcesses()
+        XCTAssertEqual(supervisor.sessions.map(\.projectName), ["sample-cli"])
+        found = nil
+        supervisor.discoverAgentProcesses()
+        XCTAssertEqual(supervisor.sessions.map(\.projectName), ["sample-cli"])
+        found = []
+        supervisor.discoverAgentProcesses()
+        XCTAssertEqual(supervisor.sessions, [])
     }
 
     /// A catch-up can be declined — the reader takes one read at a time, and at launch the
@@ -1344,7 +1368,7 @@ final class SessionSupervisorTests: XCTestCase {
         let row = try XCTUnwrap(supervisor.sessions.first)
         XCTAssertEqual(supervisor.sessions.count, 1)
         XCTAssertEqual(row.viewerProcessID, 501, "the terminal that parked the job shows it")
-        XCTAssertEqual(row.hostKind, .cli)
+        XCTAssertEqual(row.facts.hostKind, .cli)
         XCTAssertEqual(row.agentProcessID, 502)
         XCTAssertEqual(
             log.filter { $0.contains("on screen in the terminal that sent it to the background") }.count, 1, "\(log)")
@@ -1373,7 +1397,7 @@ final class SessionSupervisorTests: XCTestCase {
         supervisor.ingest(copyRequest(event: "SessionStart", sessionID: "beta", of: "alpha", agentProcessID: 502))
 
         XCTAssertEqual(supervisor.sessions.map(\.viewerProcessID), [501])
-        XCTAssertEqual(supervisor.sessions.first?.hostKind, .cli)
+        XCTAssertEqual(supervisor.sessions.first?.facts.hostKind, .cli)
     }
 
     /// The copy's process first runs the two-second session `--resume` always leaves behind,
@@ -1447,7 +1471,7 @@ final class SessionSupervisorTests: XCTestCase {
         XCTAssertEqual(supervisor.sessions.count, 2, "two live sessions, two rows: \(supervisor.sessions.map(\.id))")
         let copy = try XCTUnwrap(supervisor.sessions.first { $0.agentProcessID == 502 })
         XCTAssertNil(copy.viewerProcessID, "the terminal runs the original now")
-        XCTAssertEqual(copy.hostKind, .background)
+        XCTAssertEqual(copy.facts.hostKind, .background)
         XCTAssertEqual(
             log.filter { $0.contains("on screen in the terminal that sent it to the background") }.count, 1, "\(log)")
     }
@@ -1488,7 +1512,7 @@ final class SessionSupervisorTests: XCTestCase {
 
         let row = try XCTUnwrap(supervisor.sessions.first)
         XCTAssertNil(row.viewerProcessID)
-        XCTAssertEqual(row.hostKind, .background)
+        XCTAssertEqual(row.facts.hostKind, .background)
         XCTAssertEqual(row.phase, .idle, "the session runs on; only its window went")
         XCTAssertEqual(log.filter { $0.contains("its terminal is gone") }.count, 1, "\(log)")
     }
@@ -1540,7 +1564,7 @@ final class SessionSupervisorTests: XCTestCase {
         let row = try XCTUnwrap(after.sessions.first)
         XCTAssertEqual(after.sessions.count, 1)
         XCTAssertNil(row.viewerProcessID)
-        XCTAssertEqual(row.hostKind, .background)
+        XCTAssertEqual(row.facts.hostKind, .background)
         XCTAssertEqual(row.agentProcessID, copy, "the row itself is vouched for by the copy")
         XCTAssertEqual(log.filter { $0.contains("its terminal is gone") }.count, 1, "\(log)")
     }
@@ -1574,7 +1598,7 @@ final class SessionSupervisorTests: XCTestCase {
         defer { after.stop() }
 
         XCTAssertEqual(after.sessions.first?.viewerProcessID, terminal)
-        XCTAssertEqual(after.sessions.first?.hostKind, .cli)
+        XCTAssertEqual(after.sessions.first?.facts.hostKind, .cli)
     }
 
     /// A copy the sender could not trace — `source: "fork"` on its start and no original named
@@ -1628,7 +1652,7 @@ final class SessionSupervisorTests: XCTestCase {
         // Closing the row took its watch away with it. If the reopen did not arm one again,
         // nothing would ever report this session's death — and the sweep, which spares only
         // the sessions a watcher vouches for, would demote it after half an hour.
-        clock = start.addingTimeInterval(SessionFreshnessEvaluator.defaultDisconnectAfter + 1)
+        clock = start.addingTimeInterval(disconnectAfter + 1)
         supervisor.runMaintenance()
 
         XCTAssertEqual(supervisor.sessions.first?.phase, .executing, "a watcher vouches for it again")
@@ -1776,7 +1800,7 @@ final class SessionSupervisorTests: XCTestCase {
         workspaceNotifications: NotificationCenter = NotificationCenter(),
         // Nothing by default, and never the real scanner: a test that started the app would
         // otherwise find whatever agents happen to be running on the machine it runs on.
-        liveAgentProcesses: @escaping () -> [DiscoveredAgentProcess] = { [] },
+        liveAgentProcesses: @escaping () -> [DiscoveredAgentProcess]? = { [] },
         // No start time by default, and never the real one, for the same reason: a test's
         // process numbers are made up, and answering for them would pair a session with
         // whatever is running under that number on this machine.

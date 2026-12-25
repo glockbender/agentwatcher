@@ -14,7 +14,7 @@
 
 use std::cell::RefCell;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::engine_bridge::moment;
@@ -71,7 +71,7 @@ pub(crate) enum Step {
 }
 
 /// `TabFocusAttempt`, with its words.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Tab {
     kind: String,
     #[serde(default)]
@@ -79,7 +79,20 @@ pub(crate) struct Tab {
 }
 
 impl Tab {
-    fn attempt(self) -> Option<TabFocusAttempt> {
+    pub(crate) fn of(attempt: TabFocusAttempt) -> Self {
+        let (kind, words) = match attempt {
+            TabFocusAttempt::Asked => ("asked", None),
+            TabFocusAttempt::Unaddressable => ("unaddressable", None),
+            TabFocusAttempt::Missing(words) => ("missing", Some(words)),
+            TabFocusAttempt::Gone(words) => ("gone", Some(words)),
+        };
+        Self {
+            kind: kind.to_owned(),
+            words,
+        }
+    }
+
+    pub(crate) fn attempt(self) -> Option<TabFocusAttempt> {
         Some(match (self.kind.as_str(), self.words) {
             ("asked", _) => TabFocusAttempt::Asked,
             ("unaddressable", _) => TabFocusAttempt::Unaddressable,

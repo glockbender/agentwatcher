@@ -60,7 +60,7 @@ final class RowListUpdateTests: XCTestCase {
         let before = HUDRowModel(snapshot: waiting, now: now, layout: .standard)
         let after = HUDRowModel(
             snapshot: waiting,
-            now: now.addingTimeInterval(SessionFreshnessEvaluator.defaultDisconnectAfter),
+            now: now.addingTimeInterval(disconnectAfter),
             layout: .standard
         )
 

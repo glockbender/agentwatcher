@@ -1,29 +1,33 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// The changes since the running version, set as text for Sparkle's update window.
 ///
 /// The window shows an attributed string in a plain text view, which draws no headings and no
-/// list markers of its own. So the few shapes `CHANGELOG.md` uses are drawn here: a version
-/// heading in bold with its date, a section name (`Added`, `Fixed`) in bold, a bullet as `•`.
-/// Inside a line, Markdown keeps doing the rest — code, emphasis, links.
+/// list markers of its own. So the few shapes `CHANGELOG.md` uses, which the core tells apart
+/// (`changelog::note_lines`), are drawn here: a version heading and a section name in bold, a
+/// bullet with its lines aligned. Inside a line, Markdown keeps doing the rest — code, emphasis,
+/// links.
 enum ChangelogText {
     static func attributed(_ markdown: String) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         let bold = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
         var first = true
-        for line in Changelog.logicalLines(of: markdown) {
-            guard !line.isEmpty else {
-                continue
-            }
-            let (text, font, spaceBefore) = shape(of: line, body: body, bold: bold)
+        for line in ChangelogCore.noteLines(of: markdown) {
+            let (font, spaceBefore): (NSFont, CGFloat) =
+                switch line.kind {
+                case .version: (bold, 14)
+                case .section: (bold, 6)
+                case .bullet, .text: (body, 3)
+                }
             let paragraph = NSMutableParagraphStyle()
             paragraph.paragraphSpacingBefore = first ? 0 : spaceBefore
-            if text.hasPrefix("• ") {
+            if line.kind == .bullet {
                 paragraph.headIndent = 12
             }
-            let piece = NSMutableAttributedString(attributedString: inline(text))
+            let piece = NSMutableAttributedString(attributedString: inline(line.text))
             let whole = NSRange(location: 0, length: piece.length)
             piece.addAttribute(.font, value: font, range: whole)
             piece.addAttribute(.foregroundColor, value: NSColor.labelColor, range: whole)
@@ -49,24 +53,6 @@ enum ChangelogText {
             first = false
         }
         return result
-    }
-
-    /// What a line says and how it is set: `## [0.4.0] - 2026-10-12` → "0.4.0 — 2026-10-12" in bold.
-    private static func shape(of line: String, body: NSFont, bold: NSFont) -> (String, NSFont, CGFloat) {
-        if line.hasPrefix("## ") {
-            let heading = line.dropFirst(3)
-                .replacingOccurrences(of: "[", with: "")
-                .replacingOccurrences(of: "]", with: "")
-                .replacingOccurrences(of: " - ", with: " — ")
-            return (heading, bold, 14)
-        }
-        if line.hasPrefix("### ") {
-            return (String(line.dropFirst(4)), bold, 6)
-        }
-        if line.hasPrefix("- ") || line.hasPrefix("* ") {
-            return ("• " + line.dropFirst(2), body, 3)
-        }
-        return (line, body, 3)
     }
 
     /// Code, emphasis and links inside one line, or the line as it is when it does not parse.

@@ -4,21 +4,6 @@ import XCTest
 @testable import AgentWatchLookup
 
 final class WorktreeDiskReportTests: XCTestCase {
-    func testPorcelainPreservesNewlinesAndSpacesInPathsAndLockReasons() throws {
-        let raw = "/tmp/a\nfolder with space"
-        let data = Data(
-            ("worktree \(raw)\0HEAD abc\0branch refs/heads/feature\0locked keep\nit\0\0"
-                + "worktree /tmp/bare\0bare\0\0").utf8)
-        let records = try WorktreeDiskScanner.parse(data)
-        XCTAssertEqual(records.count, 2)
-        XCTAssertEqual(records[0].path, raw)
-        XCTAssertEqual(records[0].branch, "feature")
-        XCTAssertTrue(records[0].locked)
-        XCTAssertTrue(records[1].bare)
-        XCTAssertThrowsError(try WorktreeDiskScanner.parse(Data("worktree /tmp/not-terminated".utf8)))
-        XCTAssertThrowsError(try WorktreeDiskScanner.parse(Data("worktree relative\0\0".utf8)))
-    }
-
     func testOnlySelectedRepositoryAndItsLinkedCopiesAreInspected() throws {
         let fixture = try fixture()
         let linked = fixture.root.appendingPathComponent("elsewhere/feature\nwith space")

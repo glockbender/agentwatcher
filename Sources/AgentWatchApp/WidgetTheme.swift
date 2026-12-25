@@ -1,45 +1,26 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// Every colour and animation the widget, the menu bar and the menu are drawn with, for light
 /// and for dark.
 ///
 /// One file per theme in the `Themes` folder, so a theme can be shared, edited by hand, or
-/// written by somebody else. Anything a file leaves out is taken from `standard`, in the same
-/// mode; a value of the wrong kind makes the file unreadable, and the settings window says
-/// which file and why (ADR-0017).
-struct WidgetTheme: Codable, Equatable {
+/// written by somebody else. The core reads the file (`theme`): what it leaves out is the
+/// built-in theme's, in the same mode, and a value of the wrong kind makes it unreadable, which
+/// the settings window says, with which file and why (ADR-0017). Here a theme is only held, whole.
+struct WidgetTheme: Codable, Equatable, Sendable {
     var name: String
     var light: Look
     var dark: Look
     var timing: Timing
-
-    init(name: String, light: Look, dark: Look, timing: Timing = Timing()) {
-        self.name = name
-        self.light = light
-        self.dark = dark
-        self.timing = timing
-    }
-
-    /// A look is filled in from the built-in theme's look of the same mode.
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        name = try values.decode(.name, or: "Untitled Theme")
-        light =
-            try values.contains(.light)
-            ? Look(from: values.superDecoder(forKey: .light), defaults: Self.standard.light) : Self.standard.light
-        dark =
-            try values.contains(.dark)
-            ? Look(from: values.superDecoder(forKey: .dark), defaults: Self.standard.dark) : Self.standard.dark
-        timing = try values.decode(.timing, or: Timing())
-    }
 
     struct Look: Codable, Equatable {
         /// `#RRGGBB`.
         var background: String
         /// What the widget's panel is made of, as `WidgetMaterial` spells it.
         var material: String
-        /// How much of the panel's colour is drawn, within `WidgetTheme.opacityRange`.
+        /// How much of the panel's colour is drawn, within `WidgetTheme.ranges.opacity`.
         var opacity: Double
         /// By phase, as `SessionPhase` spells it.
         var lamps: [String: Lamp]
@@ -57,49 +38,6 @@ struct WidgetTheme: Codable, Equatable {
         var colors: [String: String]
         var menu: Menu
         var sphere: Sphere
-
-        init(
-            background: String,
-            material: WidgetMaterial = .glass,
-            opacity: Double = WidgetTheme.defaultOpacity,
-            lamps: [String: Lamp],
-            attention: [String: String] = WidgetTheme.attention,
-            attentionLamps: [String: String] = [:],
-            attentionMotion: [String: Motion] = WidgetTheme.attentionMotion,
-            colors: [String: String] = WidgetTheme.colors,
-            menu: Menu = Menu(),
-            sphere: Sphere = Sphere()
-        ) {
-            self.background = background
-            self.material = material.rawValue
-            self.opacity = opacity
-            self.lamps = lamps
-            self.attention = attention
-            self.attentionLamps = attentionLamps
-            self.attentionMotion = attentionMotion
-            self.colors = colors
-            self.menu = menu
-            self.sphere = sphere
-        }
-
-        init(from decoder: Decoder) throws {
-            try self.init(from: decoder, defaults: WidgetTheme.standard.dark)
-        }
-
-        /// What the file leaves out is `defaults`'s.
-        init(from decoder: Decoder, defaults: Look) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            background = try values.decode(.background, or: defaults.background)
-            material = try values.decode(.material, or: defaults.material)
-            opacity = try values.decode(.opacity, or: defaults.opacity)
-            lamps = try values.decode(.lamps, or: defaults.lamps)
-            attention = try values.decode(.attention, or: defaults.attention)
-            attentionLamps = try values.decode(.attentionLamps, or: defaults.attentionLamps)
-            attentionMotion = try values.decode(.attentionMotion, or: defaults.attentionMotion)
-            colors = try values.decode(.colors, or: defaults.colors)
-            menu = try values.decode(.menu, or: defaults.menu)
-            sphere = try values.decode(.sphere, or: defaults.sphere)
-        }
     }
 
     struct Lamp: Codable, Equatable {
@@ -115,37 +53,15 @@ struct WidgetTheme: Codable, Equatable {
         var motion: String
         var fadeTo: String
         var cycle: Double
-
-        init(motion: SessionLampAppearance.Motion, fadeTo: String = "#FFFFFF", cycle: Double) {
-            self.motion = motion.rawValue
-            self.fadeTo = fadeTo
-            self.cycle = cycle
-        }
-
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            motion = try values.decode(.motion, or: SessionLampAppearance.Motion.steady.rawValue)
-            fadeTo = try values.decode(.fadeTo, or: "#FFFFFF")
-            cycle = try values.decode(.cycle, or: WidgetTheme.markCycle)
-        }
     }
 
     /// What colours the menu's session lines and how they move.
     struct Menu: Codable, Equatable {
         /// `state`: the colour of the line's state, as in the menu bar. `lamp`: the line's own
         /// session's lamp, as in its row in the widget.
-        var colors: String = MenuColors.state.rawValue
+        var colors: String
         /// `none`, `state` for the state's movement, or `lamp` for the session's lamp's.
-        var motion: String = MenuMotion.none.rawValue
-
-        init() {}
-
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            let standard = Menu()
-            colors = try values.decode(.colors, or: standard.colors)
-            motion = try values.decode(.motion, or: standard.motion)
-        }
+        var motion: String
     }
 
     enum MenuColors: String, CaseIterable {
@@ -160,75 +76,24 @@ struct WidgetTheme: Codable, Equatable {
     /// they are the sphere's alone; the defaults are the ones ADR-0015 records.
     struct Sphere: Codable, Equatable {
         /// A halo in the colour of the most important state the sphere holds.
-        var halo = true
+        var halo: Bool
         /// Whether the halo breathes while a session needs you, and over how long.
-        var haloBreathes = true
-        var haloCycle: Double = 4
+        var haloBreathes: Bool
+        var haloCycle: Double
         /// The colours swaying under the light while anything works or needs you.
-        var sway = true
-        var swayDegrees: Double = 35
-        var swayCycle: Double = 7
+        var sway: Bool
+        var swayDegrees: Double
+        var swayCycle: Double
         /// One swell when a count changes, and how much larger it gets.
-        var swell = true
-        var swellSeconds: Double = 1.6
-        var swellScale: Double = 1.08
+        var swell: Bool
+        var swellSeconds: Double
+        var swellScale: Double
         /// The halo's size and strength, and how far it breathes.
-        var haloRadius: Double = 2.5
-        var haloOpacity: Double = 0.6
-        var haloBreathLow: Double = 0.3
-        var haloBreathHigh: Double = 0.95
-
-        init() {}
-
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            let standard = Sphere()
-            halo = try values.decode(.halo, or: standard.halo)
-            haloBreathes = try values.decode(.haloBreathes, or: standard.haloBreathes)
-            haloCycle = try values.decode(.haloCycle, or: standard.haloCycle)
-            sway = try values.decode(.sway, or: standard.sway)
-            swayDegrees = try values.decode(.swayDegrees, or: standard.swayDegrees)
-            swayCycle = try values.decode(.swayCycle, or: standard.swayCycle)
-            swell = try values.decode(.swell, or: standard.swell)
-            swellSeconds = try values.decode(.swellSeconds, or: standard.swellSeconds)
-            swellScale = try values.decode(.swellScale, or: standard.swellScale)
-            haloRadius = try values.decode(.haloRadius, or: standard.haloRadius)
-            haloOpacity = try values.decode(.haloOpacity, or: standard.haloOpacity)
-            haloBreathLow = try values.decode(.haloBreathLow, or: standard.haloBreathLow)
-            haloBreathHigh = try values.decode(.haloBreathHigh, or: standard.haloBreathHigh)
-        }
-
-        static let haloCycleRange: ClosedRange<Double> = 1...10
-        static let swayDegreesRange: ClosedRange<Double> = 5...90
-        static let swayCycleRange: ClosedRange<Double> = 2...20
-        static let swellSecondsRange: ClosedRange<Double> = 0.4...4
-        static let swellScaleRange: ClosedRange<Double> = 1...1.3
-        static let haloRadiusRange: ClosedRange<Double> = 0.5...6
-        static let fractionRange: ClosedRange<Double> = 0...1
+        var haloRadius: Double
+        var haloOpacity: Double
+        var haloBreathLow: Double
+        var haloBreathHigh: Double
     }
-
-    static let defaultOpacity: Double = 0.82
-    /// Not zero: an invisible widget cannot be found again by the person who made it
-    /// invisible. At five percent it is already glass, and showing it still outlines it.
-    static let opacityRange: ClosedRange<Double> = 0.05...1
-
-    static let attention: [String: String] = [
-        SessionAttention.needsPerson.rawValue: "#FF9F0A",
-        SessionAttention.working.rawValue: "#0A85FF",
-        SessionAttention.done.rawValue: "#30D159",
-        SessionAttention.quiet.rawValue: "#9E9E9E",
-    ]
-
-    /// The rhythm the menu bar's grid breathes at by default, for both states that breathe.
-    static let markCycle: Double = 1.4
-
-    /// By default needs you and working breathe, done and idle hold still.
-    static let attentionMotion: [String: Motion] = [
-        SessionAttention.needsPerson.rawValue: Motion(motion: .dim, cycle: markCycle),
-        SessionAttention.working.rawValue: Motion(motion: .dim, cycle: markCycle),
-        SessionAttention.done.rawValue: Motion(motion: .steady, cycle: markCycle),
-        SessionAttention.quiet.rawValue: Motion(motion: .steady, cycle: markCycle),
-    ]
 
     enum Role: String, CaseIterable {
         /// A timer on a session that has gone quiet, and one that has been silent too long.
@@ -242,38 +107,7 @@ struct WidgetTheme: Codable, Equatable {
         /// What text on glass is drawn for, in light and in dark mode.
         case glassLight, glassDark
 
-        var name: String {
-            switch self {
-            case .timerQuiet: "Timer, quiet"
-            case .timerStale: "Timer, silent too long"
-            case .highlight: "Highlight outline"
-            case .ink: "Text on light"
-            case .inkSecondaryOnLight: "Secondary text on light"
-            case .inkSecondaryOnDark: "Secondary text on dark"
-            case .warningOnLight: "Warning on light"
-            case .warningOnDark: "Warning on dark"
-            case .glassLight: "Glass, light mode"
-            case .glassDark: "Glass, dark mode"
-            }
-        }
-    }
-
-    static let colors: [String: String] = [
-        Role.timerQuiet.rawValue: "#FFD60A",
-        Role.timerStale.rawValue: "#FF9F0A",
-        Role.highlight.rawValue: "#FF9F0A",
-        Role.ink.rawValue: "#222933",
-        Role.inkSecondaryOnLight.rawValue: "#5C6774",
-        Role.inkSecondaryOnDark.rawValue: "#FFFFFFAD",
-        Role.warningOnLight.rawValue: "#C18300",
-        Role.warningOnDark.rawValue: "#FFD05B",
-        Role.glassLight.rawValue: "#F1F5FB",
-        Role.glassDark.rawValue: "#2C3036",
-    ]
-
-    /// The built-in theme's colour for `role`, opaque.
-    static func standardColor(_ role: Role) -> NSColor {
-        NSColor(sRGB: colors[role.rawValue] ?? "#808080")
+        var name: String { WidgetTheme.constants.roles[rawValue] ?? rawValue }
     }
 
     /// Where a state's colour comes from.
@@ -285,35 +119,35 @@ struct WidgetTheme: Codable, Equatable {
         /// The lamp of the phase most of the state's sessions are in at the moment.
         case mostSessions
 
-        static let mostSessionsName = "mostSessions"
+        /// As the theme file and the core spell it: `own`, `mostSessions` or the phase.
+        var spelling: String {
+            switch self {
+            case .own: "own"
+            case .mostSessions: "mostSessions"
+            case let .lamp(phase): phase.rawValue
+            }
+        }
+
+        init?(spelling: String) {
+            switch spelling {
+            case Self.own.spelling: self = .own
+            case Self.mostSessions.spelling: self = .mostSessions
+            default:
+                guard let phase = SessionPhase(rawValue: spelling) else { return nil }
+                self = .lamp(phase)
+            }
+        }
     }
 
-    static let standard = WidgetTheme(
-        name: "Default",
-        light: Look(background: "#E3EAF2", lamps: lamps(from: LampScheme())),
-        dark: Look(background: "#006996", lamps: lamps(from: LampScheme()))
-    )
-
-    static func lamps(from scheme: LampScheme) -> [String: Lamp] {
-        Dictionary(
-            uniqueKeysWithValues: SessionPhase.allCases.map { phase in
-                (phase.rawValue, Lamp(scheme.style(for: phase)))
-            })
-    }
+    /// The built-in theme, and what no theme changes: the core's, asked once.
+    static let constants = ThemeCore.constants(
+        systemHasLiquidGlass: WidgetMaterial.systemHasLiquidGlass, theme: WidgetTheme.self)
+    static var standard: WidgetTheme { constants.standard }
+    /// What the editor's sliders offer, and what a file's numbers are held to.
+    static var ranges: ThemeCore.Constants<WidgetTheme>.Ranges { constants.ranges }
 
     func look(dark isDark: Bool) -> Look {
         isDark ? dark : light
-    }
-}
-
-extension WidgetTheme.Lamp {
-    init(_ style: LampStyle) {
-        self.init(
-            color: style.color.srgbHex ?? "#FFFFFF",
-            motion: style.motion.rawValue,
-            fadeTo: style.gradientColor.srgbHex ?? "#FFFFFF",
-            cycle: style.animationCycle
-        )
     }
 }
 
@@ -321,12 +155,11 @@ extension SessionAttention {
     /// The phases whose lamp can stand for this state in the menu bar: the ones that count
     /// towards it. `closed` is counted nowhere and has none.
     var phases: [SessionPhase] {
-        SessionPhase.allCases.filter { $0.attention == self }
+        WidgetTheme.constants.statePhases[rawValue, default: []].compactMap(SessionPhase.init(rawValue:))
     }
 }
 
-/// What a look decides is the core's (`LookDecisions`); what it stores, and how the editor
-/// changes that, is still the app's.
+/// What a look decides is the core's (`LookDecisions`), and so is what a change to it writes.
 extension WidgetTheme.Look {
     func color(_ role: WidgetTheme.Role) -> NSColor {
         decisions().color(role)
@@ -338,8 +171,13 @@ extension WidgetTheme.Look {
         LookDecisions.of(self, phases: phases)
     }
 
+    /// Makes one change of the editor's; the look stays as it was where the core cannot.
+    private mutating func make(_ change: ThemeCore.Change?) {
+        self = change.flatMap { ThemeCore.edited(self, $0) } ?? self
+    }
+
     mutating func setColor(_ colour: NSColor, for role: WidgetTheme.Role) {
-        colors[role.rawValue] = colour.srgbHexWithAlpha ?? colors[role.rawValue]
+        make(colour.srgbHexWithAlpha.map { .role(role.rawValue, colour: $0) })
     }
 
     /// The state's colour as it is drawn: its lamp's when it follows one, its own otherwise.
@@ -354,7 +192,7 @@ extension WidgetTheme.Look {
     }
 
     mutating func setOwnAccent(_ colour: NSColor, for attention: SessionAttention) {
-        self.attention[attention.rawValue] = colour.srgbHex ?? self.attention[attention.rawValue]
+        make(colour.srgbHex.map { .ownAccent(of: attention, colour: $0) })
     }
 
     func colourSource(for attention: SessionAttention) -> WidgetTheme.ColourSource {
@@ -362,14 +200,7 @@ extension WidgetTheme.Look {
     }
 
     mutating func setColourSource(_ source: WidgetTheme.ColourSource, for attention: SessionAttention) {
-        switch source {
-        case .own:
-            attentionLamps[attention.rawValue] = nil
-        case let .lamp(phase):
-            attentionLamps[attention.rawValue] = phase.attention == attention ? phase.rawValue : nil
-        case .mostSessions:
-            attentionLamps[attention.rawValue] = WidgetTheme.ColourSource.mostSessionsName
-        }
+        make(.source(of: attention, source.spelling))
     }
 
     /// The phase whose lamp the state takes its colour from now, if it takes one at all.
@@ -390,16 +221,7 @@ extension WidgetTheme.Look {
     /// Turned on, every state that has its own colour takes the lamp most of its sessions are
     /// in; a lamp chosen by hand stays.
     mutating func setFollowsLamps(_ follows: Bool) {
-        // Read once: each change below is a new look, and a new question to the core.
-        let sources = Dictionary(uniqueKeysWithValues: SessionAttention.counted.map { ($0, colourSource(for: $0)) })
-        for attention in SessionAttention.counted {
-            if !follows {
-                setColourSource(.own, for: attention)
-            } else if sources[attention] == .own {
-                setColourSource(.mostSessions, for: attention)
-            }
-        }
-        menuColors = follows ? .lamp : .state
+        make(.followsLamps(follows))
     }
 
     /// Whether any state's colour depends on which phases its sessions are in.
@@ -421,9 +243,8 @@ extension WidgetTheme.Look {
     mutating func setMarkMotion(
         _ motion: SessionLampAppearance.Motion, fadeTo: NSColor, cycle: Double, for attention: SessionAttention
     ) {
-        attentionMotion[attention.rawValue] = WidgetTheme.Motion(
-            motion: motion, fadeTo: fadeTo.srgbHex ?? "#FFFFFF",
-            cycle: cycle.clamped(to: LampStyle.animationCycleRange, or: WidgetTheme.markCycle))
+        make(
+            fadeTo.srgbHex.map { .markMotion(of: attention, motion.rawValue, fadeTo: $0, cycle: cycle) })
     }
 
     /// Changes one thing about the state's mark and keeps the rest as this look has it — which
@@ -437,12 +258,12 @@ extension WidgetTheme.Look {
 
     var menuColors: WidgetTheme.MenuColors {
         get { decisions().menuColors }
-        set { menu.colors = newValue.rawValue }
+        set { make(.menuColors(newValue.rawValue)) }
     }
 
     var menuMotion: WidgetTheme.MenuMotion {
         get { decisions().menuMotion }
-        set { menu.motion = newValue.rawValue }
+        set { make(.menuMotion(newValue.rawValue)) }
     }
 
     /// A menu line's mark, for a session in this phase: the colour and the movement the
@@ -452,21 +273,26 @@ extension WidgetTheme.Look {
     }
 
     var widgetBackground: WidgetBackground {
-        NSColor(hex: background).flatMap(WidgetBackground.init(custom:)) ?? .defaultBackground
+        decisions().background
     }
 
     mutating func setBackground(_ colour: NSColor) {
-        background = colour.srgbHex ?? background
+        make(colour.srgbHex.map(ThemeCore.Change.background))
     }
 
     var widgetMaterial: WidgetMaterial {
         get { decisions().material }
-        set { material = newValue.rawValue }
+        set { make(.material(newValue.rawValue)) }
     }
 
     var widgetOpacity: CGFloat {
         get { decisions().opacity }
-        set { opacity = Double(newValue).clamped(to: WidgetTheme.opacityRange, or: WidgetTheme.defaultOpacity) }
+        set { make(.opacity(Double(newValue))) }
+    }
+
+    /// The colours of text on a light or on a dark background, and of its warning mark.
+    func textColours(onLight isLight: Bool) -> LookDecisions.TextColours {
+        isLight ? decisions().textOnLight : decisions().textOnDark
     }
 
     var sphereMotion: WidgetTheme.Sphere {
@@ -478,7 +304,7 @@ extension WidgetTheme.Look {
     }
 
     mutating func restoreDefaultLamps() {
-        lamps = WidgetTheme.lamps(from: LampScheme())
+        make(.restoreLamps)
     }
 
     /// Changes one thing about the phase's lamp and keeps the rest as this look has it.
@@ -489,37 +315,15 @@ extension WidgetTheme.Look {
     }
 
     mutating func setLampStyle(_ style: LampStyle, for phase: SessionPhase) {
-        var clamped = style
-        clamped.animationCycle = style.animationCycle.clamped(
-            to: LampStyle.animationCycleRange, or: phase.defaultLampStyle.animationCycle)
-        lamps[phase.rawValue] = WidgetTheme.Lamp(clamped)
-    }
-}
-
-extension Double {
-    /// Held inside `range`, and `fallback` for a number that is not one — a file may say
-    /// anything.
-    func clamped(to range: ClosedRange<Double>, or fallback: Double) -> Double {
-        isFinite ? Swift.min(Swift.max(self, range.lowerBound), range.upperBound) : fallback
+        guard let color = style.color.srgbHex, let fadeTo = style.gradientColor.srgbHex else { return }
+        make(
+            .lamp(
+                of: phase, color: color, motion: style.motion.rawValue, fadeTo: fadeTo, cycle: style.animationCycle))
     }
 }
 
 enum ThemeMode: String, CaseIterable {
     case auto, light, dark
 
-    var name: String {
-        switch self {
-        case .auto: "Auto"
-        case .light: "Light"
-        case .dark: "Dark"
-        }
-    }
-}
-
-extension KeyedDecodingContainer {
-    /// The value under `key`, or `fallback` when the file leaves it out. A value of the wrong
-    /// kind still throws: a guess at what a mistyped field meant would be drawn as if chosen.
-    func decode<Value: Decodable>(_ key: Key, or fallback: Value) throws -> Value {
-        try decodeIfPresent(Value.self, forKey: key) ?? fallback
-    }
+    var name: String { WidgetTheme.constants.modes[rawValue] ?? rawValue }
 }

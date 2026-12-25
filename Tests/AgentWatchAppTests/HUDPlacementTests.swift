@@ -91,6 +91,7 @@ final class HUDPlacementTests: XCTestCase {
         XCTAssertEqual(origin, NSPoint(x: 100, y: 50))
     }
 
+    @MainActor
     func testPositionStorePersistsTheMostRecentOrigin() throws {
         let preferences = try isolatedPreferences()
         let store = HUDFrameStore(preferences: preferences)
@@ -102,12 +103,13 @@ final class HUDPlacementTests: XCTestCase {
 
     /// Following the session count is a value, not a missing size, so an untouched widget
     /// has both a size to open at and a stated reason the height keeps moving.
+    @MainActor
     func testTheWidgetSizesItselfUntilItIsResizedByHand() throws {
         let preferences = try isolatedPreferences()
         let store = HUDFrameStore(preferences: preferences)
 
         XCTAssertTrue(store.sizeFollowsSessions, "an untouched widget must stay free to size itself")
-        XCTAssertEqual(store.size, HUDFrameStore.defaultSize)
+        XCTAssertEqual(store.size, NSSize(width: 340, height: 84))
 
         store.save(NSSize(width: 420, height: 260))
         XCTAssertEqual(store.size, NSSize(width: 420, height: 260))
@@ -115,15 +117,16 @@ final class HUDPlacementTests: XCTestCase {
 
         store.resetSize()
         XCTAssertTrue(store.sizeFollowsSessions)
-        XCTAssertEqual(store.size, HUDFrameStore.defaultSize, "a reset writes the size back, it does not drop it")
+        XCTAssertEqual(store.size, NSSize(width: 340, height: 84), "a reset writes the size back, it does not drop it")
     }
 
+    @MainActor
     func testASavedSizeIsNeverSmallerThanTheWidgetCanUsefullyBe() throws {
         let preferences = try isolatedPreferences()
         let store = HUDFrameStore(preferences: preferences)
 
         store.save(NSSize(width: 10, height: 10))
 
-        XCTAssertEqual(store.size, HUDFrameStore.minimumSize)
+        XCTAssertEqual(store.size, NSSize(width: 200, height: 84))
     }
 }

@@ -30,9 +30,9 @@ final class SessionPresenceTests: XCTestCase {
         // blink for attention with nothing able to clear it.
         XCTAssertEqual(
             dismissal(of: snapshot(phase: .waitingForUser), now: now),
-            .notOffered(until: now + SessionFreshnessEvaluator.defaultDisconnectAfter))
+            .notOffered(until: now + disconnectAfter))
         var longSilent = snapshot(phase: .waitingForUser)
-        longSilent.lastObservedAt = now - SessionFreshnessEvaluator.defaultDisconnectAfter
+        longSilent.lastObservedAt = now - disconnectAfter
         XCTAssertEqual(dismissal(of: longSilent, now: now), .now)
 
         // A fault waits out nothing: every case above waits because the app still believes
@@ -52,7 +52,7 @@ final class SessionPresenceTests: XCTestCase {
         for phase in [SessionPhase.completed, .failed, .rateLimited] {
             XCTAssertEqual(
                 dismissal(of: snapshot(phase: phase), now: now),
-                .notYet(at: now + SessionFreshnessEvaluator.defaultDisconnectAfter),
+                .notYet(at: now + disconnectAfter),
                 "\(phase) is over, so the button is offered — greyed until then"
             )
         }
@@ -60,7 +60,7 @@ final class SessionPresenceTests: XCTestCase {
         for phase in [SessionPhase.planning, .executing, .waitingForChildren, .waitingForUser, .idle] {
             XCTAssertEqual(
                 dismissal(of: snapshot(phase: phase), now: now),
-                .notOffered(until: now + SessionFreshnessEvaluator.defaultDisconnectAfter),
+                .notOffered(until: now + disconnectAfter),
                 "\(phase) is live work, and a button for it would promise something else"
             )
         }
@@ -70,7 +70,7 @@ final class SessionPresenceTests: XCTestCase {
     /// its row is closed by hand only after the silence every other ended turn waits out.
     func testALimitedRowBecomesDismissibleOnlyAfterTheSilence() {
         let limited = snapshot(phase: .rateLimited)
-        let silence = SessionFreshnessEvaluator.defaultDisconnectAfter
+        let silence = disconnectAfter
         XCTAssertEqual(dismissal(of: limited, now: now), .notYet(at: now + silence))
         XCTAssertEqual(dismissal(of: limited, now: now + silence - 1), .notYet(at: now + silence))
         XCTAssertEqual(dismissal(of: limited, now: now + silence), .now)
@@ -85,7 +85,7 @@ final class SessionPresenceTests: XCTestCase {
             case .now:
                 XCTAssertNil(answer.becomesDismissibleAt, "\(phase) already offers a working button")
             case .notYet(let at), .notOffered(let at):
-                XCTAssertEqual(at, now + SessionFreshnessEvaluator.defaultDisconnectAfter, "\(phase)")
+                XCTAssertEqual(at, now + disconnectAfter, "\(phase)")
                 XCTAssertEqual(answer.becomesDismissibleAt, at, "\(phase)")
             }
         }

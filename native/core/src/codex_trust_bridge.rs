@@ -11,12 +11,13 @@ use serde_json::{Value, json};
 
 use crate::agent_install::{HookCommandForm, hook_events};
 use crate::codex_trust::{
-    ARGUMENTS, CONFIRM, ListedHook, OwnHook, Purpose, QUESTION, TRUST_HINT, TRUST_TITLE, TRUSTED,
-    TrustOffer, TrustProblem, answer as answer_to, check_trusted, git_hook, initialize_request,
-    initialized_notice, list_request, listed_files, our_hooks, question_text, reporting_hooks,
-    still_the_shown_ones, trust_request, waiting_for_trust,
+    ARGUMENTS, CONFIRM, ListedHook, Looked, OwnHook, Purpose, QUESTION, TRUST_HINT, TRUST_TITLE,
+    TRUSTED, TrustOffer, TrustProblem, answer as answer_to, check_trusted, git_hook,
+    initialize_request, initialized_notice, list_request, listed_files, looked, our_hooks,
+    question_text, reporting_hooks, still_the_shown_ones, trust_request,
 };
 use crate::foreign_json;
+use crate::git_hook_macos::hook_command;
 use crate::wire::AgentSource;
 
 #[derive(Deserialize)]
@@ -42,14 +43,18 @@ pub(crate) enum Rule {
         listing: String,
         #[serde(rename = "senderPath")]
         sender_path: String,
-        /// The whole command of Git protection's hook, as the shell writes it into the profile.
-        #[serde(rename = "gitCommand")]
-        git_command: String,
+        /// Where the script of Git protection's hook is; the core knows its command.
+        #[serde(rename = "gitScript")]
+        git_script: String,
         files: Vec<String>,
     },
-    /// Those of `hooks` a person is to be asked about.
-    #[serde(rename = "waiting")]
-    Waiting { hooks: Vec<HookForm> },
+    /// What the listed `hooks` come to for a row about those for `purpose`: `{"ask": […]}` with
+    /// the ones to show, `{"trusted": true}` or a problem.
+    #[serde(rename = "looked")]
+    Looked {
+        hooks: Vec<HookForm>,
+        purpose: String,
+    },
     /// Those that may be trusted now, given the ones the person was shown: `{"hooks": […]}` or a
     /// problem.
     #[serde(rename = "stillShown")]
@@ -131,23 +136,22 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::OurHooks {
             listing,
             sender_path,
-            git_command,
+            git_script,
             files,
         } => {
             let mut own: Vec<OwnHook> = reporting_hooks(&sender_path, HookCommandForm::PosixShell);
-            own.push(git_hook(git_command));
+            own.push(git_hook(hook_command(&git_script, AgentSource::Codex)));
             hooks_or_problem(our_hooks(&answered(&listing), &own, |file| {
                 files.iter().any(|known| known == file)
             }))
         }
-        Rule::Waiting { hooks } => {
-            json!(
-                waiting_for_trust(&read(hooks)?)
-                    .iter()
-                    .map(hook_form)
-                    .collect::<Vec<_>>()
-            )
-        }
+        Rule::Looked { hooks, purpose } => match looked(&read(hooks)?, purpose_named(&purpose)?) {
+            Looked::Ask(waiting) => {
+                json!({ "ask": waiting.iter().map(hook_form).collect::<Vec<_>>() })
+            }
+            Looked::Trusted => json!({ "trusted": true }),
+            Looked::Failed(problem) => problem_form(&problem),
+        },
         Rule::StillShown { now, shown } => {
             hooks_or_problem(still_the_shown_ones(&read(now)?, &read(shown)?))
         }
@@ -226,6 +230,14 @@ fn hook_form(hook: &ListedHook) -> Value {
     })
 }
 
+fn purpose_named(name: &str) -> Option<Purpose> {
+    match name {
+        "reporting" => Some(Purpose::Reporting),
+        "gitProtection" => Some(Purpose::GitProtection),
+        _ => None,
+    }
+}
+
 fn read(hooks: Vec<HookForm>) -> Option<Vec<ListedHook>> {
     hooks
         .into_iter()
@@ -235,11 +247,7 @@ fn read(hooks: Vec<HookForm>) -> Option<Vec<ListedHook>> {
                     .iter()
                     .map(|event| event.name())
                     .find(|name| *name == form.event)?,
-                purpose: match form.purpose.as_str() {
-                    "reporting" => Purpose::Reporting,
-                    "gitProtection" => Purpose::GitProtection,
-                    _ => return None,
-                },
+                purpose: purpose_named(&form.purpose)?,
                 key: form.key,
                 hash: form.hash,
                 command: form.command,
@@ -255,9 +263,11 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::engine_bridge::query;
+    use crate::git_hook_macos::hook_command;
+    use crate::wire::AgentSource;
 
     const SENDER: &str = "/Users/someone/Library/Application Support/AgentWatch/send";
-    const GIT: &str = "/bin/bash -c 'launcher' agent-watch-git '/App/git-guard.sh' --host codex";
+    const SCRIPT: &str = "/App/git-guard.sh";
     const FILE: &str = "/Users/someone/.codex/hooks.json";
 
     fn ask(rule: &Value) -> Value {
@@ -276,7 +286,7 @@ mod tests {
 
     fn listing() -> String {
         json!({ "id": 2, "result": { "data": [{ "hooks": [
-            listed("preToolUse", GIT, FILE),
+            listed("preToolUse", &hook_command(SCRIPT, AgentSource::Codex), FILE),
             listed("stop", &format!("'{SENDER}' --source codex --event Stop"), FILE),
             listed("stop", &format!("'{SENDER}' --source codex --event Stop"), "/elsewhere/hooks.json"),
             listed("stop", "echo somebody else", FILE),
@@ -286,7 +296,7 @@ mod tests {
     fn ours() -> Value {
         ask(
             &json!({ "rule": "ourHooks", "listing": listing(), "senderPath": SENDER,
-            "gitCommand": GIT, "files": [FILE] }),
+            "gitScript": SCRIPT, "files": [FILE] }),
         )["hooks"]
             .clone()
     }
@@ -306,9 +316,12 @@ mod tests {
             .collect();
         assert_eq!(purposes, ["gitProtection", "reporting"]);
         assert_eq!(
-            ask(&json!({ "rule": "waiting", "hooks": hooks.clone() })),
-            hooks
+            ask(&json!({ "rule": "looked", "hooks": hooks.clone(), "purpose": "reporting" })),
+            json!({ "ask": hooks.clone() })
         );
+        let only_git = json!([hooks[0]]);
+        let looked = ask(&json!({ "rule": "looked", "hooks": only_git, "purpose": "reporting" }));
+        assert_eq!(looked["problem"]["kind"], "noneListed");
         assert_eq!(
             ask(&json!({ "rule": "stillShown", "now": hooks.clone(), "shown": hooks.clone() })),
             json!({ "hooks": hooks.clone() })

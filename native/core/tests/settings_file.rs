@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 
 use agent_watch_core::JsonValue;
 use agent_watch_core::settings_file::{
-    flag, number, read_settings, replace, seed, string, strings, unreadable_file_name,
+    flag, number, read_settings, replace, seed, settings_file, string, strings,
+    unreadable_file_name,
 };
 use agent_watch_core::time::Moment;
 use agent_watch_core::widget_row::{
@@ -298,4 +299,23 @@ fn every_reader_reads_only_its_own_kind() {
     }
     assert_eq!(strings(&settings, "nothing"), None);
     assert_eq!(string(&settings, "text"), Some("1"));
+}
+
+/// What is written reads back, laid out for a person: one key to a line, in order.
+#[test]
+fn the_file_is_laid_out_for_a_person() {
+    let settings = table([
+        ("widgetScale", JsonValue::Number(1.25)),
+        ("lockWidgetSize", JsonValue::Bool(true)),
+        ("folder", JsonValue::string("/a/b")),
+    ]);
+    let bytes = settings_file(settings.clone()).expect("a settings file");
+
+    assert_eq!(
+        String::from_utf8_lossy(&bytes),
+        "{\n  \"folder\" : \"\\/a\\/b\",\n  \"lockWidgetSize\" : true,\n  \"widgetScale\" : 1.25\n}"
+    );
+    assert_eq!(read_settings(&bytes), Some(settings));
+    let endless = table([("widgetScale", JsonValue::Number(f64::INFINITY))]);
+    assert_eq!(settings_file(endless), None);
 }

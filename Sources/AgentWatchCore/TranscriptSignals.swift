@@ -53,24 +53,4 @@ public struct TranscriptSignals: Codable, Equatable, Sendable {
     public var isEmpty: Bool {
         self == TranscriptSignals()
     }
-
-    /// A later reading wins field by field, and a field the newer reading is silent about
-    /// keeps what it had. One increment carries a turn's model but no token count, the next
-    /// the other way round, and neither should blank what the other found.
-    public func merging(_ newer: TranscriptSignals) -> TranscriptSignals {
-        TranscriptSignals(
-            modelName: newer.modelName ?? modelName,
-            reasoningEffort: newer.reasoningEffort ?? reasoningEffort,
-            contextInputTokens: newer.contextInputTokens ?? contextInputTokens,
-            contextWindowTokens: newer.contextWindowTokens ?? contextWindowTokens,
-            gitBranch: newer.gitBranch ?? gitBranch,
-            threadKind: newer.threadKind ?? threadKind,
-            threadNickname: newer.threadNickname ?? threadNickname
-        )
-    }
-
-    /// Above any real context window and short of a number that would stretch a row past the
-    /// width it was measured for. Anything larger is not a count, and a transcript is a file
-    /// on disk that anything can write to.
-    public static let maximumContextTokens = 100_000_000
 }

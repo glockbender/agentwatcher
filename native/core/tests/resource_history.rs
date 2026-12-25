@@ -1,14 +1,11 @@
 //! What a closed session keeps: its peak memory and the CPU time the readings saw.
-//!
-//! The cases of `ResourceHistoryTests` on the Swift side, under the same names, and the rules
-//! those leave open; which case has no pair on the other side is listed in
-//! `docs/rust-core-plan.md`.
 
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use agent_watch_core::resource_attribution::report;
+use agent_watch_core::resource_history::KeptResources;
 use agent_watch_core::{ResourceHistory, ResourceReport, SessionResourceRecord, SessionSnapshot};
 use support::resources::{MEGABYTE, Sampled, after, assert_close, process, row, start, table};
 
@@ -116,4 +113,30 @@ fn of_records_seen_at_one_moment_the_first_by_name_goes_first() {
 
     let kept: Vec<&str> = history.records().keys().map(String::as_str).collect();
     assert_eq!(kept, ["claude:b"]);
+}
+
+/// Closing and leaving the list are one end; a session nobody measured has no figures to write.
+#[test]
+fn records_go_to_disk_when_a_measured_session_ends() {
+    let session = row("a", 100);
+    let open = |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|id| (*id).into()).collect() };
+    let mut kept = KeptResources::default();
+    assert!(!kept.open_sessions_changed(&open(&[])));
+
+    let reading = reading(std::slice::from_ref(&session), MEGABYTE, 1.0, 0, None);
+    kept.add(&reading);
+    assert!(kept.awaits_an_end());
+    assert!(!kept.open_sessions_changed(&open(&[session.id(), "claude:b"])));
+    assert!(
+        !kept.open_sessions_changed(&open(&[session.id()])),
+        "b was never measured"
+    );
+
+    assert!(kept.open_sessions_changed(&open(&[])));
+    assert!(!kept.awaits_an_end());
+    assert!(
+        !kept.open_sessions_changed(&open(&[])),
+        "one end is written once"
+    );
+    assert!(kept.records().contains_key(session.id()));
 }

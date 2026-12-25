@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchIngress
 import Foundation
 
@@ -49,7 +50,7 @@ final class HookIngressController {
     func start() {
         guard ingress == nil else { return }
         guard let socketURL = socketURL() else {
-            log("Local hook listener is unavailable")
+            log(EventLogCore.words.listenerUnavailable)
             return
         }
         generation += 1
@@ -69,9 +70,9 @@ final class HookIngressController {
             }
             try ingress.start()
             self.ingress = ingress
-            log("Listening for local hook events")
+            log(EventLogCore.words.listening)
         } catch {
-            log("Local hook listener is unavailable")
+            log(EventLogCore.words.listenerUnavailable)
         }
     }
 
@@ -85,17 +86,17 @@ final class HookIngressController {
     /// where the rules are, and a test reaches them without a socket.
     func handle(_ result: Result<HookIngressRequest, UnixSocketIngressError>) {
         guard case let .success(request) = result else {
-            log("Rejected malformed local hook event")
+            log(EventLogCore.words.rejectedMalformed)
             return
         }
 
-        if LocalAgentWatchControl.isRevealExistingInstance(request) {
+        if LocalControl.isReveal(request) {
             reveal()
             return
         }
 
         guard let event = ingest(request) else {
-            log("Rejected unsupported local hook event")
+            log(EventLogCore.words.rejectedUnsupported)
             return
         }
         Self.describe(event).map(log)

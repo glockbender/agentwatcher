@@ -107,6 +107,25 @@ public enum RowCore {
         case button(enabled: Bool)
     }
 
+    /// The column of a row whose `×` is offered as `dismissal` says, asked by itself.
+    public static func dismissColumn(for dismissal: RowDismissal, reservesColumn: Bool) -> DismissColumn {
+        let offered =
+            switch dismissal {
+            case .now: "now"
+            case .notYet: "notYet"
+            case .notOffered: "notOffered"
+            }
+        return RustCore.require(
+            ColumnQuestion(dismissal: offered, reservesColumn: reservesColumn), answering: Column.self
+        ).value
+    }
+
+    private struct ColumnQuestion: Encodable {
+        let op = "dismissColumn"
+        let dismissal: String
+        let reservesColumn: Bool
+    }
+
     /// When a row's timer changes tone, so that a tick colours it without asking the core.
     public enum TimerMoments: Equatable, Sendable {
         /// `no signal`, in the lamp's colour, whatever the moment.
@@ -287,8 +306,7 @@ public enum RowCore {
         guard !figures.isEmpty else {
             return []
         }
-        return RustCore.ask(
-            ResourceTexts(style: style, figures: figures.map { $0.map(Figure.init) }), answering: [[String]].self)
+        return RustCore.ask(ResourceTexts(style: style, figures: figures), answering: [[String]].self)
     }
 
     /// The widest memory and load a row keeps room for on a machine of `cores` cores.
@@ -382,19 +400,9 @@ public enum RowCore {
     private struct ResourceTexts: Encodable {
         let op = "rowResourceTexts"
         let style: String
-        let figures: [Figure?]
+        let figures: [ResourceFigure?]
 
         private enum CodingKeys: String, CodingKey { case op, style, figures }
-    }
-
-    private struct Figure: Encodable {
-        let footprint: UInt64
-        let cpuLoad: Double?
-
-        init(_ figure: ResourceFigure) {
-            footprint = figure.footprint
-            cpuLoad = figure.cpuLoad
-        }
     }
 
     private struct WidestFigures: Encodable {

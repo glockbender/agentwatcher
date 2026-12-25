@@ -1,5 +1,5 @@
-//! The rules Git Protection's page edits. The cases named as in Swift's `GitBranchTypesTests`
-//! read the same fixtures, which the executor reads too (`native/git-protection/tests/fixtures`).
+//! The rules Git Protection's page edits. The cases about the file read the
+//! fixtures the executor reads too (`native/git-protection/tests/fixtures`).
 
 use agent_watch_core::git_rules::{
     BranchRule, CheckLevel, DefaultRule, DeletionPreview, GitRules, Operation, RuleChange,
@@ -132,6 +132,8 @@ fn a_repository_rule_on_a_protected_branch_counts_only_above_the_protected_level
             None,
             RuleChange::Save(rule("Ours", &["main"], local)),
         ));
+        let unprotected = rules.level(Operation::Delete, "main", Some(repository), false);
+        assert_eq!(unprotected, (local, Some("Ours")));
         let (level, name) = rules.level(Operation::Delete, "main", Some(repository), true);
         (level, name.map(str::to_owned))
     };
@@ -281,7 +283,7 @@ fn edited_defaults_round_trip_and_only_change_their_own_operations() {
 }
 
 /// Rust only: a default set back to its original level leaves no trace, so a file nobody changed
-/// reads as one, as Swift writes it.
+/// reads as one, as Foundation writes it.
 #[test]
 fn a_default_set_back_to_the_original_leaves_the_file_as_new() {
     let mut config = GitRules::default();
@@ -315,7 +317,8 @@ fn the_windows_program_input_switch_survives_a_save() {
     assert!(as_json(&config).get("windowAcceptsProgramInput").is_none());
 }
 
-/// Rust only: what the rule editor does, as `GitProtectionPane.edit` in Swift.
+/// The first rule that matches decides, so a slip of one place changes which branch is protected
+/// and says nothing.
 #[test]
 fn the_editor_adds_first_moves_and_removes_and_an_empty_repository_leaves() {
     let mut config = GitRules::default();
@@ -340,6 +343,15 @@ fn the_editor_adds_first_moves_and_removes_and_an_empty_repository_leaves() {
     assert!(config.edit(Operation::Delete, repo, Some(0), RuleChange::MoveLater));
     assert_eq!(names(&config), ["two", "three", "one"]);
     assert!(!config.edit(Operation::Delete, repo, Some(2), RuleChange::MoveLater));
+    assert!(config.edit(Operation::Delete, repo, Some(2), RuleChange::MoveEarlier));
+    assert_eq!(names(&config), ["two", "one", "three"]);
+    let four = RuleChange::Save(rule("four", &["four"], CheckLevel::Name));
+    assert!(config.edit(Operation::Delete, repo, Some(1), four));
+    assert_eq!(names(&config), ["two", "four", "three"]);
+    assert!(
+        !config.edit(Operation::Delete, repo, Some(3), RuleChange::Remove),
+        "gone in the meantime"
+    );
     for _ in 0..3 {
         assert!(config.edit(Operation::Delete, repo, Some(0), RuleChange::Remove));
     }
@@ -347,7 +359,33 @@ fn the_editor_adds_first_moves_and_removes_and_an_empty_repository_leaves() {
     assert!(!config.edit(Operation::Delete, repo, Some(0), RuleChange::Remove));
 }
 
-/// Rust only: the names the editor gives, as Swift's `saveRule`.
+#[test]
+fn an_edit_stays_with_its_operation_and_its_place() {
+    let mut rules = GitRules::default();
+    let repo = Some("/work/repo/.git");
+    let save = |name: &str| RuleChange::Save(rule(name, &[name], CheckLevel::Name));
+    rules.edit(Operation::Push, None, None, save("everywhere"));
+    rules.edit(Operation::ForcePush, repo, None, save("here"));
+
+    let names = |operation, repository| -> Vec<&str> {
+        rules
+            .rules(operation, repository)
+            .iter()
+            .map(|rule| rule.name.as_str())
+            .collect()
+    };
+    assert_eq!(names(Operation::Push, None), ["everywhere"]);
+    assert_eq!(names(Operation::ForcePush, repo), ["here"]);
+    for (operation, repository) in [
+        (Operation::ForcePush, None),
+        (Operation::Push, repo),
+        (Operation::Delete, repo),
+    ] {
+        assert!(names(operation, repository).is_empty());
+    }
+}
+
+/// The names the editor gives.
 #[test]
 fn a_rule_named_by_its_patterns_is_renamed_with_them() {
     assert_eq!(saved_rule(None, "  ", CheckLevel::Click), None);
@@ -388,7 +426,7 @@ fn a_rule_named_by_its_patterns_is_renamed_with_them() {
     );
 }
 
-/// Rust only: the preview's words, as Swift's `previewResult`.
+/// The preview's words.
 #[test]
 fn the_preview_says_which_rule_decides_and_what_the_remote_could_change() {
     let mut config = GitRules::default();

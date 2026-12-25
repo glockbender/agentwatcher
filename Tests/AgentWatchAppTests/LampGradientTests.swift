@@ -38,7 +38,8 @@ final class LampGradientTests: XCTestCase {
                 let scheme = LampScheme(styles: [
                     phase: LampStyle(
                         color: NSColor(sRGB: "#123456"), motion: motion,
-                        gradientColor: NSColor(sRGB: motion == .steady ? "#FFFFFF" : "#123456"))
+                        gradientColor: NSColor(sRGB: motion == .steady ? "#FFFFFF" : "#123456"),
+                        animationCycle: 2.8)
                 ])
                 let lamp = SessionLampView(
                     appearance: SessionLamp.appearance(

@@ -42,7 +42,7 @@ enum ThemeEditorRules {
 
     /// How a Timing field's number is shown and written.
     static func unit<Group>(of field: WidgetTheme.Timing.Field<Group>) -> Vocabulary.Unit {
-        entry(TimingUnit(field.unit).rawValue, in: vocabulary.units)
+        entry(field.unit, in: vocabulary.units)
     }
 
     static func corner(onTheRight: Bool) -> String {
@@ -95,19 +95,5 @@ enum ThemeEditorRules {
         let text = ThemeEditorCore.opacityText(opacity) ?? ""
         lastOpacity = (opacity, text)
         return text
-    }
-
-    /// The Timing page's units, as the core names them.
-    enum TimingUnit: String, CaseIterable {
-        case seconds, fraction, points
-
-        init<Group>(_ unit: WidgetTheme.Timing.Field<Group>.Unit) {
-            self =
-                switch unit {
-                case .seconds: .seconds
-                case .fraction: .fraction
-                case .points: .points
-                }
-        }
     }
 }

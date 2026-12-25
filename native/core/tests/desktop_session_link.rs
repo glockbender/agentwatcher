@@ -1,10 +1,16 @@
-//! The address a desktop client answers with one of its sessions, and what may go into it. The
-//! cases named after `DesktopSessionLinkTests` are those cases. Measured on Claude.app 2.26454.0
+//! The address a desktop client answers with one of its sessions, and what may go into it.
+//! Measured on Claude.app 2.26454.0
 //! and ChatGPT.app 26.1002.52244 — `docs/session-focus.md`, «Десктопные клиенты».
 
-use agent_watch_core::desktop_session_link::{claude, claude_for_record, codex};
+mod support;
+
+use agent_watch_core::desktop_session_link::{
+    claude, claude_for_record, claude_route, codex, codex_route,
+};
 use agent_watch_core::label_for_raw_identifier;
 use agent_watch_core::process::ClaudeSessionRecord;
+use agent_watch_core::session_reach::{TabFocusAttempt, TabRoute};
+use agent_watch_core::{AgentSource, Moment, SessionMode, SessionPhase};
 
 fn record(text: &str) -> ClaudeSessionRecord {
     ClaudeSessionRecord::from_bytes(text.as_bytes()).expect("a record")
@@ -122,4 +128,49 @@ fn every_character_claude_app_takes_goes_into_its_link() {
     assert_eq!(claude("local_a_b"), None);
     assert_eq!(claude("LOCAL_abc"), None);
     assert_eq!(claude("xlocal_abc"), None);
+}
+
+/// Why a click on a row in a desktop client opens no chat, in the event log's words, or that the
+/// client simply has none for it.
+#[test]
+fn a_row_with_no_chat_of_its_own_says_why() {
+    let agent = |source| {
+        let mut row = support::session(
+            source,
+            SessionMode::Unknown,
+            SessionPhase::Idle,
+            Moment::from_unix_seconds(0),
+        );
+        row.agent_process_id = Some(7);
+        row
+    };
+    let claude = agent(AgentSource::Claude);
+    let codex = agent(AgentSource::Codex);
+    let missing = |why: &str| TabRoute::NoTab(TabFocusAttempt::Missing(why.to_owned()));
+    let nothing = || TabRoute::NoTab(TabFocusAttempt::Unaddressable);
+
+    assert_eq!(
+        claude_route(&claude, None),
+        missing("Claude Code keeps no record of process 7")
+    );
+    let in_its_terminal = record(r#"{"pid":7,"sessionId":"s","entrypoint":"cli"}"#);
+    assert_eq!(claude_route(&claude, Some(&in_its_terminal)), nothing());
+    let another = record(
+        r#"{"pid":7,"sessionId":"other","entrypoint":"claude-desktop","hostSessionId":"local_a1"}"#,
+    );
+    assert_eq!(
+        claude_route(&claude, Some(&another)),
+        missing("Claude Code's record of process 7 names no session of this row's")
+    );
+    assert_eq!(claude_route(&codex, Some(&another)), nothing());
+
+    assert_eq!(codex_route(&claude, Some("rollout")), nothing());
+    assert_eq!(
+        codex_route(&codex, None),
+        missing("the thread's transcript has not been found yet")
+    );
+    assert_eq!(
+        codex_route(&codex, Some("rollout-x")),
+        missing("the transcript found for this row is named after another thread")
+    );
 }

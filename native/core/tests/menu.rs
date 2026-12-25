@@ -17,9 +17,9 @@ use agent_watch_core::menu::{
 };
 use agent_watch_core::widget_text::{ClockText, NO_NAME_YET};
 use agent_watch_core::{
-    AgentSource, AgentUsageLimits, MachineFigure, Moment, ResourceFigure, SessionAttention,
-    SessionAttentionCounts, SessionClientKind, SessionMode, SessionPhase, SessionSnapshot,
-    UsageWindow,
+    AgentSource, AgentUsageLimits, MachineFigure, MemoryPressure, Moment, ResourceFigure,
+    SessionAttention, SessionAttentionCounts, SessionClientKind, SessionMode, SessionPhase,
+    SessionSnapshot, UsageWindow,
 };
 use support::{moment, session_at_index};
 
@@ -493,4 +493,49 @@ fn without_cores_the_machine_line_keeps_to_memory() {
     ] {
         assert_eq!(machine_line("PC", &figure).title, "PC · 10.0 GB RAM");
     }
+}
+
+/// The tooltip adds swap once some is in use and pressure once it is above normal.
+#[test]
+fn the_machine_lines_tooltip_says_what_presses_on_the_memory() {
+    let line = |physical, used, swap_used, pressure| {
+        machine_line(
+            "Mac",
+            &MachineFigure {
+                physical: physical * GIGABYTE,
+                used,
+                swap_used,
+                pressure,
+                ..machine(None, None)
+            },
+        )
+        .tooltip
+    };
+    let megabyte = GIGABYTE / 1024;
+    assert_eq!(
+        line(
+            16,
+            900 * megabyte,
+            GIGABYTE * 3 / 2,
+            Some(MemoryPressure::Warning)
+        ),
+        "900 MB of 16.0 GB · 1.5 GB swap · pressure high"
+    );
+    assert_eq!(
+        line(
+            8,
+            7 * GIGABYTE + 300 * megabyte,
+            GIGABYTE,
+            Some(MemoryPressure::Critical)
+        ),
+        "7.3 GB of 8.0 GB · 1.0 GB swap · pressure critical"
+    );
+    assert_eq!(
+        line(32, 0, 0, Some(MemoryPressure::Normal)),
+        "0 MB of 32.0 GB"
+    );
+    assert_eq!(
+        line(64, 1023 * megabyte, megabyte, None),
+        "1023 MB of 64.0 GB · 1 MB swap"
+    );
 }

@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AppKit
 
 @MainActor
@@ -16,7 +17,7 @@ final class EventDebugWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Agent Watch Event Debug"
+        window.title = EventLogCore.words.windowTitle
         window.isReleasedWhenClosed = false
 
         let scrollView = NSScrollView()
@@ -43,7 +44,7 @@ final class EventDebugWindowController: NSWindowController {
             height: CGFloat.greatestFiniteMagnitude
         )
         textView.textContainer?.widthTracksTextView = true
-        let entries = EventLogRules.bounded(Array(initialEntries.suffix(EventDebugLog.maximumEntryCount)))
+        let entries = EventLogRules.bounded(Array(initialEntries.suffix(EventLogRules.maximumEntryCount)))
         entryLengths = entries.map { ($0 as NSString).length + 1 }
         textView.string = entries.map { $0 + "\n" }.joined()
 
@@ -63,11 +64,11 @@ final class EventDebugWindowController: NSWindowController {
     }
 
     func append(_ entry: String) {
-        guard let bounded = EventDebugLog.boundedEntry(entry) else { return }
+        guard let bounded = EventLogRules.bounded(entry) else { return }
         let line = bounded + "\n"
         entryLengths.append((line as NSString).length)
         textView.textStorage?.append(NSAttributedString(string: line))
-        if entryLengths.count > EventDebugLog.maximumEntryCount {
+        if entryLengths.count > EventLogRules.maximumEntryCount {
             let removedLength = entryLengths.removeFirst()
             textView.textStorage?.deleteCharacters(in: NSRange(location: 0, length: removedLength))
         }

@@ -7,7 +7,7 @@ struct GitProtectionProfiles: View {
     let codexTrust: CodexTrust
 
     var body: some View {
-        Section("Agent profiles") {
+        Section(GitRulesCore.texts.profilesHeading) {
             ForEach(AgentSource.allCases, id: \.self) { source in
                 ForEach(folders.folders(for: source), id: \.self) { profile in
                     GitProtectionProfile(
@@ -31,82 +31,79 @@ private struct GitProtectionProfile: View {
     @State private var busy = false
     @State private var confirmsRemoval = false
 
-    private var client: String { source == .claude ? "Claude Code" : "Codex" }
+    private let texts = GitRulesCore.texts
 
-    private var status: (title: String, color: Color) {
-        switch state {
-        case .registered: ("Installed", .green)
-        case .needsRepair: ("Needs repair", .orange)
-        case .absent: ("Not installed", .secondary)
-        case nil: (errorMessage == nil ? "Checking…" : "Status unavailable", .secondary)
+    private var row: GitRulesCore.Profile {
+        let hook =
+            switch state {
+            case .registered: "registered"
+            case .needsRepair: "needsRepair"
+            case .absent: "absent"
+            case nil: errorMessage == nil ? "checking" : "unavailable"
+            }
+        return GitRulesCore.profile(source, hook: hook)
+    }
+
+    private var color: Color {
+        switch row.tone {
+        case .good: .green
+        case .warning: .orange
+        case .plain: .secondary
         }
     }
 
-    /// What the row offers about Codex's trust in the hook: only a hook that is there.
-    private var trust: CodexTrust.Offer {
-        source == .codex && state == .registered ? codexTrust.offer(for: profile, .gitProtection) : .unavailable
+    private func press(_ press: GitRulesCore.Profile.Press) {
+        switch press {
+        case .askToRemove: confirmsRemoval = true
+        case .install: start(.install)
+        case .readAgain: start(.status)
+        case .nothing: break
+        }
     }
 
     var body: some View {
+        let row = row
+        let trust = row.speaksOfTrust ? codexTrust.offer(for: profile, .gitProtection) : .unavailable
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(client)
+                    Text(row.client)
                     Text(displayPath).font(.caption).foregroundStyle(.secondary)
                         .truncationMode(.middle).lineLimit(1).help(profile.path)
                 }
                 Spacer(minLength: 4)
                 Label {
-                    Text(status.title).fixedSize()
+                    Text(row.status).fixedSize()
                 } icon: {
-                    Circle().fill(status.color).frame(width: 6, height: 6)
+                    Circle().fill(color).frame(width: 6, height: 6)
                 }
                 .foregroundStyle(.secondary)
                 .font(.caption)
-                .accessibilityLabel(status.title)
-                switch state {
-                case .registered:
-                    if trust == .ask || trust == .asking {
-                        Button(CodexTrustCore.words.title) { codexTrust.press(profile, .gitProtection) }
-                            .disabled(trust == .asking)
-                            .help(CodexTrustCore.words.hint)
-                    }
-                    Button("Remove…") { confirmsRemoval = true }
-                case .needsRepair:
-                    Button("Repair…") { start(.install) }
-                case .absent:
-                    Button("Install…") { start(.install) }
-                case nil:
-                    if errorMessage != nil {
-                        Button("Retry") { start(.status) }
-                    } else {
-                        ProgressView().controlSize(.small).accessibilityHidden(true)
-                    }
+                .accessibilityLabel(row.status)
+                if trust == .ask || trust == .asking {
+                    Button(CodexTrustCore.words.title) { codexTrust.press(profile, .gitProtection) }
+                        .disabled(trust == .asking)
+                        .help(CodexTrustCore.words.hint)
+                }
+                if let button = row.button {
+                    Button(button) { press(row.press) }
+                } else {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
                 }
             }
             .disabled(busy)
             if let errorMessage = errorMessage ?? (source == .codex ? codexTrust.problem(in: profile) : nil) {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
-            } else if state == .registered {
-                Text(
-                    trust == .trusted
-                        ? CodexTrustCore.words.trusted
-                        : source == .codex
-                            ? "In Codex, review hook trust in Settings → Hooks or /hooks, then open a new chat."
-                            : "Open a new Claude Code chat to load the installed hook."
-                )
-                .font(.caption).foregroundStyle(.secondary)
-            } else if state == .needsRepair {
-                Text("Agent Watch found an outdated or customized Git hook in this profile.")
-                    .font(.caption).foregroundStyle(.secondary)
+            } else if let note = trust == .trusted ? CodexTrustCore.words.trusted : row.note {
+                Text(note).font(.caption).foregroundStyle(.secondary)
             }
         }
         .task { await apply(.status) }
-        .alert("Remove Git hook?", isPresented: $confirmsRemoval) {
-            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Remove Hook", role: .destructive) { start(.remove) }
+        .alert(texts.removeHookQuestion, isPresented: $confirmsRemoval) {
+            Button(texts.cancel, role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button(texts.removeHook, role: .destructive) { start(.remove) }
         } message: {
-            Text("Commands from this \(client) profile will stop going through Agent Watch’s Git checks.")
+            Text(row.removeMessage)
         }
     }
 

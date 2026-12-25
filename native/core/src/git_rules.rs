@@ -1,14 +1,13 @@
-//! Git protection's rules as the settings page reads, edits and writes them: the twin of Swift's
-//! `GitProtectionRules`, `GitBranchType`, `GitCheckLevel` and `GitBranchOperation`
-//! (`AgentWatchGit`), with the page's words from `GitProtectionPane` and its editors.
+//! Git protection's rules as the settings page reads, edits and writes them, with every word
+//! of the page and its editors. The Mac page asks through `git_rules_bridge`.
 //!
 //! The executor reads the same file with a reader of its own (`native/git-protection`,
 //! `levels.rs`), which this one must not contradict: the cases in
-//! `native/git-protection/tests/fixtures` are read by Swift, by the executor and by this core's
-//! tests. Reading and writing the file, and asking Git about a branch, are the caller's
+//! `native/git-protection/tests/fixtures` are read by the executor's tests and by this core's. Reading and writing the file, and asking Git about a branch, are the caller's
 //! (ADR-0030).
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +16,7 @@ use crate::agent_install::{SwiftWriter, swift_pretty};
 /// The file's name in the app's folder.
 pub const FILE_NAME: &str = "git-branch-types.json";
 
-/// The most a rules file may hold, as Swift's `maxBytes`: 1 MiB.
+/// The most a rules file may hold: 1 MiB.
 pub const MAX_BYTES: usize = 1024 * 1024;
 
 /// How a Git operation is checked, weakest first.
@@ -225,8 +224,8 @@ pub struct GitRules {
     defaults: Option<LevelOverrides>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     protected_branches: Option<LevelOverrides>,
-    /// Lets the Windows confirmation window take a program's input (ADR-0037). The Swift app
-    /// neither writes nor keeps it; Windows writes it only while it is on.
+    /// Lets the Windows confirmation window take a program's input (ADR-0037). Only the Windows
+    /// page writes it, and only while it is on; a change from the Mac page keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     window_accepts_program_input: Option<bool>,
 }
@@ -255,7 +254,7 @@ pub enum RulesError {
 }
 
 impl RulesError {
-    /// What Swift says: its own words, and Foundation's for a file it cannot decode.
+    /// What the page says after `COULD_NOT_READ`.
     pub fn text(&self) -> String {
         match self {
             Self::TooLarge => "The Git protection rules file is too large (maximum 1 MB).".into(),
@@ -292,8 +291,7 @@ pub enum RuleChange {
     Remove,
 }
 
-/// What Git says about a branch before the remote is asked for its default branch: the twin of
-/// Swift's `GitDeletionPreview`.
+/// What Git says about a branch before the remote is asked for its default branch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeletionPreview {
     /// `main` or `master`.
@@ -334,7 +332,7 @@ impl GitRules {
         }
     }
 
-    /// The file's bytes, as Swift writes them: keys sorted, indented by two spaces, `/` as it is.
+    /// The file's bytes, as Foundation writes them: keys sorted, indented by two spaces, `/` as it is.
     ///
     /// # Errors
     ///
@@ -513,7 +511,7 @@ impl GitRules {
         (level, global.map(|rule| rule.name.as_str()))
     }
 
-    /// What the preview says for a branch Git told about: the level and why, in Swift's words.
+    /// What the preview says for a branch Git told about: the level and why.
     pub fn preview(
         &self,
         operation: Operation,
@@ -542,9 +540,53 @@ impl GitRules {
     }
 }
 
+/// How long the page waits after a key before it asks Git about the branch typed so far.
+pub const PREVIEW_PAUSE: Duration = Duration::from_millis(250);
+
+/// The configuration key in which a repository names the branches it protects.
+pub const PROTECTED_BRANCH_KEY: &str = "mothership.protectedBranch";
+
+/// Whether a typed name is worth asking Git about: Git itself checks the rest of its form.
+pub fn can_name_a_branch(typed: &str) -> bool {
+    !typed.is_empty() && !typed.chars().any(char::is_control)
+}
+
+/// The values of `PROTECTED_BRANCH_KEY` that name `branch`, each spelling once. Letter case aside,
+/// as the executor compares (`protected_branch` in `native/git-protection/src/git.rs`): a server on
+/// a file system that ignores case takes `Main` for `main`.
+pub fn protected_spellings(branch: &str, values: &[String]) -> Vec<String> {
+    let mut found: Vec<String> = values
+        .iter()
+        .filter(|value| is_same_branch(value, branch))
+        .cloned()
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+fn is_same_branch(one: &str, other: &str) -> bool {
+    one.to_lowercase() == other.to_lowercase()
+}
+
+impl DeletionPreview {
+    /// What a repository says about `branch`: `own` holds the values of `PROTECTED_BRANCH_KEY` in
+    /// its own configuration, `included` those with the files it includes.
+    pub fn of(branch: &str, own: &[String], included: &[String]) -> Self {
+        if is_same_branch(branch, "main") || is_same_branch(branch, "master") {
+            Self::BuiltIn
+        } else if own.iter().any(|value| is_same_branch(value, branch)) {
+            Self::ProjectRule
+        } else if included.iter().any(|value| is_same_branch(value, branch)) {
+            Self::IncludedRule
+        } else {
+            Self::DependsOnRemote
+        }
+    }
+}
+
 /// `*` matches any run of characters, `/` included, so `release/*` covers `release/2026/q1`;
-/// `?` matches one character; everything else matches itself. Compared by `char`, as Swift
-/// compares Unicode scalars.
+/// `?` matches one character; everything else matches itself. Compared by `char`.
 pub fn pattern_matches(pattern: &str, name: &str) -> bool {
     let pattern: Vec<char> = pattern.chars().collect();
     let name: Vec<char> = name.chars().collect();
@@ -631,6 +673,11 @@ pub fn editor_title(operation: Operation, editing: bool) -> String {
         if editing { "Edit" } else { "Add" },
         operation.rule_title()
     )
+}
+
+/// The title of a default rule's editor.
+pub fn default_editor_title(rule: DefaultRule) -> String {
+    format!("Edit {}", rule.title())
 }
 
 /// The line under an editor's title: where the rule applies.
@@ -784,6 +831,30 @@ impl ProfileHook {
         }
     }
 
+    /// How the row's mark is coloured.
+    pub const fn tone(self) -> HookTone {
+        match self {
+            Self::Registered => HookTone::Good,
+            Self::NeedsRepair => HookTone::Warning,
+            Self::Absent | Self::Checking | Self::Unavailable => HookTone::Plain,
+        }
+    }
+
+    /// What the row's button does.
+    pub const fn press(self) -> HookPress {
+        match self {
+            Self::Registered => HookPress::AskToRemove,
+            Self::NeedsRepair | Self::Absent => HookPress::Install,
+            Self::Unavailable => HookPress::ReadAgain,
+            Self::Checking => HookPress::Nothing,
+        }
+    }
+
+    /// Whether the row says anything of Codex's trust in the hook: only of a hook that is there.
+    pub fn speaks_of_trust(self, codex: bool) -> bool {
+        codex && self == Self::Registered
+    }
+
     /// The line under the row, for the agent the profile is of.
     pub fn note(self, codex: bool) -> Option<&'static str> {
         match self {
@@ -799,7 +870,23 @@ impl ProfileHook {
     }
 }
 
-/// The Windows switch of ADR-0037, which the Swift app does not have: it lets voice control and
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookTone {
+    Good,
+    Warning,
+    Plain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookPress {
+    /// The removal is asked about first.
+    AskToRemove,
+    Install,
+    ReadAgain,
+    Nothing,
+}
+
+/// The Windows switch of ADR-0037, which the Mac page does not have: it lets voice control and
 /// remote-input tools confirm, and with them any program of the account.
 pub const PROGRAM_INPUT_TITLE: &str = "Accept confirmations typed by other programs";
 pub const PROGRAM_INPUT_HINT: &str = "For voice control and remote-input tools. Off, the confirmation window takes only the keyboard and mouse.";

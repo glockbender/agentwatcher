@@ -194,6 +194,7 @@ impl SettingsHistory {
 
 /// The words of the General page that are not a setting's title.
 pub mod general {
+    pub const WIDGET: &str = "Widget";
     pub const SHOW_WIDGET: &str = "Show widget";
     pub const LOCK_POSITION: &str = "Lock position";
     pub const LOCK_POSITION_HELP: &str = "Stops an accidental drag from moving the widget";
@@ -208,6 +209,12 @@ pub mod general {
     pub const CLOSED_SESSIONS: &str = "Closed sessions";
     pub const TRANSCRIPTS: &str = "Transcripts";
     pub const READ_TRANSCRIPTS: &str = "Read transcripts";
+    pub const UPDATES: &str = "Updates";
+    pub const VERSION: &str = "Version";
+    /// Beside `VERSION` in a copy no update reaches.
+    pub const DEVELOPMENT_BUILD: &str = "Development build";
+    pub const CHECK_NOW: &str = "Check Now";
+    pub const CHECK_AUTOMATICALLY: &str = "Check for updates automatically";
 }
 
 /// The Rows page: the list of parts, the part that gives way and the × column.

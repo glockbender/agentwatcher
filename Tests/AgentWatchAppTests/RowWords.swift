@@ -77,3 +77,14 @@ extension RowLayout {
         rows(of: [snapshot], now: snapshot.lastObservedAt, watchesResources: false)[0]
     }
 }
+
+/// The activity counters a row shows, in a fixed order so they never swap places between
+/// two refreshes.
+///
+/// Returned as counts rather than as one string: each counter carries its own symbol, and
+/// a single label could explain none of them.
+func activityCounts(for snapshot: SessionSnapshot) -> [(kind: ActivityKind, count: Int)] {
+    (RowCore.session(snapshot)?.activityCounts ?? []).compactMap { counted in
+        ActivityKind(rawValue: counted.kind).map { (kind: $0, count: counted.count) }
+    }
+}

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import XCTest
 
@@ -14,11 +15,8 @@ final class SessionFocusWindowsTests: XCTestCase {
     /// Ghostty's `focus` raises the terminal's own window — measured on Ghostty 1.3.1 by
     /// reading its `BaseTerminalController.focusSurface`, which does `makeKeyAndOrderFront` on
     /// it — so there is nothing left for a wide net to do but undo that.
-    func testAnAddressedGhosttyTabBringsOnlyItsOwnWindow() {
-        XCTAssertEqual(
-            SessionHostRegistry.activationOptions(for: .ghostty(terminalID: UUID().uuidString)),
-            []
-        )
+    func testAnAddressedGhosttyTabBringsOnlyItsOwnWindow() throws {
+        XCTAssertEqual(try windowsRaised(for: .ghostty(terminalID: UUID().uuidString)), [])
     }
 
     /// A desktop client's own link shows its main window with the session in it: Claude.app's
@@ -31,24 +29,45 @@ final class SessionFocusWindowsTests: XCTestCase {
             "codex://threads/019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
         ] {
             let link = try XCTUnwrap(URL(string: address))
-            XCTAssertEqual(SessionHostRegistry.activationOptions(for: .desktopClient(link)), [], address)
+            XCTAssertEqual(try windowsRaised(for: .desktopClient(link)), [], address)
         }
     }
 
     /// With no route, the wide net is the whole point: the session is in one of those windows
     /// and Agent Watch cannot say which. A host with no dictionary and no plugin — and a
     /// Ghostty that would not name a single tab for this session — keeps today's behaviour.
-    func testWithNoRouteToTheTabEveryWindowStillComesForward() {
+    func testWithNoRouteToTheTabEveryWindowStillComesForward() throws {
         for route in [
             SessionHostRegistry.TabRoute.noTab(.unaddressable),
             .noTab(.missing("Ghostty did not answer; check Automation permission")),
             .noTab(.missing("several terminal tabs match this session's name")),
         ] {
             XCTAssertEqual(
-                SessionHostRegistry.activationOptions(for: route),
-                [.activateAllWindows],
-                "nothing will pick a window, so all of them is the widest net there is"
-            )
+                try windowsRaised(for: route), [.activateAllWindows],
+                "nothing will pick a window, so all of them is the widest net there is")
         }
+    }
+
+    /// Ghostty would show whichever window came forward, and in the case reported that was an
+    /// empty shell nobody had asked for.
+    func testNothingIsRaisedForATabThatIsGone() throws {
+        XCTAssertNil(try windowsRaised(for: .noTab(.gone("no tab has this session's name"))))
+    }
+
+    /// The way the application was raised, `nil` when it was not.
+    private func windowsRaised(
+        for route: SessionHostRegistry.TabRoute
+    ) throws -> NSApplication.ActivationOptions? {
+        let plan = try XCTUnwrap(
+            SupervisorCore.focusPlan(
+                hostKind: .cli, route: route.kind, requireDesktopLink: false, desktopApplication: false))
+        var raised: NSApplication.ActivationOptions?
+        _ = SessionHostRegistry.carryOut(
+            plan, along: route,
+            raise: {
+                raised = $0
+                return true
+            }, follow: { _ in .asked })
+        return raised
     }
 }

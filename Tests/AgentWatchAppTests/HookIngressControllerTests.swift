@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchIngress
 import AgentWatchTestSupport
 import XCTest
@@ -139,7 +140,7 @@ final class HookIngressControllerTests: XCTestCase {
             reveal: { revealed += 1 }
         )
 
-        controller.handle(.success(LocalAgentWatchControl.revealExistingInstanceRequest()))
+        controller.handle(.success(LocalControl.revealRequest))
 
         XCTAssertEqual(revealed, 1)
     }
@@ -162,7 +163,7 @@ final class HookIngressControllerTests: XCTestCase {
             })
         controller.start()
         defer { controller.stop() }
-        try XCTUnwrap(callbacks.first)(.success(LocalAgentWatchControl.revealExistingInstanceRequest()))
+        try XCTUnwrap(callbacks.first)(.success(LocalControl.revealRequest))
         controller.stop()
         controller.start()
         XCTAssertEqual(callbacks.count, 2)

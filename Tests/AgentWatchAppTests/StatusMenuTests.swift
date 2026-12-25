@@ -57,7 +57,8 @@ final class StatusMenuTests: XCTestCase {
     func testTheAgentsFigureStandsBesideTheSummaryOnlyWhileThereIsOne() throws {
         let (menu, host, _) = try makeMenu()
         host.attentionCounts = SessionAttentionCounts(needsPerson: 0, working: 2, done: 0, quiet: 0)
-        host.resourceFigure = ResourceFigure(footprint: 3482 << 20, cpuLoad: 1.4)
+        host.agentsResources = ResourceReport.AgentsText(
+            short: "3.4 GB · 140% CPU", spoken: "Agents use 3.4 GB of memory and 140% CPU")
 
         menu.menuWillOpen(menu.menu)
 
@@ -65,7 +66,7 @@ final class StatusMenuTests: XCTestCase {
         XCTAssertEqual(menu.summaryView?.phraseText, "2 working")
         XCTAssertEqual(menu.summaryView?.figureText, "3.4 GB · 140% CPU")
 
-        host.resourceFigure = nil
+        host.agentsResources = nil
         menu.refreshSummary()
 
         XCTAssertNil(menu.summaryItem?.view)
@@ -663,7 +664,7 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
 
     var calls: [String] = []
     var attentionCounts = SessionAttentionCounts.empty
-    var resourceFigure: ResourceFigure?
+    var agentsResources: ResourceReport.AgentsText?
     var usageLimits: [AgentUsageLimits] = []
     var isWidgetVisible = false
     var isEventDebugVisible = false

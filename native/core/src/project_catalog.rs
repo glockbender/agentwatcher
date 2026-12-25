@@ -160,10 +160,16 @@ pub fn note() -> String {
 /// The projects the sidebar lists: each repository once, by its shared Git folder, in the order
 /// of the projects' paths.
 pub fn projects(entries: &[CatalogEntry]) -> Vec<&GitWorkingCopy> {
+    projects_of(entries.iter().filter_map(|entry| entry.copy.as_ref()))
+}
+
+/// `projects` for the working copies alone.
+pub fn projects_of<'a>(
+    copies: impl IntoIterator<Item = &'a GitWorkingCopy>,
+) -> Vec<&'a GitWorkingCopy> {
     let mut seen = BTreeSet::new();
-    let mut projects: Vec<&GitWorkingCopy> = entries
-        .iter()
-        .filter_map(|entry| entry.copy.as_ref())
+    let mut projects: Vec<&GitWorkingCopy> = copies
+        .into_iter()
         .filter(|copy| seen.insert(copy.common_directory.as_str()))
         .collect();
     projects.sort_by(|left, right| left.project.cmp(&right.project));
@@ -250,6 +256,34 @@ impl CatalogChoice {
 
 /// What the window says when a chat it listed is no longer where its link pointed.
 pub const CHAT_GONE: &str = "This chat is no longer available in its desktop app.";
+
+/// What a click on a chat that is no longer where its link pointed comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissedChat {
+    /// The chat came back under another process while the old one was looked for: the same click
+    /// is asked about again, and the row stays meanwhile.
+    AskAgain,
+    /// The chat leaves the list and the window says `CHAT_GONE`. `reread` finds the chats on
+    /// disk again.
+    Gone { reread: bool },
+}
+
+/// What a click on `clicked`, not found on disk, comes to when the window has the chat as `now`.
+/// `read_may_be_older` says that a reading of the disk is under way or was made since the click: it
+/// may name the chat from before it went and bring it back.
+pub fn missed(
+    clicked: &SessionSnapshot,
+    now: Option<&SessionSnapshot>,
+    read_may_be_older: bool,
+) -> MissedChat {
+    if now.is_some_and(|now| now.living_process_id() != clicked.living_process_id()) {
+        MissedChat::AskAgain
+    } else {
+        MissedChat::Gone {
+            reread: read_may_be_older,
+        }
+    }
+}
 
 /// The sessions the window may list: chats in a desktop client that are still open and a
 /// person's own (`working_copies::is_project_candidate`), by identifier.

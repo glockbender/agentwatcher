@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import AppKit
 import XCTest
@@ -91,16 +92,27 @@ final class WaitingChatsTests: XCTestCase {
             opened.append(url)
             return accepted ? .asked : .missing("No handler")
         }
-        let missing = SessionHostRegistry.openDesktopChat(.noTab(.missing("No matching transcript")), follow: follow)
+        func open(_ route: SessionHostRegistry.TabRoute) throws -> SessionHostRegistry.FocusOutcome {
+            let plan = try XCTUnwrap(
+                SupervisorCore.focusPlan(
+                    hostKind: .desktop, route: route.kind, requireDesktopLink: true, desktopApplication: true))
+            return SessionHostRegistry.carryOut(
+                plan, along: route,
+                raise: { _ in
+                    XCTFail("The link brings the client forward")
+                    return true
+                }, follow: follow)
+        }
+        let missing = try open(.noTab(.missing("No matching transcript")))
         XCTAssertFalse(missing.raised)
         XCTAssertEqual(missing.tab, .missing("No matching transcript"))
         XCTAssertTrue(opened.isEmpty)
         for target in ["codex://threads/test-thread", "claude://code/continue?session=local_test"] {
             let url = try XCTUnwrap(URL(string: target))
             accepted = false
-            XCTAssertFalse(SessionHostRegistry.openDesktopChat(.desktopClient(url), follow: follow).raised)
+            XCTAssertFalse(try open(.desktopClient(url)).raised)
             accepted = true
-            XCTAssertTrue(SessionHostRegistry.openDesktopChat(.desktopClient(url), follow: follow).raised)
+            XCTAssertTrue(try open(.desktopClient(url)).raised)
             XCTAssertEqual(opened.suffix(2), [url, url])
         }
     }
