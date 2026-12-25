@@ -84,6 +84,13 @@ impl EndAgentReason {
     }
 }
 
+/// Whether a click on this session asks to end its agent: it lost its terminal, or it is a run
+/// with no window.
+pub fn asks_to_end_agent(session: &SessionSnapshot) -> bool {
+    session.phase == SessionPhase::TerminalClosed
+        || session.host_kind() == Some(SessionClientKind::Headless)
+}
+
 /// Whether the question "end this agent?" still holds for `session`: it is still without its
 /// terminal, or still a run that has not ended, and something here can still end its agent — a
 /// question whose yes could do nothing would be a lie. Asked again whenever what is shown is

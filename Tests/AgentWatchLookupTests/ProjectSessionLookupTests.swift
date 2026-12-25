@@ -59,11 +59,11 @@ final class ProjectSessionLookupTests: XCTestCase {
         XCTAssertFalse(ProjectSessionLookup.isCandidate(served), "it has no window of the application's")
 
         XCTAssertEqual(lookup.openWorkingFolders(of: [session(.codex, phase: .sessionClosed)]), [])
-        XCTAssertEqual(named.link, DesktopSessionLink.codex(transcript: file, sessionLabel: row.transcriptLabel))
+        XCTAssertEqual(named.link, DesktopSessionLink.codex(transcript: file, sessionLabel: row.facts.transcriptLabel))
         XCTAssertEqual(lookup.location(of: row)?.directory?.path, home.path)
         XCTAssertEqual(
             lookup.location(of: row)?.link,
-            DesktopSessionLink.codex(transcript: file, sessionLabel: row.transcriptLabel))
+            DesktopSessionLink.codex(transcript: file, sessionLabel: row.facts.transcriptLabel))
         XCTAssertNil(lookup.location(of: session(.codex, phase: .sessionClosed)))
         try metadata(UUID().uuidString)
         XCTAssertNil(lookup.location(of: row)?.directory)

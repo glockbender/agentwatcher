@@ -323,7 +323,7 @@ final class WidgetTextFixtureTests: XCTestCase {
                 Dismissal(coreDismissal(of: later, now: later.lastObservedAt.addingTimeInterval($0)))
             }
             canMeasure = coreCanMeasure(snapshot)
-            isAppThread = WidgetResources.isAppThread(snapshot)
+            isAppThread = snapshot.facts.ownsOnlyCommands && !snapshot.facts.runsInASharedServer
         }
     }
 

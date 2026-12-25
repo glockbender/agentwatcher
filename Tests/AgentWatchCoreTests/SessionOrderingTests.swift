@@ -88,16 +88,6 @@ final class SessionOrderingTests: XCTestCase {
         )
     }
 
-    /// Every block, once each, whatever the file said — a block left out would take its
-    /// sessions out of the widget with it.
-    func testAStoredBlockOrderAlwaysHoldsEveryBlockOnce() {
-        XCTAssertEqual(
-            SessionBlock.normalized(["closed", "sleeping", "closed", "active"]),
-            [.closed, .active, .inactive, .broken]
-        )
-        XCTAssertEqual(SessionBlock.normalized([]), SessionBlock.defaultOrder)
-    }
-
     // MARK: - Order
 
     func testArrivalKeepsTheOrderSessionsCameInAndSinksTheClosed() {

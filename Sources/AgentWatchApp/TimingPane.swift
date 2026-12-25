@@ -87,6 +87,8 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
     @ViewBuilder var extra: Extra
 
     var body: some View {
+        // Asked once for the section: the core holds a number to its range, and every slider reads it.
+        let shown = model.themes.theme.timing.clamped[keyPath: group]
         Section {
             extra
             ForEach(fields.indices, id: \.self) { index in
@@ -94,7 +96,7 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
                 let unit = ThemeEditorRules.unit(of: field)
                 LabeledContent(field.title) {
                     CycleSlider(
-                        value: binding(field), range: field.range, unit: unit.suffix, decimals: unit.decimals
+                        value: binding(field, in: shown), range: field.range, unit: unit.suffix, decimals: unit.decimals
                     )
                     .help(field.title)
                 }
@@ -104,9 +106,9 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
         }
     }
 
-    private func binding(_ field: WidgetTheme.Timing.Field<Group>) -> Binding<Double> {
+    private func binding(_ field: WidgetTheme.Timing.Field<Group>, in shown: Group) -> Binding<Double> {
         Binding(
-            get: { model.themes.theme.timing.clamped[keyPath: group][keyPath: field.path] },
+            get: { shown[keyPath: field.path] },
             set: { value in
                 model.changeTheme {
                     $0.timing[keyPath: group][keyPath: field.path] =

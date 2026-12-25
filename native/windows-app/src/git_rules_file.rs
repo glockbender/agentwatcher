@@ -1,5 +1,5 @@
 //! Git protection's rules file on disk, as Git Protection's page reads and writes it: the half of
-//! Swift's `GitProtectionRules.load` and `save` that touches the file. What the file says is the
+//! Swift's `GitRulesFile.read` and `write` that touches the file. What the file says is the
 //! core's (`git_rules`); the executor reads the same file on its own.
 
 use std::io::{ErrorKind, Read};

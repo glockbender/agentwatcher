@@ -303,7 +303,7 @@ final class ProjectBrowserModel: ObservableObject {
             guard let location else {
                 // The chat came back under a new process while the old one was looked for.
                 if let current = snapshots.first(where: { $0.id == entry.id }),
-                    current.livingProcessID != snapshot.livingProcessID
+                    current.facts.livingProcessID != snapshot.facts.livingProcessID
                 {
                     open(entry)
                     return

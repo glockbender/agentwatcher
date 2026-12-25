@@ -110,7 +110,7 @@ final class SessionSupervisor {
             snapshot.source == .codex ? [root, TranscriptLocator.codexArchivedSessions(inRoot: root)] : [root]
         }
         return TranscriptLocatorRules.locate(
-            sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
+            sessionLabel: snapshot.facts.transcriptLabel, source: snapshot.source, roots: roots)
     }
 
     /// The `codex` programs in terminals that may be showing a thread of the shared server, asked
@@ -150,7 +150,7 @@ final class SessionSupervisor {
         }
         let folder = transcriptOfSession(snapshot).flatMap { transcript in
             ProjectSessionLookup.codexFolder(
-                transcript: transcript, sessionLabel: snapshot.transcriptLabel, files: .live)
+                transcript: transcript, sessionLabel: snapshot.facts.transcriptLabel, files: .live)
         }
         codexFolders[snapshot.id] = (now, folder)
         return folder

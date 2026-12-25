@@ -506,7 +506,7 @@ pub fn is_app_thread(snapshot: &SessionSnapshot) -> bool {
 
 /// A thread whose agent is a shared host: an app's, or the server terminals share. A reading
 /// holds only the commands the thread started.
-fn owns_only_commands(snapshot: &SessionSnapshot) -> bool {
+pub fn owns_only_commands(snapshot: &SessionSnapshot) -> bool {
     is_app_thread(snapshot) || snapshot.runs_in_a_shared_server()
 }
 

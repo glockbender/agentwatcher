@@ -14,23 +14,6 @@ public enum SessionBlock: String, CaseIterable, Sendable {
     case broken
     /// Over.
     case closed
-
-    /// The order a fresh install shows them in: what a person is working with, then what is
-    /// just sitting there, then what went wrong, then what is finished.
-    public static let defaultOrder: [SessionBlock] = [.active, .inactive, .broken, .closed]
-
-    /// Every block exactly once, in the stored order where the file gives one.
-    ///
-    /// A name this version does not know, or one given twice, is skipped; a block the file
-    /// leaves out goes back in at its place in the default order. Leaving it out would take its
-    /// sessions out of the widget, and a sort must never do that.
-    public static func normalized(_ stored: [String]) -> [SessionBlock] {
-        var blocks: [SessionBlock] = []
-        for block in stored.compactMap(SessionBlock.init(rawValue:)) where !blocks.contains(block) {
-            blocks.append(block)
-        }
-        return blocks + defaultOrder.filter { !blocks.contains($0) }
-    }
 }
 
 /// How a list of sessions is ordered.

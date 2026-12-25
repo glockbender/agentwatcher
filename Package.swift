@@ -45,7 +45,7 @@ let package = Package(
         // itself in its own files. The app asks; nothing here sends anything to answer.
         .target(
             name: "AgentWatchLookup",
-            dependencies: ["AgentWatchCore", "AgentWatchGit"]
+            dependencies: ["AgentWatchCore", "AgentWatchCoreBridge", "AgentWatchGit"]
         ),
         // The app's own socket: the server that hooks send to, and the reveal request a second
         // copy of the app sends the first. Deliberately its own target so that a socket never

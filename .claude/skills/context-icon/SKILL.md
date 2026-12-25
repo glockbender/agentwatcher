@@ -72,15 +72,14 @@ on the row»): его дифф — рабочий пример каждого ш
 ## Шаг 3. Слова и порядок — в ядре
 
 - `counter_text` (`native/core/src/widget_text.rs`) — с числом или без; без, если число всегда 1.
-- `activity_name` там же — слова для карточки; там они идут после «waiting on». Пара для Mac —
-  `ActivityIcon.name` (`AgentIcons.swift`).
+- `activity_name` там же — слова для карточки обеих систем; там они идут после «waiting on».
 - **`COUNTER_ORDER` там же — порядок написан руками. Вид, которого там нет, не рисуется нигде.**
   Значок, выведенный из другого состояния, получает свою ветку в `activity_counts`.
 - **Список в `native/core/src/widget_fit.rs`** — в каком порядке части строки уступают место. Он тоже
   написан руками.
-- Значок вида ожидания меняет и слова: лампа — `lamp_word` (`widget_card.rs`) и
-  `SessionLamp.builtInAppearance`; `SessionPhase.explanation` (`WidgetText.swift`) совпадает с
-  колонкой «Значение» таблицы фаз в `docs/widget.md`, «Лампочка фазы».
+- Значок вида ожидания меняет и слова: лампа — `lamp_word` (`widget_card.rs`), а
+  `phase_explanation` (`theme.rs`) совпадает с колонкой «Значение» таблицы фаз в `docs/widget.md`,
+  «Лампочка фазы».
 
 ## Шаг 4. Рисунок — у каждой системы свой
 

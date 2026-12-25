@@ -20,7 +20,7 @@ struct WidgetTheme: Codable, Equatable, Sendable {
         var background: String
         /// What the widget's panel is made of, as `WidgetMaterial` spells it.
         var material: String
-        /// How much of the panel's colour is drawn, within `WidgetTheme.opacityRange`.
+        /// How much of the panel's colour is drawn, within `WidgetTheme.ranges.opacity`.
         var opacity: Double
         /// By phase, as `SessionPhase` spells it.
         var lamps: [String: Lamp]

@@ -49,7 +49,7 @@ enum SupervisorRules {
     ) -> Bool {
         SupervisorCore.isHostAlive(
             session,
-            startedAt: session.livingProcessID.flatMap(processStartedAt),
+            startedAt: session.facts.livingProcessID.flatMap(processStartedAt),
             desktopAppRunning: session.source.desktopBundleIdentifier.map(isApplicationRunning)) ?? true
     }
 }

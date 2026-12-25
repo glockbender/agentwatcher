@@ -24,9 +24,9 @@ use crate::memory_files::SessionRecord;
 use crate::process::ClaudeSessionRecord;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::session_reach::{
-    EndAgentReason, FocusPlan, MAINTENANCE_INTERVAL, TabRoute, claude_is_working, end_agent_name,
-    focus_plan, has_maintenance_work_in, heard_folder_of, is_host_alive, is_still_the_agent,
-    watched_process,
+    EndAgentReason, FocusPlan, MAINTENANCE_INTERVAL, TabRoute, asks_to_end_agent,
+    claude_is_working, end_agent_name, focus_plan, has_maintenance_work_in, heard_folder_of,
+    is_host_alive, is_still_the_agent, watched_process,
 };
 use crate::widget_settings::ClosedSessionRetention;
 use crate::wire::SessionClientKind;
@@ -165,6 +165,9 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::ClaudeIsWorking { sessions } => json!(claude_is_working(&sessions_of(&sessions)?)),
         Rule::EndAgentQuestion { session } => {
             let session = session_of(&session)?;
+            if !asks_to_end_agent(&session) {
+                return Some(Value::Null);
+            }
             let reason = match EndAgentReason::of(&session) {
                 EndAgentReason::ClosedTerminal => "closedTerminal",
                 EndAgentReason::HeadlessRun => "headlessRun",

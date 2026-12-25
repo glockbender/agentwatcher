@@ -705,7 +705,6 @@
 | 27.2 | Measured on macOS 27.2 over every code point; the byte order mark, U+FEFF, is not in it. | `native/core/src/text.rs` |
 | 27.2 | Measured on macOS 27.2: the dotless `ı`, the narrow Cyrillic letters U+1C80–U+1C88 and the iota subscript are left as they are. | `native/core/src/text.rs` |
 | 27.2 | What orders texts as Swift's `String <` does: by the code points of their composed form, so canonically equal spellings sort as one (measured on macOS 27.2: `Cafez` < `Caféa` < `Cafe\u{301}z`, `e\u{301}` < `éb`). | `native/core/src/text.rs` |
-| 27.2 | Swift reads the digits with `Int(_:radix:)`, which takes a sign as well: it draws `#-FFFFF` as `#F00001`, the bits of a negative number (measured on macOS 27.2). | `native/core/src/theme.rs` |
 | 27.2 | A fraction of eleven digits or more is cut here like any other, and comes out of that formatter as another number altogether, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Nor is a moment outside what a `Moment` holds — the years 1678 to 2261 whole — where the Swift app still has a date, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | That formatter forgives more still, measured on macOS 27.2, and none of it is read here: space inside the date or after the `T`, `/` and `.` between the numbers, a zone by name (`GMT`, `UTC`), digits that are not ASCII's. | `native/core/src/transcript_reader.rs` |

@@ -479,7 +479,7 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "projectName" : "app",
         "source" : "claude",
         "title" : "Fix the build"
@@ -504,7 +504,7 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "projectName" : "app",
         "source" : "claude"
       }
@@ -528,7 +528,7 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "projectName" : "app",
         "source" : "claude",
         "title" : ""
@@ -553,7 +553,7 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "projectName" : "app",
         "source" : "claude",
         "title" : " "
@@ -578,7 +578,7 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "projectName" : "",
         "source" : "claude"
       }
@@ -626,7 +626,7 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "source" : "claude",
         "title" : "Session"
       }
@@ -650,7 +650,7 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "source" : "claude",
         "title" : "Session",
         "viewerProcessID" : 777
@@ -674,9 +674,31 @@
         "id" : "claude:session-0",
         "lastObservedAt" : 800000000,
         "mode" : "unknown",
-        "phase" : "executing",
+        "phase" : "terminalClosed",
         "source" : "claude",
         "title" : "Session"
+      }
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "end agent: a session whose terminal is still there",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "projectName" : "app",
+        "source" : "claude",
+        "title" : "Fix the build"
       }
     }
   },

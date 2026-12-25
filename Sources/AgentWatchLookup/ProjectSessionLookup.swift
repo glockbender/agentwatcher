@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchGit
 import Foundation
 
@@ -62,7 +63,7 @@ public struct ProjectSessionLookup: Sendable {
     }
 
     public static func isCandidate(_ session: SessionSnapshot) -> Bool {
-        session.hostKind == .desktop && session.phase != .sessionClosed && session.phase != .terminalClosed
+        session.facts.hostKind == .desktop && session.phase != .sessionClosed && session.phase != .terminalClosed
             && session.threadKind != .subagent && session.threadKind != .review
     }
 
@@ -73,7 +74,8 @@ public struct ProjectSessionLookup: Sendable {
         let open = snapshots.filter { $0.phase != .sessionClosed && $0.phase != .terminalClosed }
         guard !open.isEmpty else { return [] }
         let sharesProcess = { (session: SessionSnapshot) in
-            session.hostKind == .desktop || session.runsInASharedServer
+            let facts = session.facts
+            return facts.hostKind == .desktop || facts.runsInASharedServer
         }
         let sharing = open.filter(sharesProcess)
         let directories = sharing.isEmpty ? [:] : locationsByFile(of: sharing)
@@ -107,13 +109,13 @@ public struct ProjectSessionLookup: Sendable {
     }
 
     private func locationsByFile(of candidates: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
-        let labels = Set(candidates.filter { $0.source == .codex }.map(\.transcriptLabel))
+        let labels = Set(candidates.filter { $0.source == .codex }.facts.map(\.transcriptLabel))
         let files = TranscriptLocator.uniqueMatches(
             sessionLabels: labels, source: .codex, roots: TranscriptLocator.roots(for: .codex, in: folders))
         var found: [String: ProjectSessionLocation] = [:]
         for session in candidates {
             guard !Task.isCancelled else { break }
-            found[session.id] = location(of: session, codexFile: files[session.transcriptLabel])
+            found[session.id] = location(of: session, codexFile: files[session.facts.transcriptLabel])
         }
         return found
     }
@@ -122,14 +124,14 @@ public struct ProjectSessionLookup: Sendable {
         switch session.source {
         case .claude:
             guard let pid = session.agentProcessID, let record = registry.record(ofLiveProcess: pid),
-                let link = DesktopSessionLink.claude(record: record, sessionLabel: session.transcriptLabel)
+                let link = DesktopSessionLink.claude(record: record, sessionLabel: session.facts.transcriptLabel)
             else { return nil }
             let directory = workingDirectory(pid).flatMap(Self.absoluteDirectory)
             guard registry.record(ofLiveProcess: pid) == record else { return nil }
             return ProjectSessionLocation(link: link, directory: directory)
         case .codex:
             guard let file = codexFile, Self.isRegularTranscript(file),
-                let link = DesktopSessionLink.codex(transcript: file, sessionLabel: session.transcriptLabel)
+                let link = DesktopSessionLink.codex(transcript: file, sessionLabel: session.facts.transcriptLabel)
             else { return nil }
             // The link and archive check need only a file name. With transcript reading off,
             // the app has no source for this chat's working folder.
@@ -137,7 +139,7 @@ public struct ProjectSessionLookup: Sendable {
                 return ProjectSessionLocation(link: link, directory: nil)
             }
             let directory = Self.codexFolder(
-                transcript: file, sessionLabel: session.transcriptLabel, files: transcriptFiles)
+                transcript: file, sessionLabel: session.facts.transcriptLabel, files: transcriptFiles)
             return ProjectSessionLocation(link: link, directory: directory)
         }
     }

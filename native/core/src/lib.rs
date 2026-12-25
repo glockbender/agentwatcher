@@ -180,6 +180,7 @@ mod row_bridge;
 pub mod session;
 mod session_bridge;
 pub mod session_description;
+mod session_facts_bridge;
 pub mod session_reach;
 mod settings_bridge;
 pub mod settings_file;

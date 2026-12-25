@@ -212,7 +212,7 @@ final class RowResourcesTests: XCTestCase {
     func testAThreadInTheSharedServerSpeaksOfTheServerAndNotOfTheApplication() {
         var thread = testSession(source: .codex, phase: .executing, clientKind: .cli, lastObservedAt: now)
         thread.sharedHostProcessID = 600
-        let label = thread.sessionLabel
+        let label = thread.facts.transcriptLabel
         let report = ResourceAttribution.report(
             table: ProcessTable(
                 sampledAt: now,

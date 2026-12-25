@@ -182,7 +182,7 @@ final class HUDStatusTextTests: XCTestCase {
         let stale = snapshot(phase: .disconnected)
 
         XCTAssertFalse(
-            SessionFreshnessEvaluator.tracksFreshness(for: stale.phase),
+            stale.phase.tracksFreshness,
             "this is the inheritance the row must not rely on"
         )
     }

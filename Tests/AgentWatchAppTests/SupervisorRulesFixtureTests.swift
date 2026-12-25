@@ -125,7 +125,9 @@ final class SupervisorRulesFixtureTests: XCTestCase {
             ("a background session shown in a terminal", Self.session(0, clientKind: .background, viewer: 777)),
             ("a session of unknown kind", Self.session(0, clientKind: nil)),
         ]
-        for (said, session) in questions {
+        for (said, open) in questions {
+            var session = open
+            if session.clientKind != .headless { session.phase = .terminalClosed }
             let question = try XCTUnwrap(SupervisorRules.endAgentQuestion(for: session), said)
             let reason =
                 switch question.reason {
@@ -140,6 +142,13 @@ final class SupervisorRulesFixtureTests: XCTestCase {
                         "reason": .string(reason), "name": .string(question.name),
                     ])))
         }
+
+        let reached = Self.session(0, title: "Fix the build", projectName: "app")
+        XCTAssertNil(SupervisorRules.endAgentQuestion(for: reached))
+        cases.append(
+            Case(
+                name: "end agent: a session whose terminal is still there",
+                rule: ["rule": .string("endAgentQuestion"), "session": .session(reached)], answer: .string(nil)))
 
         let own: Int32 = 100
         let processes: [(String, Int32)] = [

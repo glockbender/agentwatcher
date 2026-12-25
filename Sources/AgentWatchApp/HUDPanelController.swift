@@ -433,7 +433,6 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         // Read from what is on screen now: the click has just marked the row, and the widget
         // was redrawn for it before the answer came back.
         guard let session = state.sessions.first(where: { $0.id == id }),
-            session.phase == .terminalClosed || session.hostKind == .headless,
             let question = SupervisorRules.endAgentQuestion(for: session)
         else {
             return
@@ -646,7 +645,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     private func updateFreshnessTimer() {
         guard
             window?.isVisible == true,
-            state.sessions.contains(where: { SessionFreshnessEvaluator.tracksFreshness(for: $0.phase) })
+            state.sessions.contains(where: { $0.phase.tracksFreshness })
         else {
             freshnessTimer?.invalidate()
             freshnessTimer = nil

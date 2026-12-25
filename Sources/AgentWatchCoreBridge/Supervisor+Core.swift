@@ -157,7 +157,7 @@ public enum SupervisorCore {
     }
 
     public static func endAgentQuestion(_ session: SessionSnapshot) -> EndAgentQuestion? {
-        ask(.endAgentQuestion(session: session), EndAgentQuestion.self)
+        ask(.endAgentQuestion(session: session), EndAgentQuestion?.self) ?? nil
     }
 
     /// Whether an ending may reach `processID`: never zero, one or a negative number, which

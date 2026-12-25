@@ -32,12 +32,12 @@ final class HUDRowModelTests: XCTestCase {
     func testCrossingTheSilenceThresholdChangesTheModel() {
         let waiting = testSession(phase: .waitingForUser, lastObservedAt: now)
         let justBeforeTheThreshold = now.addingTimeInterval(
-            SessionFreshnessEvaluator.defaultDisconnectAfter - 1)
-        let atTheThreshold = now.addingTimeInterval(SessionFreshnessEvaluator.defaultDisconnectAfter)
+            disconnectAfter - 1)
+        let atTheThreshold = now.addingTimeInterval(disconnectAfter)
 
         XCTAssertEqual(
             HUDRowModel(snapshot: waiting, now: justBeforeTheThreshold, layout: .standard).dismissal,
-            .notOffered(until: now + SessionFreshnessEvaluator.defaultDisconnectAfter))
+            .notOffered(until: now + disconnectAfter))
         XCTAssertEqual(
             HUDRowModel(snapshot: waiting, now: atTheThreshold, layout: .standard).dismissal, .now)
     }

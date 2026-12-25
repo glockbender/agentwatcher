@@ -32,8 +32,8 @@ final class LampSchemeTests: XCTestCase {
     /// thing comparing the phases against each other cannot check. `sessionClosed` was once
     /// `#000000` on the near-black Graphite: 1.35:1, a ring nobody could see.
     ///
-    /// The blue default leaves six phases under 3:1 by choice — the reason is on
-    /// `defaultLampStyle`. They are named here so the list changes only on purpose: a phase
+    /// The blue default leaves six phases under 3:1 by choice — the reason is in
+    /// `docs/widget.md`. They are named here so the list changes only on purpose: a phase
     /// that newly drops below fails, and so does one that no longer needs its place.
     func testEveryLampIsVisibleAgainstTheDefaultBackgroundExceptTheOnesAcceptedByName() {
         let accepted: Set<SessionPhase> = [

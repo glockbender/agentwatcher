@@ -1,7 +1,9 @@
 import AgentWatchCore
 import Foundation
 
-extension ResourceAttribution {
+/// Splits the sampled processes between the live rows and the shared hosts
+/// (`docs/proposals/resource-usage.md`).
+public enum ResourceAttribution {
     /// What the processes in `table` cost each of `sessions`, with a load for every bucket
     /// counted from `previous`, through the Rust core (`native/core/src/resource_attribution.rs`).
     ///

@@ -22,23 +22,6 @@ public struct SessionAttentionCounts: Equatable, Sendable {
         self.quiet = quiet
     }
 
-    public init(sessions: [SessionSnapshot]) {
-        var needsPerson = 0
-        var working = 0
-        var done = 0
-        var quiet = 0
-        for session in sessions {
-            switch session.attention {
-            case .needsPerson: needsPerson += 1
-            case .working: working += 1
-            case .done: done += 1
-            case .quiet: quiet += 1
-            case .closed: break
-            }
-        }
-        self.init(needsPerson: needsPerson, working: working, done: done, quiet: quiet)
-    }
-
     /// The count for one state, for whatever walks `SessionAttention.counted` rather than
     /// naming the four fields.
     public func count(of attention: SessionAttention) -> Int {

@@ -35,7 +35,7 @@ func menuSessionLines(
     // line reads whether the agent can be ended. A headless run is ended as a run, a closed
     // terminal by its terminal: the reach has to be the one its line names.
     let lines = MenuCore.sessionLines(of: sessions, listing: attentions) { snapshot in
-        switch (snapshot.hostKind == .headless, reach(snapshot)) {
+        switch (snapshot.facts.hostKind == .headless, reach(snapshot)) {
         case (true, .headlessRun(.some)), (false, .closedTerminal(.some)): true
         default: false
         }

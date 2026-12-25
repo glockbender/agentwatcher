@@ -180,7 +180,8 @@ final class SessionHostRegistry {
         // the click opens that instead. Unless a terminal is showing it already: then the
         // terminal is the host, reached below like any other, and the door would only open
         // the session a second time beside it.
-        if snapshot.hostKind == .background {
+        let hostKind = snapshot.facts.hostKind
+        if hostKind == .background {
             return attachInTerminal(snapshot)
         }
         guard let application = application(for: snapshot) else {
@@ -188,11 +189,11 @@ final class SessionHostRegistry {
         }
         let route = tabRoute(of: snapshot, in: application, otherSessionNames: otherSessionNames)
         let desktop =
-            snapshot.hostKind == .desktop || application.bundleIdentifier == DesktopSessionLink.claudeBundleIdentifier
+            hostKind == .desktop || application.bundleIdentifier == DesktopSessionLink.claudeBundleIdentifier
             || application.bundleIdentifier == DesktopSessionLink.codexBundleIdentifier
         guard
             let plan = SupervisorCore.focusPlan(
-                hostKind: snapshot.hostKind, route: route.kind, requireDesktopLink: requireDesktopLink,
+                hostKind: hostKind, route: route.kind, requireDesktopLink: requireDesktopLink,
                 desktopApplication: desktop)
         else {
             return FocusOutcome(raised: false, tab: .unaddressable)
@@ -476,17 +477,18 @@ final class SessionHostRegistry {
         // terminal was gone the card promised to bring it forward while the click attached.
         // A headless run has none either: above it is the program that started it, and that
         // program shows no conversation to bring forward.
-        guard snapshot.hostKind != .background, snapshot.hostKind != .headless else {
+        let facts = snapshot.facts
+        guard facts.hostKind != .background, facts.hostKind != .headless else {
             return nil
         }
-        if snapshot.runsInASharedServer {
+        if facts.runsInASharedServer {
             return Self.onlyApplication(
                 of: clientsOfThread(snapshot).map { hostApplicationProcessID(for: $0) }
             ).flatMap(NSRunningApplication.init(processIdentifier:))
         }
         // From the process the session is read in: its own, or the terminal showing a
         // background one — the copy's own tree ends at `launchd` and would answer nothing.
-        if let agentProcessID = snapshot.hostProcessID,
+        if let agentProcessID = facts.hostProcessID,
             // Before walking it: the tree under a reused number belongs to a stranger, and
             // the answer would be an application this session was never in.
             Self.isStillTheAgent(agentProcessID, of: snapshot),

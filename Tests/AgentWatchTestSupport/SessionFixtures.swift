@@ -106,3 +106,20 @@ public func testRequest(
         description: description
     )
 }
+
+/// How long a silent session is still called connected, as the core has it.
+public let disconnectAfter = SupervisorCore.timings.disconnectAfter
+
+/// What a test reads and sets of a row's dialogs. The app leaves both to the core.
+extension SessionSnapshot {
+    public var unansweredDialogs: [AwaitedDialog] { awaitedDialogs ?? [] }
+
+    public var hasWorked: Bool { workedOnce == true }
+
+    public mutating func setAwaitedDialogs(_ dialogs: [AwaitedDialog]) {
+        awaitedDialogs = dialogs
+        userInputRequestKind = dialogs.first?.kind
+    }
+
+    public mutating func clearAwaited() { setAwaitedDialogs([]) }
+}

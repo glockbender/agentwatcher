@@ -56,6 +56,7 @@ use crate::session::{
     UserInputRequestKind,
 };
 use crate::session_bridge;
+use crate::session_facts_bridge;
 use crate::session_reach::AgentProcessPairs;
 use crate::settings_bridge;
 use crate::settings_window_bridge;
@@ -819,6 +820,9 @@ enum RuleQuery {
     /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
     #[serde(rename = "supervisorRule")]
     Supervisor { rule: supervisor_bridge::Rule },
+    /// What a row's fields mean (`session_facts_bridge`).
+    #[serde(rename = "sessionFactsRule")]
+    SessionFacts { rule: session_facts_bridge::Rule },
     /// The rules about a background session's door and window (`background_session_bridge`).
     #[serde(rename = "backgroundSessionRule")]
     BackgroundSession {
@@ -877,6 +881,7 @@ impl RuleQuery {
             RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
             RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
             RuleQuery::BackgroundSession { rule } => background_session_bridge::answer(rule)?,
+            RuleQuery::SessionFacts { rule } => session_facts_bridge::answer(rule)?,
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
             RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,

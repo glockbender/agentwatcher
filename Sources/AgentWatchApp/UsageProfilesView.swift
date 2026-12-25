@@ -75,7 +75,7 @@ struct UsageProfilesView: View {
     var body: some View {
         let request = Request(
             folders: folders.folders(for: .codex),
-            labels: Array(Set(sessions.filter { $0.source == .codex }.map(\.transcriptLabel))).sorted(),
+            labels: Array(Set(sessions.filter { $0.source == .codex }.facts.map(\.transcriptLabel))).sorted(),
             reload: reload, readsTranscripts: readsTranscripts)
         VStack(alignment: .leading) {
             HStack {
@@ -116,7 +116,7 @@ struct UsageProfilesView: View {
                                         reading(usage.limits)
                                         if let count = usage.chatTokens,
                                             let session = sessions.first(where: {
-                                                $0.source == .codex && $0.transcriptLabel == usage.sessionLabel
+                                                $0.source == .codex && $0.facts.transcriptLabel == usage.sessionLabel
                                             })
                                         {
                                             Text(

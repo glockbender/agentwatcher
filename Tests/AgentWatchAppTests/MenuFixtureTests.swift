@@ -150,7 +150,7 @@ final class MenuFixtureTests: XCTestCase {
 
     /// A headless run or a closed terminal that can be ended, or one that nothing here can end.
     nonisolated private static func reach(of snapshot: SessionSnapshot, canEnd: Bool) -> SessionReach {
-        if snapshot.hostKind == .headless {
+        if snapshot.facts.hostKind == .headless {
             return .headlessRun(canEnd ? .terminate(processID: 4_242) : nil)
         }
         return .closedTerminal(canEnd ? .discardOutput(devicePath: "/dev/ttys004") : nil)

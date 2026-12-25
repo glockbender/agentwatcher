@@ -1,0 +1,205 @@
+//! What a row's fields mean, for a shell that keeps the rows as plain records: the state a phase
+//! belongs to, the place a click reaches, the process the session lives and dies with, whether it
+//! is shown at all. The rules are `SessionSnapshot`'s own (`session`, `widget_row`).
+//!
+//! A session is sent as the few fields its answer reads, not whole: the widget asks at every
+//! event about every row.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::freshness::tracks_freshness;
+use crate::resource_attribution::root_process_ids;
+use crate::session::{
+    SessionAttention, SessionAttentionCounts, SessionPhase, SessionSnapshot, is_shown,
+};
+use crate::time::Moment;
+use crate::widget_row::owns_only_commands;
+use crate::wire::{AgentSource, SessionClientKind};
+
+#[derive(Deserialize)]
+#[serde(tag = "rule", rename_all = "camelCase")]
+pub(crate) enum Rule {
+    /// What each phase means, and the states a person is shown, in their order.
+    Vocabulary,
+    /// What each session's fields mean, in the order given.
+    Facts { sessions: Vec<Session> },
+    /// How many of the sessions are in each state.
+    Counts { sessions: Vec<Session> },
+    /// The places in the list of the sessions a person is shown.
+    #[serde(rename_all = "camelCase")]
+    Shown {
+        sessions: Vec<Session>,
+        including_headless_runs: bool,
+    },
+}
+
+/// The fields of a session its facts are read from.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Session {
+    id: String,
+    source: AgentSource,
+    phase: String,
+    has_open_codex_question: bool,
+    client_kind: Option<SessionClientKind>,
+    #[serde(rename = "agentProcessID")]
+    agent_process_id: Option<i32>,
+    #[serde(rename = "sharedHostProcessID")]
+    shared_host_process_id: Option<i32>,
+    #[serde(rename = "viewerProcessID")]
+    viewer_process_id: Option<i32>,
+    continued_by: Option<Vec<String>>,
+}
+
+pub(crate) fn answer(rule: Rule) -> Option<Value> {
+    Some(match rule {
+        Rule::Vocabulary => json!({
+            "phases": SessionPhase::ALL.map(|phase| json!({
+                "phase": phase.name(),
+                "attention": phase.attention().name(),
+                "claimsWork": phase.claims_work(),
+                "tracksFreshness": tracks_freshness(phase),
+            })),
+            "counted": SessionAttention::COUNTED.map(SessionAttention::name),
+        }),
+        Rule::Facts { sessions } => {
+            json!(rows(sessions)?.iter().map(facts).collect::<Vec<_>>())
+        }
+        Rule::Counts { sessions } => {
+            let counts = SessionAttentionCounts::of(&rows(sessions)?);
+            json!({
+                "needsPerson": counts.needs_person,
+                "working": counts.working,
+                "done": counts.done,
+                "quiet": counts.quiet,
+            })
+        }
+        Rule::Shown {
+            sessions,
+            including_headless_runs,
+        } => {
+            let rows = rows(sessions)?;
+            json!(
+                rows.iter()
+                    .enumerate()
+                    .filter(|(_, row)| is_shown(row, including_headless_runs))
+                    .map(|(place, _)| place)
+                    .collect::<Vec<_>>()
+            )
+        }
+    })
+}
+
+fn facts(row: &SessionSnapshot) -> Value {
+    json!({
+        "attention": row.attention().name(),
+        "hostKind": row.host_kind(),
+        "hostProcessID": row.host_process_id(),
+        "livingProcessID": row.living_process_id(),
+        "rootProcessIDs": root_process_ids(row),
+        "runsInASharedServer": row.runs_in_a_shared_server(),
+        "ownsOnlyCommands": owns_only_commands(row),
+        "transcriptLabel": row.transcript_label(),
+    })
+}
+
+fn rows(sessions: Vec<Session>) -> Option<Vec<SessionSnapshot>> {
+    sessions.into_iter().map(Session::row).collect()
+}
+
+impl Session {
+    fn row(self) -> Option<SessionSnapshot> {
+        let mut row = SessionSnapshot::new(&self.id, self.source, 0, Moment::from_unix_seconds(0));
+        row.phase = SessionPhase::named(&self.phase)?;
+        if self.has_open_codex_question {
+            row.set_pending_codex_questions(Some(BTreeMap::from([(
+                String::new(),
+                Moment::from_unix_seconds(0),
+            )])));
+        }
+        row.client_kind = self.client_kind;
+        row.agent_process_id = self.agent_process_id;
+        row.shared_host_process_id = self.shared_host_process_id;
+        row.viewer_process_id = self.viewer_process_id;
+        row.continued_by = self.continued_by;
+        Some(row)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Rule, answer};
+    use serde_json::{Value, json};
+
+    fn ask(question: Value) -> Option<Value> {
+        answer(serde_json::from_value::<Rule>(question).ok()?)
+    }
+
+    fn row(changes: &Value) -> Value {
+        let mut row = json!({
+            "id": "claude:s1", "source": "claude", "phase": "idle", "hasOpenCodexQuestion": false,
+        });
+        for (key, value) in changes.as_object().expect("an object") {
+            row[key] = value.clone();
+        }
+        row
+    }
+
+    #[test]
+    fn a_sessions_facts_are_what_its_fields_mean() {
+        let background = row(&json!({
+            "clientKind": "background", "agentProcessID": 100, "viewerProcessID": 200,
+            "continuedBy": ["s2"],
+        }));
+        let thread = row(&json!({
+            "id": "codex:t", "source": "codex", "phase": "executing", "hasOpenCodexQuestion": true,
+            "sharedHostProcessID": 7,
+        }));
+        assert_eq!(
+            ask(json!({ "rule": "facts", "sessions": [background, thread] })),
+            Some(json!([
+                {
+                    "attention": "quiet", "hostKind": "cli", "hostProcessID": 200,
+                    "livingProcessID": 100, "rootProcessIDs": [100, 200],
+                    "runsInASharedServer": false, "ownsOnlyCommands": false,
+                    "transcriptLabel": "s2",
+                },
+                {
+                    "attention": "needsPerson", "hostKind": null, "hostProcessID": null,
+                    "livingProcessID": 7, "rootProcessIDs": [], "runsInASharedServer": true,
+                    "ownsOnlyCommands": true, "transcriptLabel": "t",
+                },
+            ]))
+        );
+    }
+
+    #[test]
+    fn a_hidden_run_is_left_out_by_its_place_and_every_state_is_counted() {
+        let run = row(&json!({ "clientKind": "headless", "phase": "executing" }));
+        let sessions = json!([
+            row(&json!({})),
+            run,
+            row(&json!({ "phase": "sessionClosed" }))
+        ]);
+        for (including, places) in [(false, json!([0, 2])), (true, json!([0, 1, 2]))] {
+            assert_eq!(
+                ask(json!({ "rule": "shown", "sessions": sessions,
+                    "includingHeadlessRuns": including })),
+                Some(places)
+            );
+        }
+        assert_eq!(
+            ask(json!({ "rule": "counts", "sessions": sessions })),
+            Some(json!({ "needsPerson": 0, "working": 1, "done": 0, "quiet": 1 }))
+        );
+    }
+
+    #[test]
+    fn a_phase_nobody_knows_is_refused() {
+        let odd = row(&json!({ "phase": "napping" }));
+        assert_eq!(ask(json!({ "rule": "facts", "sessions": [odd] })), None);
+    }
+}

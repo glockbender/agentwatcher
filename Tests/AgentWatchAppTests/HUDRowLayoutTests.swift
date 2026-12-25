@@ -48,7 +48,7 @@ final class HUDRowLayoutTests: XCTestCase {
         var waiting = snapshot()
         waiting.phase = .waitingForUser
         waiting.userInputRequestKind = .approval
-        waiting.lastObservedAt = now.addingTimeInterval(-SessionFreshnessEvaluator.defaultDisconnectAfter - 1)
+        waiting.lastObservedAt = now.addingTimeInterval(-disconnectAfter - 1)
 
         var justAsked = snapshot()
         justAsked.phase = .waitingForUser
@@ -58,7 +58,7 @@ final class HUDRowLayoutTests: XCTestCase {
         XCTAssertEqual(coreDismissal(of: waiting, now: now), .now)
         XCTAssertEqual(
             coreDismissal(of: justAsked, now: now),
-            .notOffered(until: justAsked.lastObservedAt + SessionFreshnessEvaluator.defaultDisconnectAfter),
+            .notOffered(until: justAsked.lastObservedAt + disconnectAfter),
             "an ordinary approval prompt is not something to offer to delete"
         )
     }
@@ -138,7 +138,7 @@ final class HUDRowLayoutTests: XCTestCase {
         XCTAssertEqual(coreDismissal(of: faulted, now: now), .now)
         XCTAssertEqual(
             coreDismissal(of: healthy, now: now),
-            .notOffered(until: healthy.lastObservedAt + SessionFreshnessEvaluator.defaultDisconnectAfter))
+            .notOffered(until: healthy.lastObservedAt + disconnectAfter))
     }
 
     /// The one signal both agents write into their own transcript, which is what lets it be

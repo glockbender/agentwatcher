@@ -61,9 +61,9 @@ final class DesktopFocusProbe: XCTestCase {
         let registry = SessionHostRegistry(
             onAgentProcessExit: { _ in },
             transcriptOfSession: { snapshot in
-                TranscriptLocator.locate(sessionLabel: snapshot.transcriptLabel, source: .codex, root: root)
+                TranscriptLocator.locate(sessionLabel: snapshot.facts.transcriptLabel, source: .codex, root: root)
                     ?? TranscriptLocator.locate(
-                        sessionLabel: snapshot.transcriptLabel, source: .codex,
+                        sessionLabel: snapshot.facts.transcriptLabel, source: .codex,
                         root: TranscriptLocator.codexArchivedSessions(inRoot: root))
             }
         )

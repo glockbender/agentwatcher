@@ -20,7 +20,7 @@ final class ResourceProbe: XCTestCase {
         }
         let rows = try installedAppRows() + probeRows()
         let open = rows.filter { $0.phase != .sessionClosed }
-        let roots = ResourceAttribution.rootProcessIDs(of: open)
+        let roots = Set(open.facts.flatMap(\.rootProcessIDs))
         var sampler = ProcessResourceSampler()
 
         let (firstTable, coldMilliseconds) = timed { sampler.sample(rootProcessIDs: roots, at: Date()) }
@@ -39,7 +39,7 @@ final class ResourceProbe: XCTestCase {
                 coldMilliseconds, warmMilliseconds, attributionMilliseconds),
         ]
         let rootOf = Dictionary(
-            open.compactMap { row in ResourceAttribution.rootProcessIDs(of: row).first.map { (row.id, $0) } }
+            open.compactMap { row in row.facts.rootProcessIDs.first.map { (row.id, $0) } }
         ) { first, _ in first
         }
         for session in report.sessions.values.sorted(by: { $0.total.footprint > $1.total.footprint }) {

@@ -1011,8 +1011,8 @@ final class ResourceAttributionTests: XCTestCase {
         let closed = row("b", processID: 300, phase: .sessionClosed)
         let desktopThread = row("t", source: .codex)
 
-        XCTAssertEqual(ResourceAttribution.rootProcessIDs(of: background), [100, 200])
-        XCTAssertEqual(ResourceAttribution.rootProcessIDs(of: [background, closed, desktopThread]), [100, 200])
+        XCTAssertEqual(background.facts.rootProcessIDs, [100, 200])
+        XCTAssertEqual([background, closed, desktopThread].facts.flatMap(\.rootProcessIDs), [100, 200])
     }
 
     func testViewerOfABackgroundSessionCountsAsTheSessions() {

@@ -222,7 +222,7 @@ final class ClaudeRecordRecognitionTests: XCTestCase {
         XCTAssertEqual(row.clientKind, .desktop)
         let record = try XCTUnwrap(rules.registry.record(ofLiveProcess: 8864))
         XCTAssertEqual(
-            DesktopSessionLink.claude(record: record, sessionLabel: row.transcriptLabel)?.absoluteString,
+            DesktopSessionLink.claude(record: record, sessionLabel: row.facts.transcriptLabel)?.absoluteString,
             "claude://code/continue?session=local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8"
         )
     }

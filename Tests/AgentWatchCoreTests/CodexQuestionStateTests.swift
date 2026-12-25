@@ -17,7 +17,7 @@ final class CodexQuestionStateTests: XCTestCase {
         engine.apply(.codexQuestionAsked(activityID: "second", at: start + 1), toSessionWithID: id)
         engine.apply(.callReturned(activityID: "first", at: start + 2), toSessionWithID: id)
         try engine.ingest(event(.activityStarted, after: 3, activity: "shell"))
-        XCTAssertTrue(try XCTUnwrap(engine.snapshots[id]).needsUserReply)
+        XCTAssertTrue(try XCTUnwrap(engine.snapshots[id]).attention == .needsPerson)
         try engine.ingest(event(.turnCompleted, after: 4))
         engine.apply(.codexQuestionAnswered(activityID: "first", at: start + 5), toSessionWithID: id)
         XCTAssertEqual(engine.snapshots[id]?.attention, .needsPerson)
@@ -32,18 +32,18 @@ final class CodexQuestionStateTests: XCTestCase {
         engine.apply(.codexQuestionAsked(activityID: "question", at: start + 1), toSessionWithID: id)
         try engine.ingest(event(.turnInterrupted, after: 2))
         engine.apply(.codexQuestionAsked(activityID: "question", at: start + 1), toSessionWithID: id)
-        XCTAssertFalse(try XCTUnwrap(engine.snapshots[id]).needsUserReply)
+        XCTAssertFalse(try XCTUnwrap(engine.snapshots[id]).attention == .needsPerson)
     }
     func testEarlierInterruptionDoesNotClearANewerQuestionOrRewindTheCutoff() throws {
         var engine = SessionStateEngine()
         let id = try engine.ingest(event(.turnStarted, after: 0)).id
         engine.apply(.codexQuestionAsked(activityID: "newer", at: start + 3), toSessionWithID: id)
         try engine.ingest(event(.turnInterrupted, after: 2))
-        XCTAssertTrue(try XCTUnwrap(engine.snapshots[id]).needsUserReply)
+        XCTAssertTrue(try XCTUnwrap(engine.snapshots[id]).attention == .needsPerson)
         try engine.ingest(event(.turnInterrupted, after: 5))
         try engine.ingest(event(.turnInterrupted, after: 2))
         engine.apply(.codexQuestionAsked(activityID: "stale", at: start + 5), toSessionWithID: id)
-        XCTAssertFalse(try XCTUnwrap(engine.snapshots[id]).needsUserReply)
+        XCTAssertFalse(try XCTUnwrap(engine.snapshots[id]).attention == .needsPerson)
     }
 
     func testRestartRestoresOnlyQuestionsStillOpenInTheTranscript() throws {
@@ -55,14 +55,14 @@ final class CodexQuestionStateTests: XCTestCase {
         engine.apply(second, toSessionWithID: id)
         let history = SessionHistory.records(of: engine.snapshots.values)
         var restored = SessionStateEngine()
-        XCTAssertFalse(try XCTUnwrap(restored.restore(history).first).needsUserReply)
+        XCTAssertFalse(try XCTUnwrap(restored.restore(history).first).attention == .needsPerson)
         let evidence = SessionHistory.RememberedWaitEvidence(
             dialogs: [], newestInterruptionAt: nil, openCodexQuestions: ["second"])
         let row = try XCTUnwrap(restored.confirmRememberedWait(forSessionWithID: id, evidence: evidence))
-        XCTAssertTrue(row.needsUserReply)
+        XCTAssertTrue(row.attention == .needsPerson)
         XCTAssertEqual(row.pendingCodexQuestions, ["second": start + 2])
         restored.apply(.codexQuestionAnswered(activityID: "second", at: start + 6), toSessionWithID: id)
-        XCTAssertFalse(try XCTUnwrap(restored.snapshots[id]).needsUserReply)
+        XCTAssertFalse(try XCTUnwrap(restored.snapshots[id]).attention == .needsPerson)
     }
 
     /// An event after a restart that neither answers nor cancels a question leaves the
@@ -113,7 +113,7 @@ final class CodexQuestionStateTests: XCTestCase {
         engine.apply(older, toSessionWithID: id)
         engine.apply(older, toSessionWithID: other)
         try engine.ingest(event(.turnStarted, after: 2))
-        XCTAssertTrue(engine.snapshots[id]?.needsUserReply == true)
+        XCTAssertTrue(engine.snapshots[id]?.attention == .needsPerson)
         engine.apply(.codexQuestionAsked(activityID: "newer", at: start + 4), toSessionWithID: id)
         engine.apply(.codexTextSubmitted(at: start + 3), toSessionWithID: id)
         engine.apply(older, toSessionWithID: id)
@@ -121,7 +121,7 @@ final class CodexQuestionStateTests: XCTestCase {
         XCTAssertEqual(engine.snapshots[other]?.pendingCodexQuestions, ["older": start + 1])
 
         engine.apply(.codexTextSubmitted(at: start + 5), toSessionWithID: id)
-        XCTAssertFalse(try XCTUnwrap(engine.snapshots[id]).needsUserReply)
+        XCTAssertFalse(try XCTUnwrap(engine.snapshots[id]).attention == .needsPerson)
     }
 
     func testManualResetSurvivesRestartAndKeepsABlockingPermission() throws {

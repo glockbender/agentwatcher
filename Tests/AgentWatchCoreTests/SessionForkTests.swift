@@ -443,15 +443,15 @@ final class SessionForkTests: XCTestCase {
             event(
                 label: "beta", kind: .sessionStarted, at: start + 10, processID: 502, clientKind: .background,
                 forkedFrom: "alpha"))
-        XCTAssertEqual(unseen.hostKind, .background, "with no terminal showing it, the row is a background one")
-        XCTAssertEqual(unseen.hostProcessID, 502)
+        XCTAssertEqual(unseen.facts.hostKind, .background, "with no terminal showing it, the row is a background one")
+        XCTAssertEqual(unseen.facts.hostProcessID, 502)
 
         let shown = try XCTUnwrap(engine.setViewer(processID: 501, forSessionWithID: "claude:alpha"))
 
         XCTAssertEqual(shown.viewerProcessID, 501)
         XCTAssertEqual(shown.clientKind, .background, "what the process is has not changed")
-        XCTAssertEqual(shown.hostKind, .cli, "where a person finds it has")
-        XCTAssertEqual(shown.hostProcessID, 501, "the click walks up from the terminal, not from the copy")
+        XCTAssertEqual(shown.facts.hostKind, .cli, "where a person finds it has")
+        XCTAssertEqual(shown.facts.hostProcessID, 501, "the click walks up from the terminal, not from the copy")
         XCTAssertEqual(shown.agentProcessID, 502, "the copy is still what the row lives and dies with")
     }
 
@@ -469,8 +469,8 @@ final class SessionForkTests: XCTestCase {
         let alone = try XCTUnwrap(engine.setViewer(processID: nil, forSessionWithID: "claude:alpha"))
 
         XCTAssertNil(alone.viewerProcessID)
-        XCTAssertEqual(alone.hostKind, .background)
-        XCTAssertEqual(alone.hostProcessID, 502)
+        XCTAssertEqual(alone.facts.hostKind, .background)
+        XCTAssertEqual(alone.facts.hostProcessID, 502)
     }
 
     /// A viewer belongs to a background row only. When the row's session speaks from a terminal
@@ -489,8 +489,8 @@ final class SessionForkTests: XCTestCase {
             event(label: "alpha", kind: .turnStarted, at: start + 20, processID: 501, clientKind: .cli))
 
         XCTAssertNil(working.viewerProcessID)
-        XCTAssertEqual(working.hostKind, .cli)
-        XCTAssertEqual(working.hostProcessID, 501)
+        XCTAssertEqual(working.facts.hostKind, .cli)
+        XCTAssertEqual(working.facts.hostProcessID, 501)
     }
 
     /// Letting the copy go is what drops the viewer, not the event's word about its client: an
@@ -525,7 +525,7 @@ final class SessionForkTests: XCTestCase {
         let resumed = try engine.ingest(
             event(label: "alpha", kind: .turnStarted, at: start + 20, processID: 501, clientKind: .cli))
         XCTAssertNil(resumed.viewerProcessID)
-        XCTAssertEqual(resumed.hostProcessID, 501)
+        XCTAssertEqual(resumed.facts.hostProcessID, 501)
     }
 
     /// Written to the file with the row, like the alias: a restart must not turn the terminal
@@ -588,7 +588,7 @@ final class SessionForkTests: XCTestCase {
 
         XCTAssertEqual(further.id, "claude:alpha")
         XCTAssertNil(further.viewerProcessID, "the terminal parked the copy's job, not this one")
-        XCTAssertEqual(further.hostKind, .background)
+        XCTAssertEqual(further.facts.hostKind, .background)
     }
 
     /// What the copy's own row knew moves over with it when it folds into the original's: the

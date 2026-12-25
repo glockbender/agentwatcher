@@ -66,7 +66,7 @@ final class RateLimitTests: XCTestCase {
     func testLimitDoesNotBecomeStaleWhileWaiting() throws {
         var engine = SessionStateEngine()
         let limited = try engine.ingest(hook("StopFailure", fields: ["error": .string("rate_limit")]))
-        XCTAssertFalse(SessionFreshnessEvaluator.tracksFreshness(for: limited.phase))
+        XCTAssertFalse(limited.phase.tracksFreshness)
         XCTAssertEqual(
             SessionAttentionCounts(sessions: [limited]),
             SessionAttentionCounts(needsPerson: 0, working: 0, done: 0, quiet: 1))

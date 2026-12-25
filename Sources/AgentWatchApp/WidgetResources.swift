@@ -26,8 +26,7 @@ struct WidgetResources {
         if let session = report.sessions[snapshot.id] {
             return session.figure
         }
-        return Self.isAppThread(snapshot) || snapshot.runsInASharedServer
-            ? ResourceFigure(footprint: 0, cpuLoad: nil) : nil
+        return snapshot.facts.ownsOnlyCommands ? ResourceFigure(footprint: 0, cpuLoad: nil) : nil
     }
 
     /// What the session's hover card says, or `nil` for nothing: watching or the card's switch
@@ -43,13 +42,5 @@ struct WidgetResources {
             isWatching: isWatching, showsInCard: showsInCard, hasReport: report != nil,
             held: report?.sessions[snapshot.id], application: report?.codexApplication)
         return CardCore.resources(of: snapshot, reading: reading) ?? nil
-    }
-
-    /// A Codex thread in ChatGPT.app: no process of its own — the agent is the app's shared
-    /// `app-server` — so its hooks carry no process number, and a reading holds only the
-    /// commands the thread started, found by the thread's id in their environment.
-    static func isAppThread(_ snapshot: SessionSnapshot) -> Bool {
-        snapshot.source == .codex && snapshot.clientKind == .desktop
-            && ResourceAttribution.rootProcessIDs(of: snapshot).isEmpty
     }
 }

@@ -1,6 +1,6 @@
 //! A theme as data: every colour and movement the widget, the menu bar and the menu are drawn
-//! with, for light and for dark, as a theme file holds them. In Swift `WidgetTheme`,
-//! `ThemeTiming`, `LampScheme` and `NSColorHex`; the rules that read a look are `theme_look`.
+//! with, for light and for dark, as a theme file holds them. Swift's `WidgetTheme` and `ThemeTiming`
+//! hold the same data; the rules that read a look are `theme_look`.
 //!
 //! A colour stays what the file holds: the text `#RRGGBB` or `#RRGGBBAA`. The core reads its
 //! bytes, compares two of them and writes one back the way Swift does, and never makes a new
@@ -25,9 +25,7 @@ use crate::spelling::spelled;
 /// `#RRGGBB` or `#RRGGBBAA`, the `#` optional, digits of either case. Anything else is not a
 /// colour, and the rule that reads it falls back to another.
 ///
-/// Swift reads the digits with `Int(_:radix:)`, which takes a sign as well: it draws `#-FFFFF`
-/// as `#F00001`, the bits of a negative number (measured on macOS 27.2). Only hexadecimal digits
-/// are a colour here; nobody means that colour.
+/// Only hexadecimal digits are a colour: a sign, as in `#-FFFFF`, makes the text none.
 pub fn srgb_bytes(spelling: &str) -> Option<[u8; 4]> {
     let digits = spelling.strip_prefix('#').unwrap_or(spelling);
     if !matches!(digits.len(), 6 | 8) || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -123,7 +121,7 @@ pub const ANIMATION_CYCLE_RANGE: RangeInclusive<f64> = 0.5..=10.0;
 pub const DEFAULT_FADE_TO: &str = "#FFFFFF";
 
 /// The lamp a phase gets when nobody has chosen anything — the values in use, copied from the
-/// settings of the person the widget was built for (Swift's `defaultLampStyle` says why each).
+/// settings of the person the widget was built for (`docs/widget.md` says why each).
 pub fn default_lamp_style(phase: SessionPhase) -> LampStyle {
     let (color, motion, fade_to, cycle) = match phase {
         SessionPhase::Idle => ("#98989D", LampMotion::Steady, DEFAULT_FADE_TO, 2.8),
@@ -845,8 +843,7 @@ impl Timing {
 
 // MARK: - Reading a theme file
 
-/// Why a theme file is not read. In words it is `sentence`; Swift shows Foundation's sentence
-/// instead where its own reading of the file refuses it too.
+/// Why a theme file is not read. In words it is `sentence`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThemeRefusal {
     /// The bytes are not JSON.
@@ -859,9 +856,7 @@ pub enum ThemeRefusal {
 }
 
 impl ThemeRefusal {
-    /// The refusal in words: both shells show it, Swift where Foundation has no sentence of its
-    /// own for the file (`theme_store_bridge` sends it beside the kind and the place), Windows,
-    /// which has none, always.
+    /// The refusal in words, which both shells show.
     pub fn sentence(&self) -> String {
         let place = |at: &str| {
             if at.is_empty() {
