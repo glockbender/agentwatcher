@@ -618,28 +618,38 @@ fn choices() -> Value {
     })
 }
 
+fn general_words() -> Value {
+    use settings_pages::general;
+    json!({
+        "widget": general::WIDGET,
+        "showWidget": general::SHOW_WIDGET,
+        "lockPosition": general::LOCK_POSITION,
+        "lockPositionHelp": general::LOCK_POSITION_HELP,
+        "lockSize": general::LOCK_SIZE,
+        "lockSizeHelp": general::LOCK_SIZE_HELP,
+        "resetPosition": general::RESET_POSITION,
+        "resetSize": general::RESET_SIZE,
+        "headlessRuns": general::HEADLESS_RUNS,
+        "showHeadlessRuns": general::SHOW_HEADLESS_RUNS,
+        "headlessRunsFootnote": general::HEADLESS_RUNS_FOOTNOTE,
+        "closedSessions": general::CLOSED_SESSIONS,
+        "transcripts": general::TRANSCRIPTS,
+        "readTranscripts": general::READ_TRANSCRIPTS,
+        "updates": general::UPDATES,
+        "version": general::VERSION,
+        "developmentBuild": general::DEVELOPMENT_BUILD,
+        "checkNow": general::CHECK_NOW,
+        "checkAutomatically": general::CHECK_AUTOMATICALLY,
+    })
+}
+
 /// The words each page says beside its settings' own titles.
 fn page_words() -> Value {
     use settings_pages::{
-        IconHome, appearance, general, menu_bar, order, rows, themes, timing, waiting_beacon,
-        widget,
+        IconHome, appearance, menu_bar, order, rows, themes, timing, waiting_beacon, widget,
     };
     json!({
-        "general": {
-            "showWidget": general::SHOW_WIDGET,
-            "lockPosition": general::LOCK_POSITION,
-            "lockPositionHelp": general::LOCK_POSITION_HELP,
-            "lockSize": general::LOCK_SIZE,
-            "lockSizeHelp": general::LOCK_SIZE_HELP,
-            "resetPosition": general::RESET_POSITION,
-            "resetSize": general::RESET_SIZE,
-            "headlessRuns": general::HEADLESS_RUNS,
-            "showHeadlessRuns": general::SHOW_HEADLESS_RUNS,
-            "headlessRunsFootnote": general::HEADLESS_RUNS_FOOTNOTE,
-            "closedSessions": general::CLOSED_SESSIONS,
-            "transcripts": general::TRANSCRIPTS,
-            "readTranscripts": general::READ_TRANSCRIPTS,
-        },
+        "general": general_words(),
         "rows": {
             "parts": rows::PARTS,
             "partsHint": rows::PARTS_HINT,

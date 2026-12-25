@@ -311,9 +311,8 @@ Swift проверяет страницу Rows через `SettingsModel`, ко�
 Вопрос перед удалением темы у каждой оболочки свой: он называет корзину системы.
 
 Заметки у частей, заголовок меню счётчиков и число частей в ссылке на Rows тоже от ядра: их
-решает страница Rows, ниже. Остальное Swift пишет сам, и образец сверяет с ядром его копии:
-- имена полей Waiting Beacon и виды темы на Appearance;
-- заголовок «Widget» и раздел обновлений на General.
+решает страница Rows, ниже. Сам Swift пишет только то, чего на Windows нет: группы Sphere и Menu
+в Edit Theme, подсказку о вспышке виджета и слова о сборке для разработки.
 
 Слова окна приходят одним ответом, который приложение держит до выхода (`SettingsWords`,
 вопрос `settingsWindowRule`). Сноску под выдуманным списком Order приложение спрашивает при каждом
@@ -355,7 +354,7 @@ Swift проверяет страницу Rows через `SettingsModel`, ко�
 
 | Страница | Слова | Модуль ядра |
 |---|---|---|
-| General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
+| General | подсказка «Showing the widget also flashes it…» | виджет Windows при показе не вспыхивает |
 | Edit Theme | группы Sphere и Menu | сферы в значке Windows нет, меню у каждой системы своё |
 | General | из чего состоит сочетание клавиш и что с ним сейчас | у каждой системы свои: `virtual_key_shortcut` и `ShortcutText.swift` |
 

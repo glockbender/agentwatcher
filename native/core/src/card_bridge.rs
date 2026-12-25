@@ -16,10 +16,47 @@ use crate::resource_bridge::SessionCost;
 use crate::row_bridge::{Figure, Template};
 use crate::session_reach::{AgentEnding, SessionReach};
 use crate::time::Moment;
-use crate::widget_card::{focus_hint, hover_card_text};
+use crate::widget_card::{HoverCardAction, HoverCardState, focus_hint, hover_card_text};
 use crate::widget_row::{CardResources, card_resources};
 use crate::widget_text::{ClockText, short_usage_changes_at, usage_text};
 use crate::wire::{AgentSource, SessionClientKind};
+
+/// What just happened to the pointer or to the list.
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum HoverEvent {
+    PointerEntered { session_id: String },
+    PointerLeft { session_id: String },
+    PointerLeftWidget,
+    CountdownFinished { session_id: String },
+    SessionsChanged { live: Vec<String> },
+}
+
+/// `hoverCardStep`: what to do with the card, and the session the pointer is on from now on.
+pub(crate) fn hover_step(hovered: Option<String>, event: HoverEvent) -> Value {
+    let mut state = HoverCardState::on(hovered);
+    let action = match event {
+        HoverEvent::PointerEntered { session_id } => state.pointer_entered(&session_id),
+        HoverEvent::PointerLeft { session_id } => state.pointer_left(&session_id),
+        HoverEvent::PointerLeftWidget => state.pointer_left_widget(),
+        HoverEvent::CountdownFinished { session_id } => state.countdown_finished(&session_id),
+        HoverEvent::SessionsChanged { live } => {
+            state.sessions_changed(live.iter().map(String::as_str))
+        }
+    };
+    let (kind, session_id) = match action {
+        HoverCardAction::None => ("none", None),
+        HoverCardAction::Arm { session_id } => ("arm", Some(session_id)),
+        HoverCardAction::Present { session_id } => ("present", Some(session_id)),
+        HoverCardAction::Reattach { session_id } => ("reattach", Some(session_id)),
+        HoverCardAction::Dismiss => ("dismiss", None),
+    };
+    json!({ "action": kind, "sessionID": session_id, "hovered": state.hovered_session_id() })
+}
 
 /// What the card over one session's row is asked from.
 #[derive(Deserialize)]

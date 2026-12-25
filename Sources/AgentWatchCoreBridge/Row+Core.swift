@@ -107,6 +107,25 @@ public enum RowCore {
         case button(enabled: Bool)
     }
 
+    /// The column of a row whose `×` is offered as `dismissal` says, asked by itself.
+    public static func dismissColumn(for dismissal: RowDismissal, reservesColumn: Bool) -> DismissColumn {
+        let offered =
+            switch dismissal {
+            case .now: "now"
+            case .notYet: "notYet"
+            case .notOffered: "notOffered"
+            }
+        return RustCore.require(
+            ColumnQuestion(dismissal: offered, reservesColumn: reservesColumn), answering: Column.self
+        ).value
+    }
+
+    private struct ColumnQuestion: Encodable {
+        let op = "dismissColumn"
+        let dismissal: String
+        let reservesColumn: Bool
+    }
+
     /// When a row's timer changes tone, so that a tick colours it without asking the core.
     public enum TimerMoments: Equatable, Sendable {
         /// `no signal`, in the lamp's colour, whatever the moment.

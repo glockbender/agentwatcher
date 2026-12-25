@@ -45,6 +45,48 @@ pub fn logical_lines(text: &str) -> Vec<String> {
     lines
 }
 
+/// What a line of the update window is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteKind {
+    /// A version with its date, set in bold with the most room above it.
+    Version,
+    /// A section's name — `Added`, `Fixed` — in bold.
+    Section,
+    /// One change, after a `•`.
+    Bullet,
+    Text,
+}
+
+/// A line of the update window. Code, emphasis and links inside it are still Markdown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteLine {
+    pub kind: NoteKind,
+    pub text: String,
+}
+
+/// The lines the update window sets for `text`, the few shapes `CHANGELOG.md` uses told apart:
+/// `## [0.4.0] - 2026-10-12` reads "0.4.0 — 2026-10-12". Empty lines are left out.
+#[must_use]
+pub fn note_lines(text: &str) -> Vec<NoteLine> {
+    logical_lines(text)
+        .into_iter()
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let (kind, text) = if let Some(version) = line.strip_prefix("## ") {
+                let version = version.replace(['[', ']'], "").replace(" - ", " — ");
+                (NoteKind::Version, version)
+            } else if let Some(section) = line.strip_prefix("### ") {
+                (NoteKind::Section, section.to_owned())
+            } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+                (NoteKind::Bullet, format!("• {item}"))
+            } else {
+                (NoteKind::Text, line)
+            };
+            NoteLine { kind, text }
+        })
+        .collect()
+}
+
 /// `0.4.0` out of `## [0.4.0] - 2026-10-12`; nothing for `## [Unreleased]` or a heading that
 /// names no version.
 fn section_version(heading: &str) -> Option<&str> {

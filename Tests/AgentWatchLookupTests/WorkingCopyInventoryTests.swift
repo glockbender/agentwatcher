@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 

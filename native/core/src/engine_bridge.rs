@@ -34,7 +34,6 @@ use crate::codex_trust_bridge;
 use crate::engine::{DepartureReason, IngestNote, RowChange, SessionStateEngine, Withholding};
 use crate::event::{EventEnvelope, EventKind};
 use crate::event_log_bridge;
-use crate::foreign_json;
 use crate::git_hook_bridge;
 use crate::git_rules_bridge;
 use crate::heard_bridge;
@@ -83,6 +82,7 @@ use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::waiting_bridge;
 use crate::window_bridge;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
+use crate::working_copies_bridge;
 
 /// An engine, the order of the lists it is shown in, the resource monitor's schedule, the
 /// transcript watcher's bookkeeping, and the commands that drive them.
@@ -842,6 +842,9 @@ enum RuleQuery {
     BackgroundSession {
         rule: background_session_bridge::Rule,
     },
+    /// A repository's working copies and their settings page (`working_copies_bridge`).
+    #[serde(rename = "workingCopiesRule")]
+    WorkingCopies { rule: working_copies_bridge::Rule },
     /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
     #[serde(rename = "toolingRule")]
     Tooling { rule: tooling_bridge::Rule },
@@ -858,6 +861,21 @@ enum RuleQuery {
     /// beacon (`catalog_bridge`).
     #[serde(rename = "catalogRule")]
     Catalog { rule: catalog_bridge::Rule },
+    /// What the pointer or a rebuilt list means to the hover card (`card_bridge`), for a shell
+    /// that keeps the session the pointer is on.
+    #[serde(rename = "hoverCardStep")]
+    HoverCardStep {
+        #[serde(default)]
+        hovered: Option<String>,
+        event: card_bridge::HoverEvent,
+    },
+    /// What stands at a row's end when its `×` is offered as `dismissal` says (`row_bridge`).
+    #[serde(rename = "dismissColumn")]
+    DismissColumn {
+        dismissal: row_bridge::DismissOffer,
+        #[serde(rename = "reservesColumn")]
+        reserves_column: bool,
+    },
     /// The menu's line for every account's limits, and its tooltip.
     #[serde(rename = "menuUsageLine")]
     MenuUsageLine { limits: Vec<Value>, now: f64 },
@@ -876,6 +894,11 @@ impl RuleQuery {
             RuleQuery::ShortUsageChange { limits, now } => {
                 card_bridge::short_usage_change(limits, moment(now)?)
             }
+            RuleQuery::HoverCardStep { hovered, event } => card_bridge::hover_step(hovered, event),
+            RuleQuery::DismissColumn {
+                dismissal,
+                reserves_column,
+            } => row_bridge::dismiss_column_of(dismissal, reserves_column),
             RuleQuery::MenuUsageLine { limits, now } => {
                 card_bridge::menu_usage_line(limits, moment(now)?)
             }
@@ -899,6 +922,7 @@ impl RuleQuery {
             RuleQuery::SessionFiles { rule } => session_files_bridge::answer(rule),
             RuleQuery::Update { rule } => update_bridge::answer(&rule),
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
+            RuleQuery::WorkingCopies { rule } => working_copies_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
             RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,
             RuleQuery::Window { rule } => window_bridge::answer(rule)?,
@@ -931,18 +955,25 @@ enum Reading {
     /// What `agents-heard.json` says, in the form the shell holds (`heard_bridge::read`).
     #[serde(rename = "readAgentsHeard")]
     ReadAgentsHeard,
-    /// Claude's plan limits in a `.claude.json` (`claude_usage::limits_in_config_file`), as
-    /// `{"limits": …}`, `null` when it holds none the app can trust; or `{"notJson": true}` for
-    /// bytes this parser does not read, so the shell can read them with its own, which takes
-    /// nesting deeper than this one does (`foreign_json`).
+    /// Claude's plan limits in a `.claude.json` (`claude_usage::limits_in_config_file`), `null`
+    /// when it holds none the app can trust.
     #[serde(rename = "readClaudeUsage")]
     ReadClaudeUsage { now: f64 },
+    /// What a line of Claude Code's output says to the `get_usage` request named `id`
+    /// (`claude_usage_bridge`).
+    #[serde(rename = "readClaudeUsageReply")]
+    ClaudeUsageReply { id: String, now: f64 },
     /// Git protection's hook in an agent's profile (`git_hook_bridge`).
     #[serde(rename = "gitHookProfile")]
     GitHookProfile { reading: git_hook_bridge::Reading },
     /// Git protection's rules file (`git_rules_bridge`).
     #[serde(rename = "gitRules")]
     GitRules { reading: git_rules_bridge::Reading },
+    /// What Git printed about a working copy (`working_copies_bridge`).
+    #[serde(rename = "readGitOutput")]
+    GitOutput {
+        reading: working_copies_bridge::Reading,
+    },
     /// What one of an agent's own files says (`session_files_bridge`).
     #[serde(rename = "readSessionFile")]
     SessionFile {
@@ -1014,6 +1045,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
         Reading::GitRules { reading } => git_rules_bridge::read(reading, bytes)?,
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
+        Reading::GitOutput { reading } => working_copies_bridge::read(&reading, bytes),
         Reading::SessionFile { reading } => session_files_bridge::read(reading, bytes)?,
         Reading::SearchProcesses { search, answers } => {
             process_search_bridge::answer(&search, answers, bytes)?
@@ -1031,16 +1063,11 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
             Some(fact) => json!(Fact::of(&fact)?),
             None => Value::Null,
         },
-        Reading::ReadClaudeUsage { now } => {
-            if foreign_json::value(bytes).is_none() {
-                json!({ "notJson": true })
-            } else {
-                match limits_in_config_file(bytes, moment(now)?) {
-                    Some(limits) => json!({ "limits": Limits::of(&limits)? }),
-                    None => json!({ "limits": null }),
-                }
-            }
-        }
+        Reading::ReadClaudeUsage { now } => match limits_in_config_file(bytes, moment(now)?) {
+            Some(limits) => json!(Limits::of(&limits)?),
+            None => Value::Null,
+        },
+        Reading::ClaudeUsageReply { id, now } => claude_usage_bridge::read_reply(bytes, &id, now)?,
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
@@ -2135,13 +2162,16 @@ mod tests {
         assert!(super::query(unreadable.to_string().as_bytes()).is_none());
     }
 
-    /// Claude's limits come back under `limits`, `null` when the file holds none to trust; bytes
-    /// this parser does not read say so, for the shell to read with its own.
+    /// Claude's limits come back, or `null` when the file holds none to trust. What else the file
+    /// holds may be nested deeper than this parser reads.
     #[test]
-    fn a_claude_config_file_answers_its_limits_or_that_it_is_not_json() {
-        let file = br#"{"oauthAccount": {"accountUuid": "a"}, "cachedUsageUtilization": {
+    fn a_claude_config_file_answers_its_limits() {
+        let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+        let file = format!(
+            r#"{{"projects": {deep}, "oauthAccount": {{"accountUuid": "a"}}, "cachedUsageUtilization": {{
             "fetchedAtMs": 1795210525765, "accountUuid": "a",
-            "utilization": {"five_hour": {"utilization": 18}}}}"#;
+            "utilization": {{"five_hour": {{"utilization": 18}}}}}}}}"#
+        );
         let read = |bytes: &[u8], now: f64| {
             let question = json!({ "op": "readClaudeUsage", "now": now });
             let answer = super::query_about(question.to_string().as_bytes(), bytes).unwrap();
@@ -2149,13 +2179,11 @@ mod tests {
         };
         // 2001's count: the fetch, two minutes on.
         let fetched = 1_795_210_525.765 - 978_307_200.0;
-        let limits = read(file, fetched + 120.0);
-        assert_eq!(limits["limits"]["source"], json!("claude"));
-        assert_eq!(limits["limits"]["fiveHour"]["usedPercentage"], json!(18.0));
-        assert_eq!(read(file, fetched + 7_200.0), json!({ "limits": null }));
-        let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
-        assert_eq!(read(deep.as_bytes(), fetched), json!({ "notJson": true }));
-        assert_eq!(read(b"{\"cut\": ", fetched), json!({ "notJson": true }));
+        let limits = read(file.as_bytes(), fetched + 120.0);
+        assert_eq!(limits["source"], json!("claude"));
+        assert_eq!(limits["fiveHour"]["usedPercentage"], json!(18.0));
+        assert_eq!(read(file.as_bytes(), fetched + 7_200.0), Value::Null);
+        assert_eq!(read(b"{\"cut\": ", fetched), Value::Null);
     }
 
     /// `Fixtures/SupervisorRules/rules.json`, recorded on the Mac: each question

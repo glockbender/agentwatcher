@@ -28,18 +28,15 @@ enum RowDecisions {
 
     /// What stands where the `×` goes for a row offered `dismissal`. A preview offers one of its
     /// own, and the core's answer is for the one it was asked about, so that row's column is
-    /// told here. So is the column of a row the core could not read, whose `×` has to work.
+    /// asked for by itself. So is the column of a row the core could not read, whose `×` has to
+    /// work.
     static func dismissColumn(_ texts: RowCore.Row, dismissal: RowDismissal, layout: RowLayout)
         -> RowCore.DismissColumn
     {
         if let column = texts.dismissColumn, dismissal == texts.dismissal {
             return column
         }
-        return switch dismissal {
-        case .notOffered: layout.reservesDismissColumn ? .heldOpen : .none
-        case .now: .button(enabled: true)
-        case .notYet: .button(enabled: false)
-        }
+        return RowCore.dismissColumn(for: dismissal, reservesColumn: layout.reservesDismissColumn)
     }
 
     /// Plain for a row without the core's answer.

@@ -83,6 +83,11 @@ Git, и что говорит против того, чтобы её трога�
 случая — `the_machine_group_names_the_pc_where_the_icon_lives_in_a_tray` и
 `on_windows_the_card_names_the_memory_without_a_figure_in_ram`: их слова есть только у Windows.
 
+На Mac сканер и страница рабочих копий спрашивают ядро (`WorkingCopies+Core.swift`): список копий,
+аргументы и ответ `git status`, изменения, метки владельца, опасения, папки сборки, порядок и слова.
+Обход папок, вопросы к Git и `lsof` остаются на Swift. Размеры на странице пишет ядро, с точкой при
+любом языке системы.
+
 `testPorcelainPreservesNewlinesAndSpacesInPathsAndLockReasons` перенесён целиком. Ещё пять
 случаев `WorktreeDiskReportTests` и два `ProjectSessionLookupTests` проверяют настоящий Git и
 файлы; под тем же именем перенесена их половина — вывод из ответов. Случаи о том, как спрашивают

@@ -1,6 +1,6 @@
-//! The words of the Working Copies settings page, as Swift's `WorktreeDiskView` says them. What
-//! a report holds is `working_copies`; this module only says it. The shell names its own file
-//! manager on the folder button, so no word here names a system.
+//! The words of the Working Copies settings page. What a report holds is `working_copies`; this
+//! module only says it. The shell names its own file manager on the folder button. Only macOS
+//! offers to move a cache away, so the words of that offer name its Trash.
 
 use crate::byte_count::file_text;
 use crate::working_copies::{WorktreeChanges, WorktreeOwner};
@@ -55,4 +55,17 @@ pub fn local_work_text(changes: Option<WorktreeChanges>) -> String {
     } else {
         facts.join(", ")
     }
+}
+
+/// How much the caches the app offers to move away take in one copy.
+pub fn eligible_text(bytes: i64) -> String {
+    format!("{} in eligible caches", file_text(bytes))
+}
+
+/// What the app says about a cache before it moves it to the Trash.
+pub fn trash_question(path: &str, bytes: Option<i64>) -> String {
+    format!(
+        "{path}\n\n{}. The next build may take longer. The space stays in use until you empty the Trash.",
+        size_text(bytes)
+    )
 }

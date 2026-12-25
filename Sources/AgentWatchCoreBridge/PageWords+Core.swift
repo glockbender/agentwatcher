@@ -32,9 +32,6 @@ public enum PageWordsCore {
         public let title: String
         public let refresh: String
         public let profileNote: String
-        public let fiveHours: String
-        public let sevenDays: String
-        public let renewalUnknown: String
         /// By status: `transcriptsOff`, `reading`, `none`.
         public let codexNotes: [String: String]
     }
@@ -81,6 +78,47 @@ public enum PageWordsCore {
             answering: String?.self)
     }
 
+    /// A folder's reading in words.
+    public struct UsageReading: Decodable, Equatable, Sendable {
+        public let observed: String
+        /// Each window's name, what is left of it and when it starts afresh.
+        public let windows: [[String]]
+    }
+
+    /// `limits` in words, with dates as `date` writes them.
+    public static func usageReading(of limits: AgentUsageLimits, date: (Date) -> String) -> UsageReading? {
+        func window(_ window: UsageWindow?) -> ReadingRule.Window? {
+            window.map { .init(usedPercentage: $0.usedPercentage, renewal: $0.resetsAt.map(date)) }
+        }
+        return RustCore.ask(
+            ReadingQuestion(
+                rule: ReadingRule(
+                    observed: date(limits.observedAt), fiveHours: window(limits.fiveHour),
+                    sevenDays: window(limits.sevenDay))),
+            answering: UsageReading.self)
+    }
+
+    /// A Codex chat's own total beside its name.
+    public static func tokens(inChat title: String?, count: Int) -> String? {
+        RustCore.ask(Envelope(rule: Rule(rule: "tokensInChat", title: title, count: count)), answering: String.self)
+    }
+
+    private struct ReadingQuestion: Encodable {
+        let op = "pageWordsRule"
+        let rule: ReadingRule
+    }
+
+    private struct ReadingRule: Encodable {
+        struct Window: Encodable {
+            let usedPercentage: Double
+            let renewal: String?
+        }
+        let rule = "usageReading"
+        let observed: String
+        let fiveHours: Window?
+        let sevenDays: Window?
+    }
+
     /// The question naming the session. `reason` is `closedTerminal` or `headlessRun`.
     public static func endAgent(reason: String, name: String) -> EndAgentWords? {
         RustCore.ask(Envelope(rule: Rule(rule: "endAgent", reason: reason, name: name)), answering: EndAgentWords.self)
@@ -108,5 +146,7 @@ public enum PageWordsCore {
         var hasReading: Bool?
         var reason: String?
         var name: String?
+        var title: String?
+        var count: Int?
     }
 }

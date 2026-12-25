@@ -15,7 +15,7 @@ struct GeneralPane: View {
                 Toggle(SettingsWords.general.lockSize, isOn: locksSize)
                     .help(SettingsWords.general.lockSizeHelp)
             } header: {
-                Text("Widget")
+                Text(SettingsWords.general.widget)
             } footer: {
                 SectionButtons {
                     Button(SettingsWords.general.resetPosition) { model.resetWidgetPosition() }
@@ -64,14 +64,14 @@ struct GeneralPane: View {
             } footer: {
                 Footnote(model.transcriptSummary)
             }
-            Section("Updates") {
-                LabeledContent("Version") {
+            Section(SettingsWords.general.updates) {
+                LabeledContent(SettingsWords.general.version) {
                     HStack {
-                        Text(model.version ?? "Development build")
-                        Button("Check Now") { model.checkForUpdates() }
+                        Text(model.version ?? SettingsWords.general.developmentBuild)
+                        Button(SettingsWords.general.checkNow) { model.checkForUpdates() }
                     }
                 }
-                Toggle("Check for updates automatically", isOn: checksOnLaunch)
+                Toggle(SettingsWords.general.checkAutomatically, isOn: checksOnLaunch)
             }
             .disabled(AgentWatchPaths.isDevelopmentBuild)
         }

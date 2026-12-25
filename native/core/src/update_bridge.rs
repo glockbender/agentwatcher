@@ -5,7 +5,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::changelog::{logical_lines, unseen};
+use crate::changelog::{NoteKind, note_lines, unseen};
 use crate::wire::{HookIngressRequest, control};
 
 /// One rule, under `rule`.
@@ -18,8 +18,8 @@ pub(crate) enum Rule {
         installed: String,
         offered: String,
     },
-    /// The text's lines with the ones wrapped by hand joined.
-    LogicalLines { text: String },
+    /// The lines the update window sets for the text, each with what it is.
+    NoteLines { text: String },
     /// The request that asks a running copy to show itself.
     Reveal,
     /// Whether a request is exactly that one.
@@ -33,7 +33,20 @@ pub(crate) fn answer(rule: &Rule) -> Value {
             installed,
             offered,
         } => json!(unseen(text, installed, offered)),
-        Rule::LogicalLines { text } => json!(logical_lines(text)),
+        Rule::NoteLines { text } => json!(
+            note_lines(text)
+                .into_iter()
+                .map(|line| {
+                    let kind = match line.kind {
+                        NoteKind::Version => "version",
+                        NoteKind::Section => "section",
+                        NoteKind::Bullet => "bullet",
+                        NoteKind::Text => "text",
+                    };
+                    json!({ "kind": kind, "text": line.text })
+                })
+                .collect::<Vec<_>>()
+        ),
         Rule::Reveal => json!(control::reveal_existing_instance_request()),
         Rule::IsReveal { request } => json!(control::is_reveal_existing_instance(request)),
     }
@@ -77,8 +90,8 @@ mod tests {
         assert_eq!(unseen("0.1.0", "0.2.0"), json!("## [0.2.0]\n- b\n  more"));
         assert_eq!(unseen("0.3.0", "0.3.0"), Value::Null);
         assert_eq!(
-            ask(&json!({ "rule": "logicalLines", "text": "- b\n  more" })),
-            json!(["- b more"])
+            ask(&json!({ "rule": "noteLines", "text": "## [0.2.0]\n- b\n  more" })),
+            json!([{ "kind": "version", "text": "0.2.0" }, { "kind": "bullet", "text": "• b more" }])
         );
     }
 }

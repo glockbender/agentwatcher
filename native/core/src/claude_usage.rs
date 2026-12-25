@@ -35,7 +35,8 @@ pub const CLOCK_TOLERANCE: Duration = Duration::from_secs(60);
 /// `CLOCK_TOLERANCE` ahead of `now`, one fetched for another account than the one now signed in
 /// — Claude Code drops that one itself on its next read — and a shape the app does not know.
 pub fn limits_in_config_file(bytes: &[u8], now: Moment) -> Option<AgentUsageLimits> {
-    let root = foreign_json::object(bytes)?;
+    // The file holds every project the person opened, too: only what is asked for is built.
+    let root = foreign_json::fields(bytes, &["cachedUsageUtilization", "oauthAccount"])?;
     let snapshot = foreign_json::as_object(root.get("cachedUsageUtilization"))?;
     let fetched_at_milliseconds = foreign_json::as_number(snapshot.get("fetchedAtMs"))?;
     let utilization = foreign_json::as_object(snapshot.get("utilization"))?;

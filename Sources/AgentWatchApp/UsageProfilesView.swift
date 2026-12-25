@@ -120,10 +120,8 @@ struct UsageProfilesView: View {
                                         if let count = usage.chatTokens,
                                             let session = threadsByLabel[usage.sessionLabel]
                                         {
-                                            Text(
-                                                "Tokens in \(session.title ?? "the observed chat") at this reading: \(count.formatted())"
-                                            )
-                                            .font(.caption)
+                                            Text(PageWordsCore.tokens(inChat: session.title, count: count) ?? "")
+                                                .font(.caption)
                                         }
                                     } else {
                                         Text(codexNote("none"))
@@ -161,26 +159,16 @@ struct UsageProfilesView: View {
 
     @ViewBuilder
     private func reading(_ limits: AgentUsageLimits) -> some View {
-        Text("Observed \(limits.observedAt.formatted(date: .abbreviated, time: .shortened))")
-            .font(.caption).foregroundStyle(.secondary)
-        window(PageWordsRules.usage.fiveHours, limits.fiveHour)
-        window(PageWordsRules.usage.sevenDays, limits.sevenDay)
-    }
-
-    @ViewBuilder
-    private func window(_ name: String, _ window: UsageWindow?) -> some View {
-        if let window {
-            HStack {
-                Text(name)
-                Text(
-                    "\((100 - window.usedPercentage).formatted(.number.precision(.fractionLength(0...1))))% remaining at reading"
-                )
-                if let date = window.resetsAt {
-                    Text("Renewal \(date.formatted(date: .abbreviated, time: .shortened))")
-                } else {
-                    Text(PageWordsRules.usage.renewalUnknown)
-                }
-            }.font(.caption)
+        if let words = PageWordsCore.usageReading(
+            of: limits, date: { $0.formatted(date: .abbreviated, time: .shortened) })
+        {
+            Text(words.observed)
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(words.windows, id: \.self) { window in
+                HStack {
+                    ForEach(window, id: \.self) { Text($0) }
+                }.font(.caption)
+            }
         }
     }
 }

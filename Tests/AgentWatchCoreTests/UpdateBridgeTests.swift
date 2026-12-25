@@ -10,6 +10,9 @@ final class UpdateBridgeTests: XCTestCase {
         XCTAssertEqual(unseen, "## [0.2.0]\n\n- A bullet wrapped\n  by hand.")
         XCTAssertNil(ChangelogCore.unseen(in: file, installed: "0.2.0", offered: "0.2.0"))
         XCTAssertEqual(
-            ChangelogCore.logicalLines(of: unseen ?? ""), ["## [0.2.0]", "", "- A bullet wrapped by hand."])
+            ChangelogCore.noteLines(of: unseen ?? ""),
+            [
+                .init(kind: .version, text: "0.2.0"), .init(kind: .bullet, text: "• A bullet wrapped by hand."),
+            ])
     }
 }

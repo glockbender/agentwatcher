@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchGit
 import Darwin
 import Foundation
@@ -7,9 +8,23 @@ public struct WorktreeDiskReport: Sendable {
     public let repository: URL
     public let scannedAt: Date
     public let worktrees: [WorktreeDiskEntry]
+    /// What the page says about the copies, in the same order. `nil` when the core did not answer.
+    public let lines: WorkingCopyPage.Lines?
 
-    public var measuredBytes: Int64 {
-        worktrees.flatMap(\.folders).compactMap(\.allocatedBytes).reduce(0, +)
+    init(repository: URL, scannedAt: Date, worktrees: [WorktreeDiskEntry]) {
+        self.repository = repository
+        self.scannedAt = scannedAt
+        self.worktrees = worktrees
+        lines = WorkingCopyPage.lines(
+            for: worktrees.map { entry in
+                WorkingCopyPage.Copy(
+                    branch: entry.branch, folderName: entry.folder.lastPathComponent, bytes: entry.allocatedBytes,
+                    owner: entry.owner, changes: entry.changes,
+                    folders: entry.folders.map {
+                        .init(
+                            path: $0.folder.path, bytes: $0.allocatedBytes, eligible: $0.cleanup?.candidate != nil)
+                    })
+            })
     }
 }
 
@@ -26,14 +41,6 @@ public struct WorktreeDiskEntry: Identifiable, Sendable {
     public let folders: [WorktreeBuildFolder]
 }
 
-public struct WorktreeChanges: Equatable, Sendable {
-    public let hasStagedChanges: Bool
-    public let hasTrackedEdits: Bool
-    public let hasUntrackedFiles: Bool
-
-    public var isClean: Bool { !hasStagedChanges && !hasTrackedEdits && !hasUntrackedFiles }
-}
-
 public struct WorktreeBuildFolder: Identifiable, Sendable {
     public var id: String { folder.path }
     public let folder: URL
@@ -44,19 +51,7 @@ public struct WorktreeBuildFolder: Identifiable, Sendable {
 }
 
 public enum WorktreeDiskScanner {
-    // These are candidates to inspect, never a deletion allow-list. Projects can put source
-    // files in any of them; Git tracking and ignore rules remain separate evidence.
-    static let buildFolderNames = [
-        ".build", "target", "node_modules", "build", "dist", ".gradle", ".next", ".cache", ".venv", "vendor",
-    ]
-    private static let ownerMarkers = [
-        ("claude-desktop-worktree", "Claude"), ("codex-thread.json", "Codex"),
-        ("mothership-worktree", "Mothership"),
-    ]
-    static let operationMarkers = [
-        "MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD",
-        "REVERT_HEAD", "BISECT_LOG", "BISECT_START", "sequencer", "index.lock",
-    ]
+    private typealias Failure = WorkingCopyRules.Failure
 
     /// Follows only Git's list for the selected repository. It never searches the home folder
     /// or reads session stores or remote state. Git uses local data to check working files.
@@ -66,8 +61,8 @@ public enum WorktreeDiskScanner {
         let deadline = Date().addingTimeInterval(max(0, timeLimit))
         let common = try gitPath(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder, deadline)
         let list = try git(["worktree", "list", "--porcelain", "-z"], folder, deadline)
-        guard list.status == 0 else { throw ScanError.repository }
-        let records = try parse(list.output)
+        guard list.status == 0 else { throw Failure.repository }
+        guard let records = WorkingCopyRules.records(in: list.output) else { throw Failure.list }
         let boundaries = measurementBoundaries(records: records, common: common)
         var openFiles: Result<Set<WorktreeCacheCleanup.OpenFileID>, Error>?
         func openFileSnapshot() throws -> Set<WorktreeCacheCleanup.OpenFileID> {
@@ -79,221 +74,164 @@ public enum WorktreeDiskScanner {
             inspect(
                 $0, common: common, boundaries: boundaries, activeFolders: activeFolders, deadline: deadline,
                 openFiles: openFileSnapshot)
-        }.sorted {
-            if $0.allocatedBytes == $1.allocatedBytes { return $0.id < $1.id }
-            return ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1)
         }
-        return WorktreeDiskReport(repository: common, scannedAt: Date(), worktrees: entries)
+        return WorktreeDiskReport(
+            repository: common, scannedAt: Date(),
+            worktrees: WorkingCopyRules.ordered(entries) { ($0.allocatedBytes, $0.id) })
     }
 
-    static func measurementBoundaries(records: [Record], common: URL) -> Set<String> {
+    static func measurementBoundaries(records: [WorkingCopyRules.Record], common: URL) -> Set<String> {
         var boundaries = Set(
             records.map { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().standardizedFileURL.path })
         boundaries.insert(common.path)
         return boundaries
     }
 
-    struct Record: Equatable {
-        var path: String
-        var branch: String?
-        var bare = false
-        var locked = false
-        var prunable = false
-    }
-
-    // With -z, both fields and records have NUL boundaries; newlines belong to paths.
-    static func parse(_ data: Data) throws -> [Record] {
-        guard data.last == 0, let text = String(data: data, encoding: .utf8) else { throw ScanError.list }
-        var records: [Record] = []
-        var current: Record?
-        for field in text.split(separator: "\0", omittingEmptySubsequences: false) {
-            if field.isEmpty {
-                if let record = current { records.append(record) }
-                current = nil
-            } else if field.hasPrefix("worktree ") {
-                guard current == nil else { throw ScanError.list }
-                let path = String(field.dropFirst(9))
-                guard path.hasPrefix("/"), !path.isEmpty else { throw ScanError.list }
-                current = Record(path: path)
-            } else {
-                guard current != nil else { throw ScanError.list }
-                if field.hasPrefix("branch refs/heads/") { current?.branch = String(field.dropFirst(18)) }
-                if field == "bare" { current?.bare = true }
-                if field == "locked" || field.hasPrefix("locked ") { current?.locked = true }
-                if field == "prunable" || field.hasPrefix("prunable ") { current?.prunable = true }
-            }
-        }
-        guard !records.isEmpty else { throw ScanError.list }
-        return records
-    }
-
     private static func inspect(
-        _ record: Record, common: URL, boundaries: Set<String>, activeFolders: Set<URL>?, deadline: Date,
-        openFiles: () throws -> Set<WorktreeCacheCleanup.OpenFileID>
+        _ record: WorkingCopyRules.Record, common: URL, boundaries: Set<String>, activeFolders: Set<URL>?,
+        deadline: Date, openFiles: () throws -> Set<WorktreeCacheCleanup.OpenFileID>
     ) -> WorktreeDiskEntry {
         let folder = URL(fileURLWithPath: record.path)
-        var concerns: [String] = []
-        if record.locked { concerns.append("Git marks this working copy as locked. Leave it in place.") }
-        if record.prunable {
-            concerns.append("Git marks this registration as prunable; the folder may be unavailable.")
+        let looked =
+            record.bare
+            ? nil
+            : Result { try look(at: folder, common: common, boundaries: boundaries, deadline: deadline) }
+                .mapError(failure)
+        let copy = try? looked?.get()
+        let active = activeFolders?.map { $0.resolvingSymlinksInPath().standardizedFileURL }
+        let found = looked?.map {
+            WorkingCopyRules.Found(
+                root: $0.root, ownerMarkers: $0.ownerMarkers, operations: $0.operations, measured: $0.bytes != nil,
+                changes: $0.changes, activeFolders: active)
         }
-        if record.bare {
+        let assessment = WorkingCopyRules.assess(record, found: found)
+        guard let copy, let assessment, assessment.foldersInspected else {
             return WorktreeDiskEntry(
-                folder: folder, branch: nil, owner: nil, ownerEvidence: nil, remoteHistory: nil,
-                concerns: ["Bare repository: there is no working folder to inspect."], folders: [])
+                folder: folder, branch: assessment?.branch ?? record.branch, owner: nil, ownerEvidence: nil,
+                remoteHistory: nil, concerns: assessment?.concerns ?? [Failure.repository.localizedDescription],
+                folders: [])
         }
-        do {
-            // A stale registration may now name another repository. Do not inspect its data.
-            let actual = try gitPath(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder, deadline)
-            guard actual == common else { throw ScanError.changedRepository }
-            let root = try gitPath(["rev-parse", "--show-toplevel"], folder, deadline)
-            guard root == folder.resolvingSymlinksInPath().standardizedFileURL else {
-                throw ScanError.changedRepository
-            }
-            let admin = try gitPath(["rev-parse", "--absolute-git-dir"], folder, deadline)
-            let markers = ownerMarkers.filter { isRegularFile(admin.appendingPathComponent($0.0)) }
-            let owner = markers.count == 1 ? markers.first?.1 : nil
-            let evidence = markers.count == 1 ? markers.first?.0 : nil
-            if markers.count > 1 { concerns.append("Conflicting owner markers; the owner is unknown.") }
-            for marker in operationMarkers where exists(admin.appendingPathComponent(marker)) {
-                concerns.append("Git operation or lock present: \(marker).")
-            }
-            if owner == "Claude" || owner == "Codex" {
-                concerns.append("This app manages the working copy. Use its own controls to retire it.")
-            }
-            let bytes = try? measuredBytes(root, boundaries: boundaries, deadline: deadline)
-            if bytes == nil { concerns.append("The whole working copy could not be measured.") }
-            let changes = bytes == nil ? nil : try? workingChanges(in: root, deadline: deadline)
-            if let changes {
-                if !changes.isClean { concerns.append("This working copy has local changes. Keep its files in place.") }
-            } else {
-                concerns.append("Could not verify all working files and staged changes. Review this copy manually.")
-            }
-            if let activeFolders {
-                if activeFolders.contains(where: {
-                    let path = $0.resolvingSymlinksInPath().standardizedFileURL.path
-                    return path == root.path || path.hasPrefix(root.path + "/")
-                }) {
-                    concerns.append("An observed chat uses this working copy.")
+        var cleanupEvidence: Result<WorktreeCacheCleanup.ScanEvidence, Error>?
+        func cacheEvidence() throws -> WorktreeCacheCleanup.ScanEvidence {
+            let snapshot =
+                cleanupEvidence
+                ?? Result {
+                    guard let activeFolders else { throw Failure.metadata }
+                    return try WorktreeCacheCleanup.scanEvidence(
+                        repository: common, worktree: copy.root, activeFolders: activeFolders, deadline: deadline,
+                        openFiles: openFiles)
                 }
-            } else {
-                concerns.append("Session activity is unavailable. Review this working copy manually.")
-            }
-            var cleanupEvidence: Result<WorktreeCacheCleanup.ScanEvidence, Error>?
-            func cacheEvidence() throws -> WorktreeCacheCleanup.ScanEvidence {
-                let snapshot =
-                    cleanupEvidence
-                    ?? Result {
-                        guard let activeFolders else { throw ScanError.metadata }
-                        return try WorktreeCacheCleanup.scanEvidence(
-                            repository: common, worktree: root, activeFolders: activeFolders, deadline: deadline,
-                            openFiles: openFiles)
-                    }
-                cleanupEvidence = snapshot
-                return try snapshot.get()
-            }
-            let canInspectCache = concerns.isEmpty
-            let folders = buildFolderNames.compactMap { name -> WorktreeBuildFolder? in
-                let candidate = root.appendingPathComponent(name, isDirectory: true)
-                return inspectBuildFolder(
-                    candidate, in: root, boundaries: boundaries,
-                    checkCleanup: canInspectCache, deadline: deadline, cacheEvidence: cacheEvidence)
-            }.sorted {
-                if $0.allocatedBytes == $1.allocatedBytes { return $0.id < $1.id }
-                return ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1)
-            }
-            return WorktreeDiskEntry(
-                folder: folder, branch: record.branch, owner: owner, ownerEvidence: evidence,
-                remoteHistory: remoteHistory(in: folder, deadline: deadline), allocatedBytes: bytes, changes: changes,
-                concerns: concerns, folders: folders)
-        } catch {
-            concerns.append(error.localizedDescription)
-            return WorktreeDiskEntry(
-                folder: folder, branch: record.branch, owner: nil, ownerEvidence: nil, remoteHistory: nil,
-                concerns: concerns, folders: [])
+            cleanupEvidence = snapshot
+            return try snapshot.get()
         }
+        let folders = WorkingCopyRules.names.buildFolders.compactMap { name in
+            inspectBuildFolder(
+                copy.root.appendingPathComponent(name, isDirectory: true), in: copy.root, boundaries: boundaries,
+                mayOfferCleanup: assessment.mayOfferCleanup, deadline: deadline, cacheEvidence: cacheEvidence)
+        }
+        return WorktreeDiskEntry(
+            folder: folder, branch: assessment.branch, owner: assessment.owner,
+            ownerEvidence: assessment.ownerMarker, remoteHistory: remoteHistory(in: folder, deadline: deadline),
+            allocatedBytes: copy.bytes, changes: copy.changes, concerns: assessment.concerns,
+            folders: WorkingCopyRules.ordered(folders) { ($0.allocatedBytes, $0.id) })
+    }
+
+    private struct Look {
+        let root: URL
+        let ownerMarkers: [String]
+        let operations: [String]
+        let bytes: Int64?
+        let changes: WorktreeChanges?
+    }
+
+    private static func look(at folder: URL, common: URL, boundaries: Set<String>, deadline: Date) throws -> Look {
+        // A stale registration may now name another repository. Do not inspect its data.
+        let actual = try gitPath(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder, deadline)
+        guard actual == common else { throw Failure.changedRepository }
+        let root = try gitPath(["rev-parse", "--show-toplevel"], folder, deadline)
+        guard root == folder.resolvingSymlinksInPath().standardizedFileURL else { throw Failure.changedRepository }
+        let admin = try gitPath(["rev-parse", "--absolute-git-dir"], folder, deadline)
+        let names = WorkingCopyRules.names
+        let bytes = try? measuredBytes(root, boundaries: boundaries, deadline: deadline)
+        return Look(
+            root: root,
+            ownerMarkers: names.ownerMarkers.filter { isRegularFile(admin.appendingPathComponent($0)) },
+            operations: names.operationMarkers.filter { exists(admin.appendingPathComponent($0)) },
+            bytes: bytes, changes: bytes == nil ? nil : try? workingChanges(in: root, deadline: deadline))
+    }
+
+    /// What the report calls an error of a scan: Git that ran out of time, or one that could not
+    /// be run or read.
+    private static func failure(_ error: any Error) -> Failure {
+        if let failure = error as? Failure { return failure }
+        return BoundedCommand.isTimeout(error) ? .timeout : .repository
     }
 
     /// A locally recorded remote branch is evidence about the commit only. Its server may
     /// have changed, and modified or untracked working files are outside the commit.
-    private static func remoteHistory(in folder: URL, deadline: Date) -> String {
+    private static func remoteHistory(in folder: URL, deadline: Date) -> String? {
         let arguments = ["for-each-ref", "--count=1", "--contains=HEAD", "--format=%(refname)", "refs/remotes/"]
-        guard let result = try? git(arguments, folder, deadline), result.status == 0 else {
-            return "Could not check this commit against locally recorded remote branches."
-        }
-        if result.output.isEmpty {
-            return "No locally recorded remote branch contains this commit. It may exist only on this machine."
-        }
-        return "At least one locally recorded remote branch contains this commit."
+        let result = try? git(arguments, folder, deadline)
+        let branch = result.flatMap { $0.status == 0 ? String(decoding: $0.output, as: UTF8.self) : nil }
+        return WorkingCopyRules.remoteHistory(branch: branch)
     }
 
     private static func inspectBuildFolder(
-        _ folder: URL, in tree: URL, boundaries: Set<String>, checkCleanup: Bool, deadline: Date,
+        _ folder: URL, in tree: URL, boundaries: Set<String>, mayOfferCleanup: Bool, deadline: Date,
         cacheEvidence: () throws -> WorktreeCacheCleanup.ScanEvidence
     ) -> WorktreeBuildFolder? {
+        let finding: WorkingCopyRules.Finding
+        var bytes: Int64?
         do {
-            let attributes: [FileAttributeKey: Any]
-            do {
-                attributes = try FileManager.default.attributesOfItem(atPath: folder.path)
-            } catch let error as NSError
-                where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
-            {
-                return nil
-            }
-            if attributes[.type] as? FileAttributeType == .typeSymbolicLink {
-                return WorktreeBuildFolder(
-                    folder: folder, allocatedBytes: nil, evidence: "Symbolic link; its destination was not scanned.",
-                    concern: "This path may point outside the working copy.")
-            }
-            guard attributes[.type] as? FileAttributeType == .typeDirectory else { return nil }
-            var parentInfo = stat()
-            guard lstat(tree.path, &parentInfo) == 0,
-                let device = attributes[.systemNumber] as? NSNumber,
-                device.int32Value == parentInfo.st_dev
-            else {
-                return WorktreeBuildFolder(
-                    folder: folder, allocatedBytes: nil, evidence: "Could not verify a folder on the same filesystem.",
-                    concern: "The path may be a mount point. Leave it in place.")
-            }
-            let tracked = try git(["ls-files", "--cached", "-z", "--", folder.lastPathComponent], tree, deadline)
-            let ignored = try git(["check-ignore", "--quiet", "--", folder.lastPathComponent], tree, deadline)
-            guard tracked.status == 0, ignored.status == 0 || ignored.status == 1 else { throw ScanError.metadata }
-            let evidence: String
-            let concern: String?
-            if !tracked.output.isEmpty {
-                evidence = "Contains Git-tracked files."
-                concern = "This folder contains project files; its name does not make it disposable."
-            } else if ignored.status == 0 {
-                evidence = "Ignored by Git; no tracked files."
-                concern = "Ignored files may include unique data. The name alone does not prove they can be rebuilt."
-            } else {
-                evidence = "Not ignored by Git; no tracked files."
-                concern = "May contain uncommitted work. Inspect it before taking any action."
-            }
-            guard !boundaries.contains(folder.path) else {
-                return WorktreeBuildFolder(
-                    folder: folder, allocatedBytes: nil, evidence: evidence,
-                    concern: "Git lists this folder separately. Leave it in place.")
-            }
-            let bytes = try measuredBytes(folder, boundaries: boundaries, deadline: deadline)
-            let knownCacheOnHold =
-                !checkCleanup && tracked.output.isEmpty && ignored.status == 0
-                && (try? WorktreeCacheCleanup.readCacheTag(in: folder)) != nil
-            var result = WorktreeBuildFolder(
-                folder: folder, allocatedBytes: bytes, evidence: evidence,
-                concern: knownCacheOnHold
-                    ? "The cache tag marks these files as rebuildable. Resolve the working-copy warnings above and scan again."
-                    : concern)
-            if checkCleanup, tracked.output.isEmpty, ignored.status == 0 {
-                result.cleanup = WorktreeCacheCleanup.assess(
-                    folder: folder, in: tree, deadline: deadline, evidence: cacheEvidence)
-            }
-            return result
+            guard
+                let found = try measuredFinding(
+                    folder, in: tree, boundaries: boundaries, deadline: deadline, bytes: &bytes)
+            else { return nil }
+            finding = found
         } catch {
-            return WorktreeBuildFolder(
-                folder: folder, allocatedBytes: nil, evidence: "Could not complete the check.",
-                concern: error.localizedDescription)
+            finding = .failed(failure(error))
         }
+        let report = WorkingCopyRules.report(on: finding, mayOfferCleanup: mayOfferCleanup)
+        var result = WorktreeBuildFolder(
+            folder: folder, allocatedBytes: bytes, evidence: report?.evidence ?? "", concern: report?.concern)
+        if report?.assessCleanup == true {
+            result.cleanup = WorktreeCacheCleanup.assess(
+                folder: folder, in: tree, deadline: deadline, evidence: cacheEvidence)
+        }
+        return result
+    }
+
+    /// What lies at a build folder's name, `nil` when no folder does. `bytes` is its size once it
+    /// was measured.
+    private static func measuredFinding(
+        _ folder: URL, in tree: URL, boundaries: Set<String>, deadline: Date, bytes: inout Int64?
+    ) throws -> WorkingCopyRules.Finding? {
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: folder.path)
+        } catch let error as NSError
+            where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
+        {
+            return nil
+        } catch {
+            throw Failure.metadata
+        }
+        if attributes[.type] as? FileAttributeType == .typeSymbolicLink { return .symbolicLink }
+        guard attributes[.type] as? FileAttributeType == .typeDirectory else { return nil }
+        var parentInfo = stat()
+        guard lstat(tree.path, &parentInfo) == 0,
+            let device = attributes[.systemNumber] as? NSNumber,
+            device.int32Value == parentInfo.st_dev
+        else { return .otherFileSystem }
+        let tracked = try git(["ls-files", "--cached", "-z", "--", folder.lastPathComponent], tree, deadline)
+        let ignored = try git(["check-ignore", "--quiet", "--", folder.lastPathComponent], tree, deadline)
+        guard
+            let standing = WorkingCopyRules.standing(
+                listingStatus: tracked.status, listsFiles: !tracked.output.isEmpty, ignoreStatus: ignored.status)
+        else { throw Failure.metadata }
+        guard !boundaries.contains(folder.path) else { return .listedSeparately(standing) }
+        bytes = try measuredBytes(folder, boundaries: boundaries, deadline: deadline)
+        return .measured(standing, tagged: (try? WorktreeCacheCleanup.readCacheTag(in: folder)) != nil)
     }
 
     private static func exists(_ path: URL) -> Bool {
@@ -308,16 +246,16 @@ public enum WorktreeDiskScanner {
     private static func gitPath(_ arguments: [String], _ folder: URL, _ deadline: Date) throws -> URL {
         let result = try git(arguments, folder, deadline)
         guard result.status == 0, var path = String(data: result.output, encoding: .utf8), path.last == "\n" else {
-            throw ScanError.repository
+            throw Failure.repository
         }
         path.removeLast()
-        guard path.hasPrefix("/") else { throw ScanError.repository }
+        guard path.hasPrefix("/") else { throw Failure.repository }
         return URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
     }
 
     private static func git(_ arguments: [String], _ folder: URL, _ deadline: Date) throws -> GitCommand.Result {
         let remaining = deadline.timeIntervalSinceNow
-        guard remaining > 0 else { throw ScanError.timeout }
+        guard remaining > 0 else { throw Failure.timeout }
         return try GitCommand.run(arguments, in: folder, timeout: min(remaining, GitCommand.timeLimit))
     }
 
@@ -325,45 +263,18 @@ public enum WorktreeDiskScanner {
     // Git configuration. Either case leaves the completeness of the worktree status unknown.
     static func workingChanges(in tree: URL, deadline: Date) throws -> WorktreeChanges {
         let flags = try git(["ls-files", "-v", "--stage", "-z"], tree, deadline)
-        guard flags.status == 0,
-            flags.output.split(separator: 0).allSatisfy({
-                $0.starts(with: "H ".utf8) && !$0.starts(with: "H 160000 ".utf8)
-            })
-        else { throw ScanError.metadata }
-
+        guard flags.status == 0, WorkingCopyRules.indexShowsEveryPath(flags.output) else { throw Failure.metadata }
         let filters = try git(
             ["config", "--name-only", "--null", "--get-regexp", #"^filter\..*\.(clean|process|required)$"#], tree,
             deadline)
-        guard filters.status == 0 || filters.status == 1 else { throw ScanError.metadata }
-        var options = [
-            "-c", "core.hooksPath=/dev/null", "-c", "core.untrackedCache=false", "-c", "core.ignoreStat=false",
-        ]
-        for key in filters.output.split(separator: 0) {
-            guard let name = String(data: key, encoding: .utf8) else { throw ScanError.metadata }
-            options += ["-c", name + (name.hasSuffix(".required") ? "=false" : "=")]
+        guard filters.status == 0 || filters.status == 1,
+            let arguments = WorkingCopyRules.statusArguments(filterNames: filters.output)
+        else { throw Failure.metadata }
+        let status = try git(arguments, tree, deadline)
+        guard status.status == 0, let changes = WorkingCopyRules.changes(in: status.output) else {
+            throw Failure.metadata
         }
-        // No renames means one NUL-delimited record per path. Only the leading ASCII status
-        // bytes are interpreted, so paths may contain newlines or non-UTF8 bytes.
-        let status = try git(
-            options + [
-                "status", "--porcelain=v1", "-z", "--no-renames",
-                "--ignore-submodules=none", "--untracked-files=normal",
-            ], tree, deadline)
-        guard status.status == 0 else { throw ScanError.metadata }
-        var staged = false
-        var edited = false
-        var untracked = false
-        for record in status.output.split(separator: 0) {
-            let xy = record.prefix(2)
-            guard xy.count == 2 else { throw ScanError.metadata }
-            if xy.elementsEqual("??".utf8) {
-                untracked = true
-            } else {
-                staged = staged || xy.first != 32
-                edited = edited || xy.last != 32
-            }
-        }
-        return WorktreeChanges(hasStagedChanges: staged, hasTrackedEdits: edited, hasUntrackedFiles: untracked)
+        return changes
     }
 
     private struct FileID: Hashable {
@@ -378,12 +289,12 @@ public enum WorktreeDiskScanner {
     ) throws -> Int64 {
         let clock = ContinuousClock()
         let end = clock.now.advanced(by: .seconds(min(deadline.timeIntervalSinceNow, 10)))
-        guard let path = strdup(folder.path) else { throw ScanError.size }
+        guard let path = strdup(folder.path) else { throw Failure.size }
         defer { free(path) }
         var paths = [Optional(path), nil]
         return try paths.withUnsafeMutableBufferPointer { buffer in
             guard let walk = fts_open(buffer.baseAddress, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, nil) else {
-                throw ScanError.size
+                throw Failure.size
             }
             defer { fts_close(walk) }
             var links = Set<FileID>()
@@ -391,10 +302,10 @@ public enum WorktreeDiskScanner {
             var rootDevice: dev_t?
             while true {
                 try Task.checkCancellation()
-                guard clock.now < end else { throw ScanError.timeout }
+                guard clock.now < end else { throw Failure.timeout }
                 errno = 0
                 guard let node = fts_read(walk) else {
-                    guard errno == 0 else { throw ScanError.size }
+                    guard errno == 0 else { throw Failure.size }
                     return bytes
                 }
                 let kind = Int32(node.pointee.fts_info)
@@ -403,14 +314,14 @@ public enum WorktreeDiskScanner {
                 if node.pointee.fts_level > 0,
                     nameIsGit || (kind == FTS_D && boundaries.contains(String(cString: node.pointee.fts_path)))
                 {
-                    if kind == FTS_D, fts_set(walk, node, FTS_SKIP) != 0 { throw ScanError.size }
+                    if kind == FTS_D, fts_set(walk, node, FTS_SKIP) != 0 { throw Failure.size }
                     continue
                 }
                 guard kind != FTS_DNR, kind != FTS_ERR, kind != FTS_NS, kind != FTS_DC,
                     let info = node.pointee.fts_statp?.pointee
-                else { throw ScanError.size }
+                else { throw Failure.size }
                 if node.pointee.fts_level == 0 {
-                    guard kind == FTS_D else { throw ScanError.size }
+                    guard kind == FTS_D else { throw Failure.size }
                     rootDevice = info.st_dev
                 }
                 if rootDevice != info.st_dev { continue }
@@ -420,23 +331,8 @@ public enum WorktreeDiskScanner {
                 {
                     continue
                 }
-                guard info.st_blocks >= 0, info.st_blocks <= (Int64.max - bytes) / 512 else { throw ScanError.size }
+                guard info.st_blocks >= 0, info.st_blocks <= (Int64.max - bytes) / 512 else { throw Failure.size }
                 bytes += info.st_blocks * 512
-            }
-        }
-    }
-
-    private enum ScanError: LocalizedError {
-        case repository, changedRepository, list, metadata, size, timeout
-
-        var errorDescription: String? {
-            switch self {
-            case .repository: "Could not read this Git repository. The folder may be unavailable or inaccessible."
-            case .changedRepository: "This folder no longer belongs to the selected repository. It was not scanned."
-            case .list: "Could not interpret Git’s working-copy list. No cleanup is available."
-            case .metadata: "Could not check Git tracking and ignore rules."
-            case .size: "Could not measure the whole folder. Its size is unknown."
-            case .timeout: "The scan reached its time limit. Try scanning again when the disk is less busy."
             }
         }
     }

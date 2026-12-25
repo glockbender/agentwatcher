@@ -11,10 +11,29 @@ public enum ChangelogCore {
             answering: String?.self) ?? nil
     }
 
-    /// The text's lines with the ones wrapped by hand joined; the text as it is without an answer.
-    public static func logicalLines(of text: String) -> [String] {
-        UpdateQuestion.ask(UpdateQuestion.Rule(rule: "logicalLines", text: text), answering: [String].self)
-            ?? text.components(separatedBy: "\n")
+    /// A line of the update window. Code, emphasis and links inside it are still Markdown.
+    public struct NoteLine: Decodable, Equatable, Sendable {
+        public enum Kind: String, Decodable, Sendable {
+            /// A version with its date.
+            case version
+            /// A section's name — `Added`, `Fixed`.
+            case section
+            case bullet
+            case text
+        }
+        public let kind: Kind
+        public let text: String
+
+        public init(kind: Kind, text: String) {
+            self.kind = kind
+            self.text = text
+        }
+    }
+
+    /// The lines the window sets for `text`; the text as it is, one line, without an answer.
+    public static func noteLines(of text: String) -> [NoteLine] {
+        UpdateQuestion.ask(UpdateQuestion.Rule(rule: "noteLines", text: text), answering: [NoteLine].self)
+            ?? [NoteLine(kind: .text, text: text)]
     }
 }
 

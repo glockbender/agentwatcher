@@ -1,14 +1,14 @@
-//! When the app may start Claude Code to ask for the plan's usage (`claude_usage`), for a shell
-//! that asks through the bridge. The shell keeps the policy's two facts — when it last tried
+//! What the app asks Claude Code about the plan's usage, what the reply said, and when it may
+//! start it (`claude_usage`), for a shell that asks through the bridge. The shell keeps the policy's two facts — when it last tried
 //! and whether it stopped — and sends them with each question, so nothing is kept here.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::claude_usage::ClaudeUsageProbePolicy;
-use crate::engine_bridge::{moment, optional};
+use crate::claude_usage::{ClaudeUsageProbePolicy, ClaudeUsageReply, reply, request};
+use crate::engine_bridge::{Limits, moment, optional};
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
 pub(crate) enum Rule {
     #[serde(rename_all = "camelCase")]
@@ -19,6 +19,23 @@ pub(crate) enum Rule {
         last_attempt_at: Option<f64>,
         stopped: bool,
     },
+    /// The line that asks for the plan's usage, its line feed included.
+    Request { id: String },
+}
+
+/// What one line of Claude Code's output said to the request named `id`.
+pub(crate) fn read_reply(line: &[u8], id: &str, now: f64) -> Option<Value> {
+    let kind = match reply(line, id, moment(now)?) {
+        ClaudeUsageReply::Limits(limits) => {
+            return Some(json!({ "kind": "limits", "limits": Limits::of(&limits)? }));
+        }
+        ClaudeUsageReply::NoPlanLimits => "noPlanLimits",
+        ClaudeUsageReply::Refused => "refused",
+        ClaudeUsageReply::UnavailableNow => "unavailableNow",
+        ClaudeUsageReply::UnknownShape => "unknownShape",
+        ClaudeUsageReply::Unrecognised => "unrecognised",
+    };
+    Some(json!({ "kind": kind }))
 }
 
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
@@ -44,6 +61,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 claude_is_working
             )))
         }
+        Rule::Request { id } => Some(json!(String::from_utf8(request(&id)).ok()?)),
     }
 }
 
@@ -55,6 +73,31 @@ mod tests {
         let question = json!({ "op": "claudeUsageRule", "rule": rule });
         let answer = crate::engine_bridge::query(question.to_string().as_bytes())?;
         Some(serde_json::from_slice::<Value>(&answer).unwrap()["result"].clone())
+    }
+
+    #[test]
+    fn the_request_is_one_line_and_its_reply_is_read_by_its_name() {
+        let line = ask(&json!({ "rule": "request", "id": "r-1" })).unwrap();
+        assert!(line.as_str().unwrap().ends_with("}}\n"));
+        let read = |body: &str| {
+            let question = json!({ "op": "readClaudeUsageReply", "id": "r-1", "now": 10.0 });
+            let line = format!(
+                r#"{{"type":"control_response","response":{{"subtype":"success","request_id":"r-1","response":{body}}}}}"#
+            );
+            let answer =
+                crate::engine_bridge::query_about(question.to_string().as_bytes(), line.as_bytes())
+                    .unwrap();
+            serde_json::from_slice::<Value>(&answer).unwrap()["result"].clone()
+        };
+        assert_eq!(
+            read(r#"{"rate_limits_available":false}"#),
+            json!({ "kind": "noPlanLimits" })
+        );
+        let limits = read(
+            r#"{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":21}}}"#,
+        );
+        assert_eq!(limits["kind"], "limits");
+        assert_eq!(limits["limits"]["observedAt"], 10.0);
     }
 
     #[test]

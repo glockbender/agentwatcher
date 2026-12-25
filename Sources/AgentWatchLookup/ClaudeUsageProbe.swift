@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Darwin
 import Foundation
 
@@ -40,7 +41,7 @@ public enum ClaudeUsageProbe {
         workingDirectory: URL = FileManager.default.temporaryDirectory,
         timeout: TimeInterval = defaultTimeout,
         now: @escaping @Sendable () -> Date = Date.init
-    ) -> ClaudeUsageSnapshot.Reply? {
+    ) -> ClaudeUsageReply? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -75,7 +76,7 @@ public enum ClaudeUsageProbe {
         // A Claude Code that exited before reading would otherwise kill the app with SIGPIPE:
         // nothing in it ignores the signal, and the write is to a pipe, not a socket.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        try? input.fileHandleForWriting.write(contentsOf: ClaudeUsageSnapshot.request(id: requestID))
+        try? input.fileHandleForWriting.write(contentsOf: ClaudeUsageCore.request(id: requestID))
         let deadline = DispatchTime.now() + timeout
         _ = reader.wait(until: deadline)
         // Closing the input is what makes Claude Code exit; the deadline is for one that does not.
@@ -116,7 +117,7 @@ private final class ReplyReader: @unchecked Sendable {
     private let lock = NSLock()
     private let done = DispatchSemaphore(value: 0)
     private var buffer = Data()
-    private var answer: ClaudeUsageSnapshot.Reply?
+    private var answer: ClaudeUsageReply?
     private var signalled = false
 
     init(requestID: String, now: @escaping @Sendable () -> Date) {
@@ -124,7 +125,7 @@ private final class ReplyReader: @unchecked Sendable {
         self.now = now
     }
 
-    var reply: ClaudeUsageSnapshot.Reply? {
+    var reply: ClaudeUsageReply? {
         lock.withLock { answer }
     }
 
@@ -137,7 +138,7 @@ private final class ReplyReader: @unchecked Sendable {
             while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
                 let line = buffer[buffer.startIndex..<newline]
                 buffer.removeSubrange(buffer.startIndex...newline)
-                let reply = ClaudeUsageSnapshot.reply(in: Data(line), requestID: requestID, now: now())
+                let reply = ClaudeUsageCore.reply(in: Data(line), requestID: requestID, now: now())
                 if reply != .unrecognised {
                     answer = reply
                     signalLocked()

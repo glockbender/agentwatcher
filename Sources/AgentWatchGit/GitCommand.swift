@@ -94,6 +94,11 @@ package enum BoundedCommand {
         process.waitUntilExit()
     }
 
+    /// Whether `error` says that a command ran out of the time it was given.
+    public static func isTimeout(_ error: any Error) -> Bool {
+        error as? Failure == .timedOut
+    }
+
     enum Failure: LocalizedError, Equatable {
         case cannotRun, cannotRead, timedOut, outputLimit
 

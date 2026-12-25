@@ -2,8 +2,8 @@
 //!
 //! A profile is the named local agent folder that produced the reading: it does not identify the
 //! signed-in account. Claude's quota is read for the default folder alone; a Codex folder's comes
-//! from its observed chats' transcripts. Reading the folders, the dates and the numbers as a
-//! person's locale writes them are the caller's.
+//! from its observed chats' transcripts. Reading the folders and writing a date as the person's
+//! locale does are the caller's.
 
 /// What to say about a Codex folder. `U` is the reading found in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,10 +55,48 @@ pub const fn claude_note(is_default_folder: bool, has_reading: bool) -> Option<&
     }
 }
 
-/// What is left of a window at the reading, in percent. Writing it with at most one decimal
-/// place, as the person's locale does, is the caller's.
+/// What is left of a window at the reading, in percent.
 pub fn remaining_percent(used_percentage: f64) -> f64 {
     100.0 - used_percentage
+}
+
+/// When a reading was taken. `at` is the date and time as the person's locale writes them.
+pub fn observed_text(at: &str) -> String {
+    format!("Observed {at}")
+}
+
+/// What is left of a window, with at most one decimal place and none where it would be a zero.
+pub fn remaining_text(used_percentage: f64) -> String {
+    let value = format!("{:.1}", remaining_percent(used_percentage));
+    let value = value.strip_suffix(".0").unwrap_or(&value);
+    format!("{value}% remaining at reading")
+}
+
+/// When a window starts afresh, as the person's locale writes it, or that it is not known.
+pub fn renewal_text(at: Option<&str>) -> String {
+    at.map_or_else(|| RENEWAL_UNKNOWN.to_owned(), |at| format!("Renewal {at}"))
+}
+
+/// A Codex chat's own total beside its name.
+pub fn tokens_text(title: Option<&str>, count: i64) -> String {
+    let title = title.unwrap_or("the observed chat");
+    format!("Tokens in {title} at this reading: {}", grouped(count))
+}
+
+/// A count with a comma between its thousands.
+fn grouped(count: i64) -> String {
+    let digits = count.unsigned_abs().to_string();
+    let mut text = String::new();
+    if count < 0 {
+        text.push('-');
+    }
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 pub const TITLE: &str = "Usage by profile";

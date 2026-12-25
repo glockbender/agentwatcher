@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 import SwiftUI
@@ -12,7 +13,9 @@ struct WorktreeDiskView: View {
     @State private var report: WorktreeDiskReport?
     @State private var errorMessage: String?
     @State private var notice: String?
-    @State private var pending: WorktreeBuildFolder?
+    @State private var pending: (build: WorktreeBuildFolder, question: String)?
+
+    private let words = WorkingCopyPage.words
 
     /// `report` is a scan already made, for a picture of the page.
     init(activeFolders: @escaping @MainActor () async -> WorktreeSessionReading?, report: WorktreeDiskReport? = nil) {
@@ -24,11 +27,11 @@ struct WorktreeDiskView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Repository") {
-                    Button(selectedFolder?.path ?? "Choose Folder…") { choosingFolder = true }
+                LabeledContent(words.repository) {
+                    Button(selectedFolder?.path ?? words.chooseFolder) { choosingFolder = true }
                 }
                 HStack {
-                    Button("Scan Working Copies") {
+                    Button(words.scan) {
                         notice = nil
                         scan()
                     }
@@ -41,25 +44,21 @@ struct WorktreeDiskView: View {
             }.disabled(progress != nil)
             if let errorMessage { Text(errorMessage).foregroundStyle(.red).textSelection(.enabled) }
             if let notice { Label(notice, systemImage: "checkmark.circle") }
-            if let report {
-                Section("Working copies by size") {
-                    LabeledContent("Known build and cache folders", value: bytes(report.measuredBytes))
-                    Text(
-                        "Allocated disk space on this volume. Unknown sizes are excluded. Shared blocks can count toward more than one copy."
-                    )
-                    .font(.callout).foregroundStyle(.secondary)
-                    ForEach(report.worktrees) { entry in
+            if let report, let lines = report.lines {
+                Section(words.bySize) {
+                    LabeledContent(words.measured, value: lines.measured)
+                    Text(words.measuredNote)
+                        .font(.callout).foregroundStyle(.secondary)
+                    ForEach(Array(zip(report.worktrees, lines.copies)), id: \.0.id) { entry, line in
                         DisclosureGroup {
-                            worktree(entry)
+                            worktree(entry, line)
                         } label: {
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(entry.branch ?? entry.folder.lastPathComponent).font(.headline)
+                                    Text(line.title).font(.headline)
                                     Text(entry.folder.path).font(.caption).foregroundStyle(.secondary)
-                                    if entry.folders.contains(where: { $0.cleanup?.candidate != nil }) {
-                                        let eligible = entry.folders.filter { $0.cleanup?.candidate != nil }
-                                        let size = eligible.compactMap(\.allocatedBytes).reduce(0, +)
-                                        Label("\(bytes(size)) in eligible caches", systemImage: "trash")
+                                    if let eligible = line.eligible {
+                                        Label(eligible, systemImage: "trash")
                                             .font(.caption)
                                     } else if let reason = entry.concerns.first {
                                         Label(reason, systemImage: "exclamationmark.triangle")
@@ -67,7 +66,7 @@ struct WorktreeDiskView: View {
                                     }
                                 }
                                 Spacer()
-                                Text(entry.allocatedBytes.map(bytes) ?? "Size unknown").monospacedDigit()
+                                Text(line.size).monospacedDigit()
                             }
                         }
                     }
@@ -92,31 +91,19 @@ struct WorktreeDiskView: View {
                 get: { pending != nil },
                 set: { if !$0 { pending = nil } }
             ), presenting: pending
-        ) { build in
+        ) { pending in
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Move to Trash", role: .destructive) { moveToTrash(build) }
-        } message: { build in
-            Text(
-                "\(build.folder.path)\n\n\(build.allocatedBytes.map(bytes) ?? "Size unknown"). The next build may take longer. The space stays in use until you empty the Trash."
-            )
+            Button("Move to Trash", role: .destructive) { moveToTrash(pending.build) }
+        } message: { pending in
+            Text(pending.question)
         }
     }
 
     @ViewBuilder
-    private func worktree(_ entry: WorktreeDiskEntry) -> some View {
-        LabeledContent("Owner", value: entry.owner ?? "Unknown")
-            .help(entry.ownerEvidence ?? "No unambiguous ownership marker.")
-        if let changes = entry.changes {
-            let facts = [
-                changes.hasStagedChanges ? "staged changes" : nil,
-                changes.hasTrackedEdits ? "edited tracked files" : nil,
-                changes.hasUntrackedFiles ? "untracked files" : nil,
-            ].compactMap { $0 }
-            LabeledContent(
-                "Local work", value: facts.isEmpty ? "No pending Git changes" : facts.joined(separator: ", "))
-        } else {
-            LabeledContent("Local work", value: "Unknown")
-        }
+    private func worktree(_ entry: WorktreeDiskEntry, _ line: WorkingCopyPage.Lines.Copy) -> some View {
+        LabeledContent(words.owner, value: line.owner)
+            .help(line.ownerEvidence)
+        LabeledContent(words.localWork, value: line.localWork)
         if let history = entry.remoteHistory { Text(history).font(.callout) }
         ForEach(entry.concerns, id: \.self) { concern in
             Label(concern, systemImage: "exclamationmark.triangle")
@@ -124,19 +111,19 @@ struct WorktreeDiskView: View {
         }
         folderActions(entry.folder)
         if entry.folders.isEmpty {
-            Text("No build or cache folders listed.").foregroundStyle(.secondary)
+            Text(words.noFolders).foregroundStyle(.secondary)
         }
-        ForEach(entry.folders) { build in
+        ForEach(Array(zip(entry.folders, line.folders)), id: \.0.id) { build, line in
             VStack(alignment: .leading, spacing: 5) {
-                LabeledContent(build.folder.lastPathComponent, value: build.allocatedBytes.map(bytes) ?? "Size unknown")
+                LabeledContent(build.folder.lastPathComponent, value: line.size)
                     .font(.headline)
                 Text(build.evidence)
                 if let reason = build.cleanup?.reason ?? build.concern {
                     Text(reason).font(.callout).foregroundStyle(.secondary)
                 }
                 HStack {
-                    if build.cleanup?.candidate != nil {
-                        Button("Move Cache to Trash…") { pending = build }
+                    if let question = line.question {
+                        Button("Move Cache to Trash…") { pending = (build, question) }
                     }
                     folderActions(build.folder)
                 }
@@ -147,20 +134,16 @@ struct WorktreeDiskView: View {
     private func folderActions(_ folder: URL) -> some View {
         HStack {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
-            Button("Copy Path") {
+            Button(words.copyPath) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(folder.path, forType: .string)
             }
         }
     }
 
-    private func bytes(_ value: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
-    }
-
     private func scan() {
         guard let selectedFolder, progress == nil else { return }
-        progress = "Scanning…"
+        progress = words.scanning
         errorMessage = nil
         Task {
             await readReport(in: selectedFolder)

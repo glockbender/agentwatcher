@@ -8,7 +8,7 @@
 запросом `get_usage` — не чаще раза в 30 минут и только пока работает сессия Claude. Интеграция
 со статус-строкой снята по [ADR-0027](0027-claude-context-comes-from-the-transcript.md). Формат и
 стоимость запуска описаны в [исследовании](../research/claude-plan-limits.md). Код —
-`ClaudeUsageSnapshot`, `ClaudeUsageProbe` и `ClaudeUsageFeed`.
+`claude_usage` ядра, `ClaudeUsageProbe` и `ClaudeUsageFeed`.
 
 ## Почему
 

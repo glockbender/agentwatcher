@@ -236,6 +236,7 @@ pub mod widget_text;
 mod window_bridge;
 pub mod wire;
 pub mod working_copies;
+mod working_copies_bridge;
 pub mod working_copies_page;
 
 pub use capture::{HookCaptureError, Redacted, label_for_raw_identifier, redact};

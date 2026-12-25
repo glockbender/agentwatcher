@@ -71,6 +71,9 @@ final class SettingsWordsRulesTests: XCTestCase {
         XCTAssertEqual(SettingsWords.scopeTitle(.fullScreenOnly), "Full screen only")
         XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: true), "Top right")
         XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: false), "Top left")
+        XCTAssertEqual(SettingsWords.general.updates, "Updates")
+        XCTAssertEqual(SettingsWords.general.checkNow, "Check Now")
+        XCTAssertEqual(SettingsWords.general.checkAutomatically, "Check for updates automatically")
     }
 
     func testTheKindsOfWork() {

@@ -37,6 +37,22 @@ final class PageWordsRulesTests: XCTestCase {
             ])
     }
 
+    func testAReadingIsPutInWordsWithThePersonsOwnDates() {
+        let at = Date(timeIntervalSince1970: 1_795_210_525)
+        let limits = AgentUsageLimits(
+            source: .codex, fiveHour: UsageWindow(usedPercentage: 37.7, resetsAt: at),
+            sevenDay: UsageWindow(usedPercentage: 4), observedAt: at)
+        XCTAssertEqual(
+            PageWordsCore.usageReading(of: limits, date: { _ in "a date" })?.windows,
+            [
+                ["5 hours", "62.3% remaining at reading", "Renewal a date"],
+                ["7 days", "96% remaining at reading", "Renewal unknown"],
+            ])
+        XCTAssertEqual(
+            PageWordsCore.tokens(inChat: nil, count: 1_234_567),
+            "Tokens in the observed chat at this reading: 1,234,567")
+    }
+
     func testTheUsagePagesWords() {
         let words = PageWordsRules.usage
         XCTAssertEqual(words.title, "Usage by profile")
@@ -44,9 +60,6 @@ final class PageWordsRulesTests: XCTestCase {
         XCTAssertEqual(
             words.profileNote,
             "Each profile is a local agent folder. Its last reading may belong to a previous sign-in.")
-        XCTAssertEqual(words.fiveHours, "5 hours")
-        XCTAssertEqual(words.sevenDays, "7 days")
-        XCTAssertEqual(words.renewalUnknown, "Renewal unknown")
         XCTAssertEqual(
             words.codexNotes,
             [

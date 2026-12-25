@@ -11,8 +11,7 @@
 //! whether it is absolute is asked of the caller, and a folder is compared as its
 //! components, root first, after the caller resolved its links.
 //!
-//! The texts a person reads are the Swift app's, word for word: the report shows them as
-//! they are.
+//! The Mac app asks through `working_copies_bridge`.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -172,6 +171,35 @@ pub fn filter_overrides(names: &[u8]) -> Option<Vec<String>> {
             })
         })
         .collect()
+}
+
+/// The arguments of the status `status_changes` reads, from the names `filter_overrides` reads:
+/// no hook runs (`null_device` stands in for their folder), no content filter does, and neither
+/// a cache nor a setting may hide an edit.
+pub fn status_arguments(filter_names: &[u8], null_device: &str) -> Option<Vec<String>> {
+    let settings = [
+        format!("core.hooksPath={null_device}"),
+        "core.untrackedCache=false".into(),
+        "core.ignoreStat=false".into(),
+    ];
+    Some(
+        settings
+            .into_iter()
+            .chain(filter_overrides(filter_names)?)
+            .flat_map(|setting| ["-c".to_owned(), setting])
+            .chain(
+                [
+                    "status",
+                    "--porcelain=v1",
+                    "-z",
+                    "--no-renames",
+                    "--ignore-submodules=none",
+                    "--untracked-files=normal",
+                ]
+                .map(str::to_owned),
+            )
+            .collect(),
+    )
 }
 
 fn records(output: &[u8]) -> impl Iterator<Item = &[u8]> {

@@ -117,6 +117,13 @@ impl HoverCardState {
         Self::default()
     }
 
+    /// The state with the pointer on `session_id`, for a shell that keeps it between two calls.
+    pub fn on(session_id: Option<String>) -> Self {
+        Self {
+            hovered_session_id: session_id,
+        }
+    }
+
     /// The session the pointer is on, or `None` when it is on none.
     pub fn hovered_session_id(&self) -> Option<&str> {
         self.hovered_session_id.as_deref()
@@ -129,6 +136,17 @@ impl HoverCardState {
         self.hovered_session_id = Some(session_id.to_owned());
         HoverCardAction::Arm {
             session_id: session_id.to_owned(),
+        }
+    }
+
+    /// Reported by a row. Only the row the pointer is on may close the card: a row rebuilt behind
+    /// the pointer reports its own exit on the way out, and acting on that would close the card
+    /// under a pointer that never moved.
+    pub fn pointer_left(&mut self, session_id: &str) -> HoverCardAction {
+        if self.hovered_session_id() == Some(session_id) {
+            self.pointer_left_widget()
+        } else {
+            HoverCardAction::None
         }
     }
 

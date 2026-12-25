@@ -7,9 +7,13 @@ import Foundation
 public struct GitWorkingCopy: Equatable, Sendable {
     public let commonDirectory: URL
     public let root: URL
+    /// The folder of the project the copy belongs to.
+    public let projectURL: URL
 
-    public var projectURL: URL {
-        commonDirectory.lastPathComponent == ".git" ? commonDirectory.deletingLastPathComponent() : commonDirectory
+    public init(commonDirectory: URL, root: URL) {
+        self.commonDirectory = commonDirectory
+        self.root = root
+        projectURL = WorkingCopyRules.projectFolder(of: commonDirectory)
     }
 
     /// `timeout` is for each of the two questions Git is asked.
