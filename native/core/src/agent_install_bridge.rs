@@ -104,6 +104,7 @@ pub(crate) enum FailureName {
     Unreadable,
     MissingFolder,
     ChangedMeanwhile,
+    LinkIsLost,
     Busy,
 }
 
@@ -206,6 +207,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 FailureName::NotOurs => Failure::NotOurs,
                 FailureName::Unreadable => Failure::Unreadable,
                 FailureName::MissingFolder => Failure::MissingFolder,
+                FailureName::LinkIsLost => Failure::LinkIsLost,
                 FailureName::ChangedMeanwhile => Failure::ChangedMeanwhile,
                 FailureName::Busy => Failure::Busy,
             }
@@ -243,6 +245,7 @@ const fn failure_name(failure: Failure) -> &'static str {
         Failure::NotOurs => "notOurs",
         Failure::Unreadable => "unreadable",
         Failure::MissingFolder => "missingFolder",
+        Failure::LinkIsLost => "linkIsLost",
         Failure::ChangedMeanwhile => "changedMeanwhile",
         Failure::Busy => "busy",
     }
@@ -428,6 +431,10 @@ mod tests {
             json!("missingFolder")
         );
         assert_eq!(step(json!({ "kind": "installed" }), true), json!("remove"));
+        assert_eq!(
+            ask(&json!({ "rule": "failure", "failure": "linkIsLost", "path": "/f" })),
+            json!("/f cannot be read: it is behind a link that leads nowhere")
+        );
         assert_eq!(
             ask(&json!({ "rule": "failure", "failure": "changedMeanwhile", "path": "/f" })),
             json!("/f changed while it was being edited; try again")

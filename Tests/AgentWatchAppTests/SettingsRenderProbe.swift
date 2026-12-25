@@ -49,6 +49,9 @@ final class SettingsRenderProbe: XCTestCase {
         try draw(AnyView(WidgetPane(model: model)), height: 400, named: "settings-widget", in: directory)
         try draw(AnyView(MenuBarPane(model: model)), height: 820, named: "settings-menu-bar", in: directory)
         try draw(AnyView(GeneralPane(model: model)), height: 900, named: "settings-general", in: directory)
+        try draw(
+            AnyView(GeneralPane(model: model).modifier(NotSavedNote(isShown: true))), height: 900,
+            named: "settings-general-not-saved", in: directory)
         try draw(AnyView(ResourcesPane(model: model)), height: 660, named: "settings-resources-off", in: directory)
         host.watchesResources = true
         host.resourceReport = ResourceAttribution.report(

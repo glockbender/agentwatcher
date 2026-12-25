@@ -218,6 +218,49 @@ final class HUDRowReuseTests: XCTestCase {
         XCTAssertNil(controller.nextThresholdAt)
     }
 
+    /// A working Codex session brings a new reading of its quota at every read of its chat: the
+    /// rows stay, and only the line says the new figures, in whichever form fits.
+    func testANewReadingOfTheLimitsKeepsTheRows() throws {
+        let controller = try makeController()
+        defer { controller.shutdown() }
+        controller.clock = { self.now }
+        let session = testSession(index: 0, phase: .executing, lastObservedAt: now)
+        func render(_ percentage: Double, resetsAt: Date?) {
+            controller.render(
+                WidgetState(
+                    sessions: [session],
+                    usageLimits: [
+                        AgentUsageLimits(
+                            source: .codex, fiveHour: .init(usedPercentage: percentage, resetsAt: resetsAt),
+                            observedAt: now + percentage)
+                    ]))
+        }
+        func line() -> String? {
+            allLabels(in: controller.window?.contentView).first { $0.hasPrefix("Codex") }
+        }
+        controller.window?.setContentSize(NSSize(width: 200, height: 200))
+        render(21, resetsAt: now + 3_600)
+        controller.show()
+        let row = try XCTUnwrap(controller.visibleRows.first)
+        XCTAssertEqual(line(), "Codex 5h 21%")
+
+        render(22, resetsAt: now + 7_200)
+        XCTAssertTrue(controller.visibleRows.first === row)
+        XCTAssertEqual(line(), "Codex 5h 22%")
+        XCTAssertEqual(try XCTUnwrap(row.enclosingList).limitsChangeAt, now + 7_200)
+
+        // Wide enough for the long form, which has no moment of its own.
+        controller.window?.setContentSize(NSSize(width: 480, height: 200))
+        render(23, resetsAt: now + 7_200)
+        let wide = try XCTUnwrap(controller.visibleRows.first)
+        let first = try XCTUnwrap(line())
+        XCTAssertTrue(first.contains("23% till"), first)
+        render(24, resetsAt: now + 7_200)
+        XCTAssertTrue(controller.visibleRows.first === wide)
+        XCTAssertTrue(try XCTUnwrap(line()).contains("24% till"))
+        XCTAssertNil(try XCTUnwrap(wide.enclosingList).limitsChangeAt)
+    }
+
     /// The limits in their short form change with the clock alone, and nothing ticks while nobody
     /// works.
     func testTheWidgetWakesWhenANarrowLimitsLineChanges() throws {

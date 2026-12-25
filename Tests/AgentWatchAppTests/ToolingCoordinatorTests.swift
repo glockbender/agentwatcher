@@ -252,6 +252,37 @@ final class ToolingCoordinatorTests: XCTestCase {
         }
     }
 
+    /// A folder that became a link to the default one while its row was on the page: the list loses
+    /// it, and the default folder keeps its hooks and what is known of them.
+    func testForgettingALinkToTheDefaultFolderLeavesItsHooks() throws {
+        for source in AgentSource.allCases {
+            let (coordinator, home, list) = try makeFolderCoordinator()
+            let main = home.appendingPathComponent(source == .claude ? ".claude" : ".codex", isDirectory: true)
+            let work = home.appendingPathComponent(".agent-work", isDirectory: true)
+            try FileManager.default.createDirectory(at: main, withIntermediateDirectories: true)
+            let entry: [String: Any] = [
+                "type": "command", "command": list.gitHook.hookCommand(for: source), "timeout": 10,
+            ]
+            let groups: [[String: Any]] = [["matcher": "Bash", "hooks": [entry]]]
+            try JSONSerialization.data(withJSONObject: ["hooks": ["PreToolUse": groups]])
+                .write(to: main.appendingPathComponent(source == .claude ? "settings.json" : "hooks.json"))
+            coordinator.press(.defaultHooks(source))
+            try FileManager.default.createSymbolicLink(at: work, withDestinationURL: main)
+            list.paths[source] = [work.path]
+
+            coordinator.press(.forgetFolder(source: source, folder: work.path))
+
+            XCTAssertEqual(list.paths[source], [])
+            XCTAssertNil(coordinator.lastError)
+            XCTAssertEqual(try list.gitHook.apply(.status, source: source, profile: main), .registered)
+            XCTAssertEqual(coordinator.hookState(for: source), .unheard, "installed here, nothing heard yet")
+
+            coordinator.press(.forgetFolder(source: source, folder: main.path))
+            XCTAssertEqual(
+                ToolingInstaller(home: home).hookState(for: source, delivery: .arrived), .installed)
+        }
+    }
+
     /// The core answers by place, and the default folder stands before the listed ones there.
     func testForgettingOneOfSeveralFoldersKeepsTheOthersInOrder() throws {
         let (coordinator, home, list) = try makeFolderCoordinator()

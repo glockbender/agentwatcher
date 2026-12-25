@@ -473,6 +473,10 @@ final class HUDOverflowTests: XCTestCase {
         XCTAssertEqual(line.stringValue, "Claude 5h expired · 7d 3%")
         XCTAssertEqual(element.accessibilityValue() as? String, widgetUsageText(for: limits))
         XCTAssertEqual(try XCTUnwrap(list.strip).below.accessibilityChildren()?.count, 0)
+
+        let newer = AgentUsageLimits(source: .claude, fiveHour: .init(usedPercentage: 40), observedAt: now + 60)
+        list.apply(models: rowModels((0..<8).map { session(index: $0) }, now: now), usageLimits: [newer], now: now)
+        XCTAssertEqual(element.accessibilityValue() as? String, widgetUsageText(for: newer))
     }
 
     /// The theme can change a counter's colours while the counts stay as they are.

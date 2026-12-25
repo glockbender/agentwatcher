@@ -52,6 +52,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     /// so `inLiveResize` — which only knows about the window server's own drag — is false
     /// throughout, and without this the self-sizing would fight the drag frame by frame.
     private var isUserResizing = false
+    /// The size a press on an edge began with: a press that moves nothing chooses no size.
+    private var sizeBeforeResize: NSSize?
     /// Where the widget reads the time. One place, so a test can move it: a row gains its `×`
     /// by the clock alone, and only a clock the test holds can stage that crossing.
     var clock: () -> Date = { .now }
@@ -123,13 +125,14 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         }
         container.onResizeBegan = { [weak self] in
             self?.isUserResizing = true
+            self?.sizeBeforeResize = self?.window?.frame.size
         }
         container.onResizeEnded = { [weak self] in
             guard let self, let panel = window as? HUDPanel else {
                 return
             }
             isUserResizing = false
-            rememberSize(of: panel)
+            resizeEnded(of: panel)
         }
         container.setBody(
             HUDEmptyStateView(
@@ -245,11 +248,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             return
         }
         style = WidgetStyle(scale: scale)
-        hoverCard.style = style
-        refreshContent()
-        if let asking = container.dialog?.sessionID {
-            askToEndAgent(ofSessionWithID: asking)
-        }
+        redrawAtScale()
         // And say which window just changed. A person choosing a size is looking at the
         // settings window, while the thing that changes is a small window elsewhere on the
         // screen — behind something, or one they have lost track of. The same outline showing
@@ -259,6 +258,31 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         // honest: the controller is born with the size already saved, so nothing is lit at
         // launch and nothing is lit by a write that changes nothing.
         highlight()
+    }
+
+    private func redrawAtScale() {
+        hoverCard.style = style
+        refreshContent()
+        if let asking = container.dialog?.sessionID {
+            askToEndAgent(ofSessionWithID: asking)
+        }
+    }
+
+    /// Puts the widget where the settings file says, at the size it says, as a launch does: the
+    /// file has just been opened, and the widget stood somewhere else until then.
+    func returnToSavedFrame(scale: CGFloat) {
+        guard let panel = window as? HUDPanel else {
+            return
+        }
+        // The scale and its floor before the size, and the place read before the window changes:
+        // each change of the window writes the frame it then has.
+        style = WidgetStyle(scale: scale)
+        frameStore.minimumSize = style.minimumWindowSize
+        panel.minSize = style.minimumWindowSize
+        let origin = frameStore.savedOrigin
+        panel.setContentSize(frameStore.size)
+        position(panel, preferredOrigin: origin)
+        redrawAtScale()
     }
 
     /// Keeps the window at least as large as the current size needs.
@@ -341,8 +365,9 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     ///
     /// A list already on screen is kept unless something it cannot change by itself has
     /// moved: the width decides how much of each name fits, and the usage block under the
-    /// divider is not made of rows. Either of those is rare — a resize, a new reading of the
-    /// account's limits — and rebuilding the list for them costs nothing anybody sees.
+    /// divider is not made of rows. Either of those is rare — a resize, the first limits of an
+    /// account — and rebuilding the list for them costs nothing anybody sees. New figures of the
+    /// same accounts are not: a working Codex session can bring them at every read of its chat.
     private func showRows(in panel: HUDPanel, now: Date? = nil) {
         let width = panel.contentLayoutRect.width
         // One moment for the models and for the rows built from them: two readings of the
@@ -371,7 +396,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
                 style: style
             )
         {
-            listView.apply(models: models, now: moment)
+            listView.apply(models: models, usageLimits: state.usageLimits, now: moment)
             return
         }
 
@@ -728,9 +753,25 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         rememberSize(of: panel)
     }
 
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard let panel = notification.object as? NSPanel, panel === window else {
+            return
+        }
+        sizeBeforeResize = panel.frame.size
+    }
+
     func windowDidEndLiveResize(_ notification: Notification) {
         guard let panel = notification.object as? NSPanel, panel === window else {
             return
+        }
+        resizeEnded(of: panel)
+    }
+
+    private func resizeEnded(of panel: NSPanel) {
+        defer { sizeBeforeResize = nil }
+        guard panel.frame.size != sizeBeforeResize else {
+            // What the press held back: the height may have a new session to follow.
+            return refreshContent()
         }
         rememberSize(of: panel)
     }

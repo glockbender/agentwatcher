@@ -79,7 +79,7 @@ enum ReadmeShowcase {
             observedAt: now.addingTimeInterval(-8 * 60))
     ]
 
-    static let codexMenuLimit = AgentUsageLimits(
+    static let codexLimits = AgentUsageLimits(
         source: .codex,
         fiveHour: .init(usedPercentage: 31, resetsAt: now.addingTimeInterval(30 * 60)),
         sevenDay: .init(usedPercentage: 12),

@@ -71,6 +71,7 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
+            .modifier(NotSavedNote(isShown: !model.isSettingsFileSaved))
             .navigationTitle(model.page.title)
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
@@ -92,6 +93,24 @@ struct SettingsView: View {
             }
         }
         .modifier(CodexTrustQuestionAlert(trust: model.codexTrust))
+    }
+}
+
+/// Said over every page, because a switch that looks set would be back at the next launch.
+struct NotSavedNote: ViewModifier {
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            if isShown {
+                Label(SettingsWords.general.notSaved, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+            }
+        }
     }
 }
 

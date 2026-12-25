@@ -115,7 +115,7 @@ public enum AgentInstallCore {
 
     /// Why a change was not made.
     public enum Failure: String, Decodable, Sendable {
-        case notOurs, unreadable, missingFolder, changedMeanwhile, busy
+        case notOurs, unreadable, linkIsLost, missingFolder, changedMeanwhile, busy
     }
 
     public enum Step: Equatable, Sendable {

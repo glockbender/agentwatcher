@@ -262,22 +262,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rowLayouts.onChange = { [weak self] setting in
             self?.settingChanged(setting)
         }
-        // Before anything reads a setting: a fresh install gets the whole configuration
-        // written out, and a version that adds one fills in that key alone.
-        let owners: [PreferenceDefaults] = [
-            settings, frameStore, themes, rowLayouts, updater, resourceSettings,
-        ]
-        var everyDefault: [String: JSONValue] = [:]
-        for owner in owners {
-            everyDefault.merge(owner.defaultValues) { existing, _ in existing }
-        }
-        preferences.seed(everyDefault)
+        // Before anything reads a setting.
+        seedDefaults()
         ThemeInUse.look = themes.look
         ThemeInUse.timing = themes.theme.timing.clamped
-        // Said out loud, because the alternative is a person's settings apparently reset for
-        // no reason. The seeding above is the write that moves the old file aside.
-        if let kept = preferences.unreadableFileKeptAt {
-            SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
+        // The seeding above is the write that moves the old file aside.
+        logTheFileKeptAside()
+        if !preferences.isSaved {
+            recordDebug("Settings · \(SettingsWords.general.notSaved)")
         }
         configureStatusItem()
         // Claimed at every launch, not only at install time. Hooks name the link, so the link
@@ -352,6 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func revealExistingInstance() {
+        openSettingsFileAgain()
         hudController.show()
         settings.setShowsWidget(true)
         NSApplication.shared.activate(ignoringOtherApps: true)
@@ -514,6 +507,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func transcriptAccessChanged() {
         transcriptAccessGeneration += 1
         worktreeFolderRead?.cancel()
+    }
+
+    /// Said out loud, because the alternative is a person's settings apparently reset for no reason.
+    private func logTheFileKeptAside() {
+        if let kept = preferences.unreadableFileKeptAt {
+            SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
+        }
+    }
+
+    /// A fresh install gets the whole configuration written out, and a version that adds a
+    /// setting fills in that key alone.
+    private func seedDefaults() {
+        let owners: [PreferenceDefaults] = [
+            settings, frameStore, themes, rowLayouts, updater, resourceSettings,
+        ]
+        var everyDefault: [String: JSONValue] = [:]
+        for owner in owners {
+            everyDefault.merge(owner.defaultValues) { existing, _ in existing }
+        }
+        preferences.seed(everyDefault)
+    }
+
+    private func openSettingsFileAgain() {
+        if preferences.openAgain() { settingsFileOpened() }
+    }
+
+    /// The settings file could not be opened at launch, and now it was.
+    private func settingsFileOpened() {
+        seedDefaults()
+        logTheFileKeptAside()
+        // The themes lie beside the file, and may have been as much out of reach.
+        themes.reload()
+        updater.followSetting()
+        // First, before anything makes the widget save the place and size it has meanwhile.
+        hudController.returnToSavedFrame(scale: settings.scale)
+        if settings.showsWidget != isWidgetVisible {
+            hudController.toggle()
+        }
+        // The scale is in force already, and announced it would also show a hidden widget.
+        for setting in WidgetSetting.allCases where setting != .scale {
+            settingChanged(setting)
+        }
+        watchesResources = resourceSettings.isEnabled
+        settingsWindow.refresh()
     }
 
     /// Who has to be told when a setting changes, written once rather than by every writer:
@@ -685,8 +722,10 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     var usageLimits: [AgentUsageLimits] {
-        supervisor.usageLimits + [supervisor.defaultCodexUsage].compactMap { $0 }
+        supervisor.usageLimits
     }
+
+    var isSettingsFileSaved: Bool { preferences.isSaved }
 
     var isWidgetVisible: Bool {
         hudController.window?.isVisible == true
@@ -815,7 +854,9 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     /// Showing the widget also flashes it, so it is found wherever it sits. The menu and the
     /// shortcut both come here, and the settings window's switch follows either.
     func toggleWidget() {
-        hudController.toggle()
+        let shows = !isWidgetVisible
+        openSettingsFileAgain()
+        if isWidgetVisible != shows { hudController.toggle() }
         if isWidgetVisible {
             hudController.highlight()
         }
@@ -882,6 +923,8 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     @objc private func openSettings() { showWidgetSettings() }
 
     private func presentSettings() {
+        openSettingsFileAgain()
+        settingsWindow.onBecameKey = { [weak self] in self?.openSettingsFileAgain() }
         willShow(settingsWindow.window)
         settingsWindow.present()
     }

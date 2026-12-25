@@ -143,7 +143,7 @@ final class PreferenceFileTests: XCTestCase {
         XCTAssertNil(preferences.unreadableFileKeptAt)
         XCTAssertEqual(try Data(contentsOf: fileURL), original)
 
-        files.blocksMove = false
+        files.blocksCopy = false
         preferences.set("graphite", forKey: "widgetBackground")
 
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(preferences.unreadableFileKeptAt)), original)
@@ -167,21 +167,105 @@ final class PreferenceFileTests: XCTestCase {
         XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "graphite")
     }
 
-    func testAFileWithoutReadPermissionIsKeptBeforeWriting() throws {
+    /// A file that does not open may hold a person's settings, so it stays where it is, and they
+    /// are back as soon as it is opened again: whole, with nothing used meanwhile among them.
+    func testAFileThatCannotBeOpenedIsLeftAloneAndComesBack() throws {
         let directory = try makeDirectory()
         let fileURL = directory.appendingPathComponent("settings.json")
-        let original = Data(#"{"widgetBackground":"slate"}"#.utf8)
+        let original = Data(#"{"claudeFolders":["/a"],"widgetBackground":"slate"}"#.utf8)
         try original.write(to: fileURL)
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: fileURL.path)
+        func allow(_ permissions: Int) throws {
+            try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: fileURL.path)
+        }
+        try allow(0)
         guard (try? Data(contentsOf: fileURL)) == nil else { throw XCTSkip("The runner can read mode 000 files") }
 
         let preferences = PreferenceFile(directoryURL: directory)
-        preferences.set("mint", forKey: "widgetBackground")
+        preferences.seed(["widgetBackground": .string("graphite"), "widgetSizeFollowsSessions": .bool(true)])
+        XCTAssertFalse(preferences.isSaved)
+        XCTAssertFalse(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "mint", "until the app quits")
+        XCTAssertNil(preferences.unreadableFileKeptAt)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["settings.json"])
+        XCTAssertFalse(preferences.openAgain())
 
-        let kept = try XCTUnwrap(preferences.unreadableFileKeptAt)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: kept.path)
-        XCTAssertEqual(try Data(contentsOf: kept), original)
+        try allow(0o600)
+        XCTAssertFalse(preferences.set(.array([.string("/b")]), forKey: "claudeFolders"), "no write opens it")
+        XCTAssertEqual(try Data(contentsOf: fileURL), original)
+        XCTAssertTrue(preferences.openAgain())
+        XCTAssertTrue(preferences.isSaved)
+        XCTAssertFalse(preferences.openAgain(), "nothing to open again")
+        for file in [preferences, PreferenceFile(directoryURL: directory)] {
+            XCTAssertEqual(
+                file.allValues,
+                ["claudeFolders": .array([.string("/a")]), "widgetBackground": .string("slate")])
+        }
+        XCTAssertTrue(preferences.set(.string("mint"), forKey: "widgetBackground"))
         XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "mint")
+    }
+
+    /// A file behind a link that does not parse is kept beside itself, and the link goes on
+    /// leading to the settings.
+    func testAFileBehindALinkThatDoesNotParseIsKeptBesideItself() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let other = directory.appendingPathComponent("other", isDirectory: true)
+        let target = other.appendingPathComponent("mine.json")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("{,}".utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: fileURL, withDestinationURL: target)
+
+        let preferences = PreferenceFile(directoryURL: directory)
+        XCTAssertTrue(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path), target.path)
+        XCTAssertTrue(try String(contentsOf: target, encoding: .utf8).contains("mint"))
+        let kept = try XCTUnwrap(preferences.unreadableFileKeptAt)
+        XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "{,}")
+        XCTAssertEqual(kept.deletingLastPathComponent().lastPathComponent, "other")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 2)
+    }
+
+    /// People keep the file on another disk behind a link; without the disk the link stays.
+    func testALinkToADiskThatIsAwayIsNotReplaced() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let away = directory.appendingPathComponent("away/settings.json")
+        try FileManager.default.createSymbolicLink(at: fileURL, withDestinationURL: away)
+        let preferences = PreferenceFile(directoryURL: directory)
+
+        XCTAssertFalse(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path), away.path)
+
+        try FileManager.default.createDirectory(
+            at: away.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"widgetBackground":"slate"}"#.utf8).write(to: away)
+        XCTAssertTrue(preferences.openAgain())
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "slate")
+        XCTAssertTrue(preferences.set(.string("graphite"), forKey: "widgetBackground"))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path), away.path)
+        XCTAssertTrue(try String(contentsOf: away, encoding: .utf8).contains("graphite"), "written behind the link")
+
+        // The disk goes while the app runs.
+        try FileManager.default.removeItem(at: away.deletingLastPathComponent())
+        XCTAssertFalse(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path), away.path)
+    }
+
+    /// Opening the settings window tries the file again without a change to write.
+    func testAFileThatOpensAgainIsTakenWithoutAChange() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        // A folder in the file's place does not open as a file either.
+        try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
+        let preferences = PreferenceFile(directoryURL: directory)
+        XCTAssertFalse(preferences.openAgain())
+        XCTAssertFalse(preferences.isSaved)
+
+        try FileManager.default.removeItem(at: fileURL)
+        try Data(#"{"widgetBackground":"slate"}"#.utf8).write(to: fileURL)
+        XCTAssertTrue(preferences.openAgain())
+        XCTAssertTrue(preferences.isSaved)
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "slate")
     }
 
     func testWritesIntoAFolderThatDoesNotExistYet() throws {
@@ -272,25 +356,29 @@ final class PreferenceFileTests: XCTestCase {
         return directory
     }
 
-    /// A list of folders that did not reach the disk must not be reported as saved.
+    /// A list of folders that did not reach the disk is not reported as saved, and gets no row:
+    /// hooks installed there would outlive it.
     func testAChangeTheDiskDidNotTakeIsNotSaved() throws {
         let blocked = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: blocked) }
         try Data().write(to: blocked)
-        let settings = WidgetSettingsStore(preferences: PreferenceFile(directoryURL: blocked))
+        let preferences = PreferenceFile(directoryURL: blocked)
+        let settings = WidgetSettingsStore(preferences: preferences)
         XCTAssertFalse(settings.setExtraFolders(["/work"], for: .claude))
-        XCTAssertEqual(settings.extraAgentFolders[.claude], ["/work"])
+        XCTAssertEqual(settings.extraAgentFolders[.claude], [])
 
         try FileManager.default.removeItem(at: blocked)
+        XCTAssertTrue(preferences.openAgain())
         XCTAssertTrue(settings.setExtraFolders(["/work"], for: .claude))
+        XCTAssertEqual(settings.extraAgentFolders[.claude], ["/work"])
     }
 }
 
 private final class BackupFileManager: FileManager, @unchecked Sendable {
-    var blocksMove = true
+    var blocksCopy = true
 
-    override func moveItem(at source: URL, to destination: URL) throws {
-        if blocksMove { throw CocoaError(.fileWriteNoPermission) }
-        try super.moveItem(at: source, to: destination)
+    override func copyItem(at source: URL, to destination: URL) throws {
+        if blocksCopy { throw CocoaError(.fileWriteNoPermission) }
+        try super.copyItem(at: source, to: destination)
     }
 }

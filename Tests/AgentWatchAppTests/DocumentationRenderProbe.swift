@@ -23,7 +23,9 @@ final class DocumentationRenderProbe: XCTestCase {
         let root = try outputDirectory()
         let afternoon = ReadmeShowcase.sessions()
         let byState = ordered(afternoon, by: .attention)
-        try write(widget(byState, width: 380, usage: ReadmeShowcase.usageLimits), "widget", in: root)
+        try write(
+            widget(byState, width: 380, usage: ReadmeShowcase.usageLimits + [ReadmeShowcase.codexLimits]), "widget",
+            in: root)
 
         // The looks: one theme in its two modes, and a theme of somebody's own.
         let four = Array(byState.prefix(4))

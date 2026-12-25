@@ -43,16 +43,17 @@ pub fn is_listed(folder: &str, known: &[&str]) -> bool {
 
 /// What taking `place` off the list comes to. `known` holds every folder of the agent, the default
 /// one first; `listed` the canonical path of every entry of the list. `None` for the default
-/// folder, which is never forgotten: a listed link to it is the default folder too, and its hooks
-/// stay.
+/// folder, which is never forgotten. A listed folder that became a link to it leaves the list, and
+/// the hooks stay: they are the default folder's.
 pub fn forgetting(place: &Place, known: &[Place], listed: &[&str]) -> Option<Forgetting> {
-    if known.first()?.folder == place.folder {
+    let is_default = known.first()?.folder == place.folder;
+    if is_default && !listed.contains(&place.folder) {
         return None;
     }
     let with = |is_shared: &dyn Fn(&Place) -> bool| {
         known
             .iter()
-            .position(|other| other.folder != place.folder && is_shared(other))
+            .position(|other| (is_default || other.folder != place.folder) && is_shared(other))
     };
     let hooks =
         with(&|other| other.hooks == place.hooks).map_or(Leaving::TakeOut, Leaving::SharedWith);

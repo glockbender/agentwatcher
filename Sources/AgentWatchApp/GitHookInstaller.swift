@@ -75,6 +75,9 @@ struct GitHookInstaller {
 
     func apply(_ action: Action, source: AgentSource, profile: URL) throws -> State {
         if action == .install { try checkBundle() }
+        // The hook may be behind it, and would come back with the disk.
+        let named = profile.appendingPathComponent(GitHookProfileCore.words.file(of: source))
+        if ToolingInstaller.isBehindALostLink(named) { throw ToolingInstallerError(.linkIsLost, at: named) }
         let url = Self.profileFile(for: source, in: profile)
         if !FileManager.default.fileExists(atPath: profile.path) {
             guard action == .install else { return .absent }
