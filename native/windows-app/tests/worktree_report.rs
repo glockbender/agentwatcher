@@ -1,6 +1,7 @@
 //! The disk report against real Git in repositories of the test's own: the cases of
-//! `WorktreeDiskReportTests` and `WorkingCopyInventoryTests` in Swift that ask Git and the disk,
-//! under the same names. A symbolic link there is a junction here: it needs no privilege.
+//! `WorktreeDiskReportTests` in Swift, its extension in `WorkingCopyInventoryTests.swift` included,
+//! that ask Git and the disk, under the same names. A symbolic link there is a junction here: it
+//! needs no privilege.
 #![cfg(windows)]
 
 use std::collections::BTreeSet;

@@ -93,7 +93,7 @@
   ([ADR-0042](adr/0042-windows-offers-no-cache-cleanup-until-it-can-tell-the-cache-is-unused.md)):
   отчёт показывает размер, удаляет человек сам. Поэтому кнопки «в корзину» нет.
 
-Случаи `WorktreeDiskReportTests` и `WorkingCopyInventoryTests`, которые спрашивают Git и диск,
+Случаи `WorktreeDiskReportTests`, вместе с файлом `WorkingCopyInventoryTests.swift`, которые спрашивают Git и диск,
 перенесены под теми же именами в `tests/worktree_report.rs`. Символическую ссылку там заменяет
 junction: ему не нужны права. Перевод строки в имени файла заменён пробелом, потому что Windows
 такого имени не принимает. Не перенесён `testInaccessibleFilesOutsideCacheBlockCleanupAndDoNotReportCleanStatus`:
