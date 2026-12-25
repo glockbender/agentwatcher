@@ -254,6 +254,20 @@ goes away at that launch.
 
 **Checked on:** not recorded.
 
+## Claude Code says a hook of the "agent-watch" plugin didn't answer in time
+
+**Why:** Before each action Claude Code starts a small program that tells Agent Watch about it. On a
+very busy computer that program may not start or finish within its limit, and Claude Code stops
+waiting. The words "didn't check this action" are Claude Code's own for any such hook: this one
+checks nothing and blocks nothing. The action goes on, and at worst the widget does not show it.
+
+**What to do:** Nothing, if it is rare. If it repeats, look at what loads the computer. Hooks
+installed by version 0.8.0 or earlier have a limit of 3 seconds: press **Remove** and then
+**Install** beside the Claude Code hooks in **Settings → Tooling** to get 10 seconds, also for each
+Claude folder you added, and start a new session.
+
+**Checked on:** Claude Code 2.1.354.
+
 ## Claude still runs the Agent Watch status-line relay
 
 **Why:** A previous version of Agent Watch set `statusLine.command` to run `statusline-relay.sh`.
