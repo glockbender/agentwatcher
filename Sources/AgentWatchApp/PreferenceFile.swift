@@ -219,15 +219,15 @@ final class PreferenceFile {
         return (try? data.write(to: target, options: .atomic)) != nil
     }
 
-    /// Moves a file this app could not read out of the way of the one it is about to write, beside
-    /// itself: a link that leads to it goes on leading to the new one.
+    /// Keeps a copy of a file this app could not read, beside itself, before writing over it. A
+    /// copy, because a write that failed after a move would leave a link to it leading nowhere.
     ///
     /// `docs/guide/customizing.md` says this file is a person's to edit, and an edit can be wrong: one
     /// trailing comma read as nothing at all, and the next write — the defaults, at launch —
     /// put its own contents where a lamp scheme used to be. Kept under a name that says what
     /// happened and when, the way `ToolingInstaller` keeps a file it is about to change.
     ///
-    /// Fail-open like every other write here: if the file cannot be moved it is left alone
+    /// Fail-open like every other write here: if the file cannot be copied it is left alone
     /// and nothing is written over it, which loses a setting rather than a file. The same when
     /// the core gives it no name.
     private func keepAside(_ file: URL) -> Bool {
@@ -238,7 +238,7 @@ final class PreferenceFile {
         else { return false }
         let kept = file.deletingLastPathComponent().appendingPathComponent(name)
         do {
-            try fileManager.moveItem(at: file, to: kept)
+            try fileManager.copyItem(at: file, to: kept)
             unreadableFileKeptAt = kept
         } catch {
             // The owner may have removed the bad file after the first failed write.

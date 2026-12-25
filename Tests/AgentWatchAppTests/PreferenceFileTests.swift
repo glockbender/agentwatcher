@@ -143,7 +143,7 @@ final class PreferenceFileTests: XCTestCase {
         XCTAssertNil(preferences.unreadableFileKeptAt)
         XCTAssertEqual(try Data(contentsOf: fileURL), original)
 
-        files.blocksMove = false
+        files.blocksCopy = false
         preferences.set("graphite", forKey: "widgetBackground")
 
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(preferences.unreadableFileKeptAt)), original)
@@ -375,10 +375,10 @@ final class PreferenceFileTests: XCTestCase {
 }
 
 private final class BackupFileManager: FileManager, @unchecked Sendable {
-    var blocksMove = true
+    var blocksCopy = true
 
-    override func moveItem(at source: URL, to destination: URL) throws {
-        if blocksMove { throw CocoaError(.fileWriteNoPermission) }
-        try super.moveItem(at: source, to: destination)
+    override func copyItem(at source: URL, to destination: URL) throws {
+        if blocksCopy { throw CocoaError(.fileWriteNoPermission) }
+        try super.copyItem(at: source, to: destination)
     }
 }
