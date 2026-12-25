@@ -50,8 +50,14 @@ final class SettingsRenderProbe: XCTestCase {
         try draw(AnyView(MenuBarPane(model: model)), height: 820, named: "settings-menu-bar", in: directory)
         try draw(AnyView(GeneralPane(model: model)), height: 900, named: "settings-general", in: directory)
         try draw(
-            AnyView(GeneralPane(model: model).modifier(NotSavedNote(isShown: true))), height: 900,
+            AnyView(GeneralPane(model: model).modifier(SettingsFileNote(text: SettingsWords.general.notSaved))),
+            height: 900,
             named: "settings-general-not-saved", in: directory)
+        let kept = WidgetSettingsCore.keptAsideText(
+            "settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF")
+        try draw(
+            AnyView(GeneralPane(model: model).modifier(SettingsFileNote(text: kept))), height: 900,
+            named: "settings-general-kept-aside", in: directory)
         try draw(AnyView(ResourcesPane(model: model)), height: 660, named: "settings-resources-off", in: directory)
         host.watchesResources = true
         host.resourceReport = ResourceAttribution.report(

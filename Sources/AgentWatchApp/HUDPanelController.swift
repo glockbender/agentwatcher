@@ -271,6 +271,32 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     /// Puts the widget where the settings file says, at the size it says, as a launch does: the
     /// file has just been opened, and the widget stood somewhere else until then.
     func returnToSavedFrame(scale: CGFloat) {
+        moveToSavedFrame(scale: scale) { _ in (self.frameStore.savedOrigin, self.frameStore.size) }
+    }
+
+    /// Follows an edit of the settings file made by hand, in what was edited alone. A height that
+    /// follows the sessions stays, and so does the top edge of a widget whose place was not edited:
+    /// the file holds the lower corner.
+    func followEditedFrame(placeEdited: Bool, sizeEdited: Bool, scale: CGFloat) {
+        guard placeEdited || sizeEdited || WidgetStyle(scale: scale).scale != style.scale else {
+            return
+        }
+        let edited = frameStore.savedOrigin
+        moveToSavedFrame(scale: scale) { frame in
+            var size = sizeEdited ? self.frameStore.size : frame.size
+            if self.frameStore.sizeFollowsSessions {
+                size.height = frame.height
+            }
+            let origin = placeEdited ? edited : NSPoint(x: frame.minX, y: frame.maxY - size.height)
+            return (origin, size)
+        }
+        // A new scale has made the widget grow downwards from there.
+        if placeEdited, let panel = window as? NSPanel, let edited {
+            position(panel, preferredOrigin: edited)
+        }
+    }
+
+    private func moveToSavedFrame(scale: CGFloat, to place: (NSRect) -> (origin: NSPoint?, size: NSSize)) {
         guard let panel = window as? HUDPanel else {
             return
         }
@@ -279,8 +305,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         style = WidgetStyle(scale: scale)
         frameStore.minimumSize = style.minimumWindowSize
         panel.minSize = style.minimumWindowSize
-        let origin = frameStore.savedOrigin
-        panel.setContentSize(frameStore.size)
+        let (origin, size) = place(panel.frame)
+        panel.setContentSize(size)
         position(panel, preferredOrigin: origin)
         redrawAtScale()
     }

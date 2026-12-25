@@ -116,6 +116,30 @@ final class SessionOrderPreviewTests: XCTestCase {
         XCTAssertEqual(settings.sessionBlockOrder, SessionBlock.defaultOrder)
     }
 
+    /// An edit of the settings file the app has not read yet would come back after the reset.
+    func testAResetReadsTheFileFirst() throws {
+        let preferences = try isolatedPreferences()
+        let settings = WidgetSettingsStore(preferences: preferences)
+        let layouts = RowLayoutStore(preferences: preferences)
+        let host = FakeAppHost()
+        addTeardownBlock { _ = host }
+        let model = SettingsModel(
+            themes: ThemeStore(preferences: preferences, folder: nil), settings: settings, rowLayouts: layouts,
+            shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil)
+        host.editedByHand = {
+            settings.setSessionOrder(.blocks)
+            layouts.setLayout(RowLayout(parts: [.lamp, .gap, .timer]))
+        }
+
+        model.restoreOrderDefaults()
+        XCTAssertEqual(settings.sessionOrder, .arrival)
+        XCTAssertEqual(host.calls, ["openSettingsFileAgain"])
+
+        model.restoreRowDefaults()
+        XCTAssertEqual(layouts.layout, .standard)
+        XCTAssertEqual(host.calls.count, 2)
+    }
+
     private func makeTab(
         look: @escaping () -> WidgetTheme.Look = { WidgetTheme.standard.dark },
         background: @escaping () -> WidgetBackground = { .graphite }

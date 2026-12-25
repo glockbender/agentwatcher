@@ -262,12 +262,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rowLayouts.onChange = { [weak self] setting in
             self?.settingChanged(setting)
         }
+        // Both once the run loop is free: the write that found the file changed is one step of
+        // somebody's own work, and a menu that is open keeps its lines.
+        preferences.onEditedByHand = { [weak self] in
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated { self?.applyEditsByHand() }
+            }
+        }
+        preferences.onKeptAside = { [weak self] kept in
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated { self?.fileWasKeptAside(kept) }
+            }
+        }
         // Before anything reads a setting.
         seedDefaults()
         ThemeInUse.look = themes.look
         ThemeInUse.timing = themes.theme.timing.clamped
-        // The seeding above is the write that moves the old file aside.
-        logTheFileKeptAside()
         if !preferences.isSaved {
             recordDebug("Settings · \(SettingsWords.general.notSaved)")
         }
@@ -509,11 +519,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         worktreeFolderRead?.cancel()
     }
 
-    /// Said out loud, because the alternative is a person's settings apparently reset for no reason.
-    private func logTheFileKeptAside() {
-        if let kept = preferences.unreadableFileKeptAt {
-            SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
-        }
+    /// Said out loud, because the alternative is a person's settings apparently reset for no
+    /// reason. The settings window says it too (`settingsFileNote`).
+    private func fileWasKeptAside(_ kept: URL) {
+        SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
+        settingsWindow.refresh()
     }
 
     /// A fresh install gets the whole configuration written out, and a version that adds a
@@ -529,19 +539,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferences.seed(everyDefault)
     }
 
-    private func openSettingsFileAgain() {
-        if preferences.openAgain() { settingsFileOpened() }
+    /// The person came to the settings, or is about to reset some: a reset has to know what the file
+    /// says now, or an edit made by hand would come back after it.
+    func openSettingsFileAgain() {
+        if preferences.openAgain() { return applySettingsFile() }
+        let wasSaved = preferences.isSaved
+        preferences.lookAgain()
+        applyEditsByHand()
+        if preferences.isSaved != wasSaved { settingsWindow.refresh() }
     }
 
-    /// The settings file could not be opened at launch, and now it was.
-    private func settingsFileOpened() {
+    /// Not while a mouse button is down: the person may be dragging the widget or its edge, and the
+    /// frame would change under the pointer.
+    private func applyEditsByHand() {
+        guard !preferences.editedByHand.isEmpty else { return }
+        guard NSEvent.pressedMouseButtons == 0 else {
+            let timer = Timer(timeInterval: 0.1, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.applyEditsByHand() }
+            }
+            return RunLoop.main.add(timer, forMode: .default)
+        }
+        applySettingsFile(edited: preferences.takeEditedKeys())
+    }
+
+    /// The settings came from the file and not from a control: it would not open earlier and now
+    /// did, or a person edited these keys in it while the app ran.
+    private func applySettingsFile(edited: Set<String>? = nil) {
         seedDefaults()
-        logTheFileKeptAside()
         // The themes lie beside the file, and may have been as much out of reach.
         themes.reload()
         updater.followSetting()
         // First, before anything makes the widget save the place and size it has meanwhile.
-        hudController.returnToSavedFrame(scale: settings.scale)
+        if let edited {
+            hudController.followEditedFrame(
+                placeEdited: !edited.isDisjoint(with: HUDFrameStore.placeKeys),
+                sizeEdited: !edited.isDisjoint(with: HUDFrameStore.sizeKeys), scale: settings.scale)
+        } else {
+            hudController.returnToSavedFrame(scale: settings.scale)
+        }
         if settings.showsWidget != isWidgetVisible {
             hudController.toggle()
         }
@@ -725,7 +760,12 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         supervisor.usageLimits
     }
 
-    var isSettingsFileSaved: Bool { preferences.isSaved }
+    var settingsFileNote: String? {
+        guard preferences.isSaved else { return SettingsWords.general.notSaved }
+        return preferences.unreadableFileKeptAt.flatMap {
+            WidgetSettingsCore.keptAsideText($0.lastPathComponent)
+        }
+    }
 
     var isWidgetVisible: Bool {
         hudController.window?.isVisible == true
@@ -968,11 +1008,13 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     func resetWidgetPosition() {
+        openSettingsFileAgain()
         hudController.resetPosition()
         widgetWasShown()
     }
 
     func resetWidgetSize() {
+        openSettingsFileAgain()
         hudController.resetSize()
         widgetWasShown()
     }

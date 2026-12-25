@@ -71,7 +71,7 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .modifier(NotSavedNote(isShown: !model.isSettingsFileSaved))
+            .modifier(SettingsFileNote(text: model.settingsFileNote))
             .navigationTitle(model.page.title)
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
@@ -96,16 +96,18 @@ struct SettingsView: View {
     }
 }
 
-/// Said over every page, because a switch that looks set would be back at the next launch.
-struct NotSavedNote: ViewModifier {
-    let isShown: Bool
+/// What is wrong with the settings file, over every page: a switch that looks set would be back at
+/// the next launch, and a file kept aside in silence looks like settings reset for no reason.
+struct SettingsFileNote: ViewModifier {
+    let text: String?
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .top, spacing: 0) {
-            if isShown {
-                Label(SettingsWords.general.notSaved, systemImage: "exclamationmark.triangle")
+            if let text {
+                Label(text, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 8)

@@ -205,6 +205,13 @@ pub mod general {
     /// Over every page while the settings file takes no changes.
     pub const NOT_SAVED: &str =
         "The settings file cannot be opened or written, so changes are not kept.";
+    /// Over every page once a settings file that did not read was kept as `name` beside the new one:
+    /// kept in silence, it is a person's settings reset for no reason.
+    pub fn kept_aside(name: &str) -> String {
+        format!(
+            "The settings file could not be read, so Agent Watch kept it as “{name}” and started a new one."
+        )
+    }
     pub const HEADLESS_RUNS: &str = "Headless runs";
     pub const SHOW_HEADLESS_RUNS: &str = "Show headless runs";
     /// What a headless run is, and what showing one gives: a click on it offers to end it.

@@ -356,6 +356,173 @@ final class PreferenceFileTests: XCTestCase {
         return directory
     }
 
+    /// The guide says the file is a person's to edit, and the app holds it in memory: the next change
+    /// used to write the memory over the edit. A write takes in every key edited since, and its own
+    /// key wins.
+    func testAnEditMadeByHandSurvivesTheNextChange() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        var told = 0
+        preferences.onEditedByHand = { told += 1 }
+        preferences.replace([
+            "widgetBackground": .string("slate"), "lockWidgetSize": .bool(true), "widgetScale": .number(1),
+        ])
+        preferences.set(false, forKey: "showsWidget")
+        XCTAssertEqual(told, 0, "the app's own writes are not a person's")
+
+        let changes: [(name: String, make: () -> Void)] = [
+            ("set", { preferences.set(1.5, forKey: "widgetScale") }),
+            ("replace", { preferences.replace(["widgetScale": .number(1.75), "mine0": .bool(true)]) }),
+            ("seed", { preferences.seed(["widgetScale": .number(1.5)]) }),
+            ("remove", { preferences.removeValue(forKey: "absent") }),
+        ]
+        for (index, change) in changes.enumerated() {
+            let revision = preferences.revision
+            // One value changed, one key added, `lockWidgetSize` or the key added before taken out.
+            try Data(#"{"widgetBackground":"mint\#(index)","widgetScale":2,"mine\#(index)":true}"#.utf8).write(
+                to: fileURL)
+            change.make()
+
+            let scale: JSONValue = .number([1.5, 1.75, 2, 2][index])
+            for file in [preferences, PreferenceFile(directoryURL: directory)] {
+                XCTAssertEqual(
+                    file.allValues,
+                    ["widgetBackground": .string("mint\(index)"), "widgetScale": scale, "mine\(index)": .bool(true)],
+                    change.name)
+            }
+            XCTAssertEqual(told, index + 1, change.name)
+            XCTAssertGreaterThan(preferences.revision, revision, change.name)
+        }
+
+        // The same values in another order, or the file deleted, are no edit.
+        try Data(#"{"widgetScale":2,"mine3":true,"widgetBackground":"mint3"}"#.utf8).write(to: fileURL)
+        preferences.set("slate", forKey: "widgetBackground")
+        try FileManager.default.removeItem(at: fileURL)
+        preferences.set("graphite", forKey: "widgetBackground")
+        XCTAssertEqual(told, changes.count)
+        XCTAssertEqual(PreferenceFile(directoryURL: directory).number(forKey: "widgetScale"), 2)
+    }
+
+    /// A store writes its whole group of keys for one change: a key it only repeats is not a change,
+    /// and an edit of it stays. The Rows page, for one, writes the template whole.
+    func testAGroupWrittenForOneChangeKeepsAnEditOfAnotherKey() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        let rows = RowLayoutStore(preferences: preferences)
+        rows.setLayout(RowLayout(parts: [.lamp, .gap, .timer], reservesDismissColumn: false))
+        var edited = preferences.allValues
+        edited["rowLayout.reservesDismissColumn"] = .bool(true)
+        try XCTUnwrap(WidgetSettingsCore.file(holding: edited)).write(to: fileURL)
+
+        rows.setLayout(RowLayout(parts: [.lamp, .gap], reservesDismissColumn: false))
+
+        let stored = RowLayoutStore(preferences: PreferenceFile(directoryURL: directory)).layout
+        XCTAssertEqual(stored, RowLayout(parts: [.lamp, .gap], reservesDismissColumn: true))
+    }
+
+    /// Coming to the settings window takes an edit in without a change to write, and writes what the
+    /// disk refused before.
+    func testComingToTheSettingsTakesAnEditIn() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        preferences.set("slate", forKey: "widgetBackground")
+        let edited = Data(#"{"widgetBackground":"mint"}"#.utf8)
+        try edited.write(to: fileURL)
+
+        preferences.lookAgain()
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "mint")
+        XCTAssertEqual(try Data(contentsOf: fileURL), edited, "a look writes nothing")
+        XCTAssertEqual(preferences.takeEditedKeys(), ["widgetBackground"])
+        XCTAssertEqual(preferences.takeEditedKeys(), [], "applied once")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        preferences.set("graphite", forKey: "widgetBackground")
+        let refused = !preferences.isSaved
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        try XCTSkipUnless(refused, "The runner writes into a read-only folder")
+        preferences.lookAgain()
+        XCTAssertTrue(preferences.isSaved)
+        XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "graphite")
+    }
+
+    /// An edit with a slip in it is kept beside the file, and the settings in force stay.
+    func testAnEditThatDoesNotParseIsKeptAsideAndTheSettingsStay() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        var kept: [URL] = []
+        preferences.onKeptAside = { kept.append($0) }
+        preferences.onEditedByHand = { XCTFail("nothing was taken from it") }
+        preferences.replace(["widgetBackground": .string("slate"), "widgetScale": .number(1.5)])
+
+        let broken = #"{"widgetBackground": "mint",, }"#
+        try Data(broken.utf8).write(to: fileURL)
+        preferences.lookAgain()
+        XCTAssertEqual(kept.count, 1, "a look is enough: the window has to say it")
+        preferences.set("graphite", forKey: "widgetBackground")
+        preferences.set("iris", forKey: "widgetBackground")
+
+        XCTAssertEqual(kept.count, 1, "once, not at every write after it")
+        XCTAssertEqual(preferences.unreadableFileKeptAt, kept.first)
+        XCTAssertEqual(try String(contentsOf: XCTUnwrap(kept.first), encoding: .utf8), broken)
+        XCTAssertEqual(
+            PreferenceFile(directoryURL: directory).allValues,
+            ["widgetBackground": .string("iris"), "widgetScale": .number(1.5)])
+    }
+
+    /// A file that stops opening while the app runs may have been edited first, so nobody writes
+    /// over it.
+    func testAFileThatStopsOpeningIsLeftAlone() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        preferences.set("slate", forKey: "widgetBackground")
+        let edited = Data(#"{"widgetBackground":"mint"}"#.utf8)
+        try edited.write(to: fileURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: fileURL.path)
+        guard (try? Data(contentsOf: fileURL)) == nil else { throw XCTSkip("The runner can read mode 000 files") }
+
+        preferences.set("graphite", forKey: "widgetBackground")
+        XCTAssertFalse(preferences.isSaved)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+        XCTAssertEqual(try Data(contentsOf: fileURL), edited)
+        XCTAssertTrue(preferences.openAgain())
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "mint")
+    }
+
+    /// A change the disk refused is still in force, and an edit made by hand to another key does not
+    /// drop it.
+    func testAnEditKeepsAChangeTheDiskRefused() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        preferences.replace(["widgetBackground": .string("slate"), "widgetScale": .number(1)])
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        preferences.set("graphite", forKey: "widgetBackground")
+        let refused = !preferences.isSaved
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        try XCTSkipUnless(refused, "The runner writes into a read-only folder")
+
+        try Data(#"{"widgetBackground":"slate","widgetScale":2}"#.utf8).write(to: fileURL)
+        preferences.set(true, forKey: "lockWidgetSize")
+
+        XCTAssertEqual(
+            PreferenceFile(directoryURL: directory).allValues,
+            ["widgetBackground": .string("graphite"), "widgetScale": .number(2), "lockWidgetSize": .bool(true)])
+    }
+
+    /// The core's `the_window_names_the_file_that_was_kept_aside`.
+    func testTheSettingsWindowNamesTheFileKeptAside() {
+        XCTAssertEqual(
+            WidgetSettingsCore.keptAsideText("settings.json.unreadable-1"),
+            "The settings file could not be read, so Agent Watch kept it as “settings.json.unreadable-1” "
+                + "and started a new one.")
+    }
+
     /// A list of folders that did not reach the disk is not reported as saved, and gets no row:
     /// hooks installed there would outlive it.
     func testAChangeTheDiskDidNotTakeIsNotSaved() throws {
