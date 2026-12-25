@@ -69,7 +69,7 @@ Windows 10.0.22621). Плагин из `.claude/skills/` проекта `claude 
 три запуска `claude -p`, два первых — с ошибкой в стенде, а не в плагине), загрузил: его хуки прислали `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop` и
 `SessionEnd`, а снятие тем же писателем оставило папку пустой (замер: Claude Code 2.1.334,
 Windows 10.0.22621).
-Запуск Windows PowerShell с отправителем занимает около 0,28 с при сроке хука в три секунды
+Запуск Windows PowerShell с отправителем занимает около 0,28 с при сроке хука Codex в три секунды
 на машине, где Defender выключен (замер: Windows 10.0.22621).
 
 Не проверены: что делает с такой записью Claude Code, который ещё не знает `args`, PowerShell 7 и Codex Desktop.
