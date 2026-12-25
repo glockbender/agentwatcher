@@ -341,7 +341,7 @@ fn journey_form(journey: SetupJourney) -> Value {
 }
 
 /// `{"kind": …}`, with `missing` for `incomplete` and `senderPaths` for `stale`.
-fn state_of(form: &Value) -> Option<InstallationState> {
+pub(crate) fn state_of(form: &Value) -> Option<InstallationState> {
     let strings = |key: &str| -> Option<Vec<String>> {
         form.get(key)?
             .as_array()?

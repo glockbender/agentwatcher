@@ -144,29 +144,18 @@ final class CodexTrust: ObservableObject {
         switch listed {
         case let .failure(problem): fail(folder, problem)
         case let .success(hooks):
-            // The row's own hooks may be another copy's while Git protection's are this one's.
-            guard hooks.contains(where: { $0.purpose == purpose.rawValue }) else {
-                fail(folder, CodexTrustCore.problem(.noneListed))
-                return
-            }
-            guard let waiting = CodexTrustCore.waiting(hooks) else {
-                fail(folder, CodexTrustCore.problem(.noAnswer))
-                return
-            }
-            guard !waiting.isEmpty else {
-                if let problem = CodexTrustCore.problemLeft(in: hooks) ?? CodexTrustCore.problem(.noAnswer) {
-                    fail(folder, problem)
-                    return
-                }
+            switch CodexTrustCore.looked(hooks, purpose: purpose.rawValue) {
+            case let .failed(problem): fail(folder, problem)
+            case .trusted:
                 trust(hooks, in: folder)
                 onLog("Codex already trusts Agent Watch's hooks in \(folder.path)")
-                return
+            case let .ask(waiting):
+                guard let text = question.questionText(waiting) else {
+                    fail(folder, CodexTrustCore.problem(.noAnswer))
+                    return
+                }
+                shown = Shown(question: question, hooks: waiting, listed: hooks, text: text)
             }
-            guard let text = question.questionText(waiting) else {
-                fail(folder, CodexTrustCore.problem(.noAnswer))
-                return
-            }
-            shown = Shown(question: question, hooks: waiting, listed: hooks, text: text)
         }
     }
 

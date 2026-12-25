@@ -11,10 +11,10 @@ use serde_json::{Value, json};
 
 use crate::agent_install::{HookCommandForm, hook_events};
 use crate::codex_trust::{
-    ARGUMENTS, CONFIRM, ListedHook, OwnHook, Purpose, QUESTION, TRUST_HINT, TRUST_TITLE, TRUSTED,
-    TrustOffer, TrustProblem, answer as answer_to, check_trusted, git_hook, initialize_request,
-    initialized_notice, list_request, listed_files, our_hooks, question_text, reporting_hooks,
-    still_the_shown_ones, trust_request, waiting_for_trust,
+    ARGUMENTS, CONFIRM, ListedHook, Looked, OwnHook, Purpose, QUESTION, TRUST_HINT, TRUST_TITLE,
+    TRUSTED, TrustOffer, TrustProblem, answer as answer_to, check_trusted, git_hook,
+    initialize_request, initialized_notice, list_request, listed_files, looked, our_hooks,
+    question_text, reporting_hooks, still_the_shown_ones, trust_request,
 };
 use crate::foreign_json;
 use crate::wire::AgentSource;
@@ -47,9 +47,13 @@ pub(crate) enum Rule {
         git_command: String,
         files: Vec<String>,
     },
-    /// Those of `hooks` a person is to be asked about.
-    #[serde(rename = "waiting")]
-    Waiting { hooks: Vec<HookForm> },
+    /// What the listed `hooks` come to for a row about those for `purpose`: `{"ask": […]}` with
+    /// the ones to show, `{"trusted": true}` or a problem.
+    #[serde(rename = "looked")]
+    Looked {
+        hooks: Vec<HookForm>,
+        purpose: String,
+    },
     /// Those that may be trusted now, given the ones the person was shown: `{"hooks": […]}` or a
     /// problem.
     #[serde(rename = "stillShown")]
@@ -140,14 +144,13 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 files.iter().any(|known| known == file)
             }))
         }
-        Rule::Waiting { hooks } => {
-            json!(
-                waiting_for_trust(&read(hooks)?)
-                    .iter()
-                    .map(hook_form)
-                    .collect::<Vec<_>>()
-            )
-        }
+        Rule::Looked { hooks, purpose } => match looked(&read(hooks)?, purpose_named(&purpose)?) {
+            Looked::Ask(waiting) => {
+                json!({ "ask": waiting.iter().map(hook_form).collect::<Vec<_>>() })
+            }
+            Looked::Trusted => json!({ "trusted": true }),
+            Looked::Failed(problem) => problem_form(&problem),
+        },
         Rule::StillShown { now, shown } => {
             hooks_or_problem(still_the_shown_ones(&read(now)?, &read(shown)?))
         }
@@ -226,6 +229,14 @@ fn hook_form(hook: &ListedHook) -> Value {
     })
 }
 
+fn purpose_named(name: &str) -> Option<Purpose> {
+    match name {
+        "reporting" => Some(Purpose::Reporting),
+        "gitProtection" => Some(Purpose::GitProtection),
+        _ => None,
+    }
+}
+
 fn read(hooks: Vec<HookForm>) -> Option<Vec<ListedHook>> {
     hooks
         .into_iter()
@@ -235,11 +246,7 @@ fn read(hooks: Vec<HookForm>) -> Option<Vec<ListedHook>> {
                     .iter()
                     .map(|event| event.name())
                     .find(|name| *name == form.event)?,
-                purpose: match form.purpose.as_str() {
-                    "reporting" => Purpose::Reporting,
-                    "gitProtection" => Purpose::GitProtection,
-                    _ => return None,
-                },
+                purpose: purpose_named(&form.purpose)?,
                 key: form.key,
                 hash: form.hash,
                 command: form.command,
@@ -306,9 +313,12 @@ mod tests {
             .collect();
         assert_eq!(purposes, ["gitProtection", "reporting"]);
         assert_eq!(
-            ask(&json!({ "rule": "waiting", "hooks": hooks.clone() })),
-            hooks
+            ask(&json!({ "rule": "looked", "hooks": hooks.clone(), "purpose": "reporting" })),
+            json!({ "ask": hooks.clone() })
         );
+        let only_git = json!([hooks[0]]);
+        let looked = ask(&json!({ "rule": "looked", "hooks": only_git, "purpose": "reporting" }));
+        assert_eq!(looked["problem"]["kind"], "noneListed");
         assert_eq!(
             ask(&json!({ "rule": "stillShown", "now": hooks.clone(), "shown": hooks.clone() })),
             json!({ "hooks": hooks.clone() })

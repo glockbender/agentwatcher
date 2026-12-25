@@ -64,6 +64,7 @@ use crate::session_files_bridge;
 use crate::session_reach::AgentProcessPairs;
 use crate::settings_bridge;
 use crate::settings_window_bridge;
+use crate::setup_guide_bridge;
 use crate::supervisor_bridge;
 use crate::supervisor_log_bridge;
 use crate::theme_bridge;
@@ -848,6 +849,9 @@ enum RuleQuery {
     /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
     #[serde(rename = "toolingRule")]
     Tooling { rule: tooling_bridge::Rule },
+    /// What the guide that connects an agent says (`setup_guide_bridge`).
+    #[serde(rename = "setupGuideRule")]
+    SetupGuide { rule: setup_guide_bridge::Rule },
     /// Having Codex trust the app's hooks (`codex_trust_bridge`), answered as the rule's value.
     #[serde(rename = "codexTrustRule")]
     CodexTrust { rule: codex_trust_bridge::Rule },
@@ -924,6 +928,7 @@ impl RuleQuery {
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
             RuleQuery::WorkingCopies { rule } => working_copies_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
+            RuleQuery::SetupGuide { rule } => setup_guide_bridge::answer(rule)?,
             RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,
             RuleQuery::Window { rule } => window_bridge::answer(rule)?,
         })

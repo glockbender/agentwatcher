@@ -35,11 +35,11 @@ private struct ToolingOverview: View {
         let sections = tooling.sections
         Form {
             Section {
-                LabeledContent("Step-by-step setup") {
-                    Button("Set Up Again…") { tooling.startSetup() }
+                LabeledContent(SetupGuideCore.words.overviewTitle) {
+                    Button(SetupGuideCore.words.overviewButton) { tooling.startSetup() }
                 }
             } footer: {
-                Footnote("Nothing is removed or reinstalled until you press a button.")
+                Footnote(SetupGuideCore.words.overviewFootnote)
             }
             ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
                 Section {
@@ -119,6 +119,7 @@ private struct ToolingRow: View {
 private struct SetupGuide: View {
     @ObservedObject var tooling: ToolingModel
     let journey: SetupJourney
+    private let words = SetupGuideCore.words
 
     var body: some View {
         let reading = tooling.reading
@@ -126,16 +127,13 @@ private struct SetupGuide: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("One place to see who needs you").font(.title2).fontWeight(.semibold)
-                        Text(
-                            "Choose an agent, connect it, then see its first signal. You can add the other agent later."
-                        )
-                        .foregroundStyle(.secondary)
+                        Text(words.title).font(.title2).fontWeight(.semibold)
+                        Text(words.text).foregroundStyle(.secondary)
                         SetupSteps(step: journey.step)
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Connect your agents")
+                    Text(words.heading)
                 }
                 switch journey.step {
                 case .choose:
@@ -160,12 +158,12 @@ private struct SetupGuide: View {
             Divider()
             HStack {
                 if journey.step != .choose {
-                    Button("Back") { tooling.back() }
+                    Button(words.back) { tooling.back() }
                 }
                 Spacer()
-                Button(journey.step == .ready ? "Done" : "Finish Later") { tooling.finishSetup() }
+                Button(words.finishTitle(journey.step)) { tooling.finishSetup() }
                 if journey.step == .connect {
-                    Button("Continue →") { tooling.continueToVerification() }
+                    Button(words.continueTitle) { tooling.continueToVerification() }
                         .disabled(!tooling.canContinue)
                         .keyboardShortcut(.defaultAction)
                 }
@@ -189,74 +187,62 @@ private struct SetupGuide: View {
                 }
             }
             LabeledContent(ToolingRules.setupConnectionText(reading.hookState(source))) {
-                Button("Set Up \(name)") { tooling.choose(source) }
+                Button(words.chooseTitle(source)) { tooling.choose(source) }
             }
         }
     }
 
     @ViewBuilder
     private func connection(_ source: AgentSource, _ reading: ToolingFacts) -> some View {
-        let state = reading.hookState(source)
-        Section {
-            Text(
-                "Hooks send small local signals when your agent starts work, needs an answer or finishes. This is what makes the widget useful."
-            )
-            LabeledContent {
-                if state.wantsInstalling, let title = ToolingRules.hookActionTitle(state: state) {
-                    Button("\(title) Connection") { tooling.connect() }
+        if let said = SetupGuideCore.connecting(
+            source, state: reading.hookState(source), path: reading.hooksPath(source))
+        {
+            Section {
+                Text(words.hooksExplained)
+                LabeledContent {
+                    if let button = said.button {
+                        Button(button) { tooling.connect() }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(said.connection)
+                        Text(said.writes)
+                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                 }
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ToolingRules.setupConnectionText(state))
-                    Text("Writes \(reading.hooksPath(source))")
-                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                if let nextStep = said.nextStep {
+                    Text(nextStep)
                 }
+            } header: {
+                Text(said.heading)
             }
-            if state == .unreadable,
-                let nextStep = ToolingRules.hookNextStep(
-                    state: state, source: source, path: reading.hooksPath(source))
-            {
-                Text(nextStep)
-            }
-        } header: {
-            Text("Connect \(AgentIcon.name(for: source))")
         }
     }
 
     @ViewBuilder
     private func verification(_ source: AgentSource, ready: Bool, _ reading: ToolingFacts) -> some View {
-        let state = reading.hookState(source)
-        let trust = ready ? nil : tooling.guideTrust
-        Section {
-            if trust == .ask || trust == .asking {
-                LabeledContent(CodexTrustCore.words.hint) {
-                    Button(CodexTrustCore.words.title) { tooling.trustFromGuide() }
-                        .disabled(trust == .asking)
+        if let said = SetupGuideCore.trying(
+            source, state: reading.hookState(source), ready: ready, trust: tooling.guideTrust?.rawValue,
+            shortcut: reading.widgetShortcut)
+        {
+            Section {
+                if let canPress = said.trustButton {
+                    LabeledContent(CodexTrustCore.words.hint) {
+                        Button(CodexTrustCore.words.title) { tooling.trustFromGuide() }
+                            .disabled(!canPress)
+                    }
                 }
+                Text(said.whatToDo)
+                Text(said.signal).foregroundStyle(.secondary)
+                if let problem = said.problem {
+                    Text(problem)
+                }
+            } header: {
+                Text(said.heading)
             }
-            Text(
-                trust == .trusted
-                    ? "\(CodexTrustCore.words.trusted) Then send a short request."
-                    : source == .claude
-                        ? "Open Claude Code. In an existing session, run /reload-plugins, or start a new session. Then send a short request."
-                        : "Open Codex and accept its trust prompts for the new hooks. Then start a session and send a short request. Until you trust the hooks, no signals arrive."
-            )
-            Text(
-                ready
-                    ? "A signal has been received from this agent. Send a new request to confirm your current session in the widget."
-                    : "Waiting for a signal… This page updates when an event arrives. You can leave it open while you try the agent."
-            )
-            .foregroundStyle(.secondary)
-            if state != .installed && state != .unheard {
-                Text("The connection needs attention. Go Back to repair it.")
+            Section(words.readTheWidget) {
+                Text(said.widget)
             }
-        } header: {
-            Text(ready ? "✓ Your agent has reported to Agent Watch" : "Try your first session")
-        }
-        Section("Read the widget") {
-            Text(
-                "Working → Needs you → Done\nClick a session to return to it. Hover for details. "
-                    + ToolingRules.setupWidgetToggleText(shortcut: reading.widgetShortcut))
         }
     }
 }
@@ -267,8 +253,8 @@ private struct SetupSteps: View {
 
     var body: some View {
         HStack(spacing: 28) {
-            ForEach(Array(["1  Choose", "2  Connect", "3  Try it"].enumerated()), id: \.offset) { index, title in
-                let active = index == min(step.rawValue, 2)
+            ForEach(Array(SetupGuideCore.words.stepTitles.enumerated()), id: \.offset) { index, title in
+                let active = index == SetupGuideCore.words.stepIndex(step)
                 Text(title)
                     .fontWeight(active ? .bold : .regular)
                     .foregroundStyle(active ? Color.accentColor : Color.secondary)

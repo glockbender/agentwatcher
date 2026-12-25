@@ -341,6 +341,32 @@ pub fn check_trusted(after: &[ListedHook]) -> Result<(), TrustProblem> {
     }
 }
 
+/// What Codex's first answer comes to, for the row a person pressed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Looked {
+    /// These wait for a person's yes: they are shown before anything is trusted.
+    Ask(Vec<ListedHook>),
+    /// Codex trusts and runs all it listed; nothing is asked.
+    Trusted,
+    Failed(TrustProblem),
+}
+
+/// `listed` holds every hook of ours in the folder, while the row speaks only of those for
+/// `purpose`: its own may be another copy's, or gone, and a yes to the rest is not about them.
+pub fn looked(listed: &[ListedHook], purpose: Purpose) -> Looked {
+    if listed.iter().all(|hook| hook.purpose != purpose) {
+        return Looked::Failed(TrustProblem::NoneListed);
+    }
+    let waiting = waiting_for_trust(listed);
+    if !waiting.is_empty() {
+        return Looked::Ask(waiting);
+    }
+    match check_trusted(listed) {
+        Ok(()) => Looked::Trusted,
+        Err(problem) => Looked::Failed(problem),
+    }
+}
+
 /// What the question says: which hooks, what they are for, which program they start, and in
 /// which file they stand.
 pub fn question_text(hooks: &[ListedHook], sender: &str, executor: &str, file: &str) -> String {

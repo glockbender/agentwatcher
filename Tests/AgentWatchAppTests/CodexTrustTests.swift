@@ -39,7 +39,7 @@ final class CodexTrustTests: XCTestCase {
         XCTAssertEqual(reporting.count, ToolingHooks.hooks(for: .codex).count)
         XCTAssertEqual(hooks.filter { $0.purpose == "gitProtection" }.count, 1)
         XCTAssertFalse(hooks.contains { $0.command.contains("somebody else") })
-        XCTAssertEqual(CodexTrustCore.waiting(hooks), hooks)
+        XCTAssertEqual(CodexTrustCore.looked(hooks, purpose: "reporting"), .ask(hooks))
         XCTAssertEqual(read("asked"), "initialize\ninitialized\nhooks/list\n")
         XCTAssertEqual(read("trusted"), "")
     }
@@ -54,7 +54,7 @@ final class CodexTrustTests: XCTestCase {
         let trusted = read("trusted").split(separator: "\n")
         XCTAssertEqual(trusted.count, shown.count)
         XCTAssertEqual(Set(trusted.map(String.init)), Set(shown.map { "\($0.key) \($0.hash)" }))
-        XCTAssertEqual(CodexTrustCore.waiting(try question.look().get()), [])
+        XCTAssertEqual(CodexTrustCore.looked(try question.look().get(), purpose: "reporting"), .trusted)
     }
 
     /// Codex runs the account's own folder without its name, and finds trust only under the path
@@ -148,7 +148,8 @@ final class CodexTrustTests: XCTestCase {
             let hooks = try asked.look().get()
             print(program, folder.lastPathComponent, hooks.count, Date().timeIntervalSince(started), hooks[0].key)
             XCTAssertEqual(hooks.count, ToolingHooks.hooks(for: .codex).count + 1)
-            XCTAssertEqual(CodexTrustCore.waiting(hooks), hooks, "a new hook waits for trust")
+            XCTAssertEqual(
+                CodexTrustCore.looked(hooks, purpose: "reporting"), .ask(hooks), "a new hook waits for trust")
         }
     }
 
