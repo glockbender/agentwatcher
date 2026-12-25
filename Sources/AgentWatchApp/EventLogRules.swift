@@ -24,6 +24,9 @@ enum EventLogRules {
         EventLogCore.bounded([entry])?.first
     }
 
+    /// How many entries the window keeps.
+    static var maximumEntryCount: Int { EventLogCore.words.maximumEntryCount }
+
     /// For the window: a list it already has is shown as it is when nothing answers.
     static func bounded(_ entries: [String]) -> [String] {
         EventLogCore.bounded(entries) ?? entries

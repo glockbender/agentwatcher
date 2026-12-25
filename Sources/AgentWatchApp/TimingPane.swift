@@ -16,7 +16,9 @@ struct TimingPane: View {
                 title: words.iconHeading, hint: words.iconHint,
                 fields: WidgetTheme.Timing.MenuBar.fields, group: \.menuBar, model: model)
             Section {
-                PageLink(title: "Waiting Beacon", detail: "Size and position") { model.go(.waitingBeacon) }
+                PageLink(
+                    title: SettingsWords.title(of: .waitingBeacon), detail: SettingsWords.waitingBeacon.sizeAndPosition
+                ) { model.go(.waitingBeacon) }
             }
             Section {
             } footer: {

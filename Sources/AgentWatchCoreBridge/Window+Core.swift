@@ -40,6 +40,8 @@ public enum WindowCore {
 
     public struct Constants: Decodable, Equatable {
         public let edgeThickness: Double
+        /// How thick the lit band along an edge is: thinner than the strip it marks.
+        public let highlightThickness: Double
         public let bandDepth: Double
         public let cornerRun: Double
         public let cardRowGap: Double

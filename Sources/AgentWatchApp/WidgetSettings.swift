@@ -50,49 +50,19 @@ enum WidgetSetting: String {
 /// on the background moves it, and once it is resizable one stray drag on an edge
 /// reshapes it. Locking is the only way to make those gestures impossible.
 final class WidgetSettingsStore: PreferenceDefaults {
-    static let offeredClosedSessionRetentions: [ClosedSessionRetention] = [
-        .after(120),
-        .after(600),
-        .manual,
-    ]
+    private static var choices: SettingsWindowCore.Choices { SettingsWords.current.choices }
 
-    /// `nil` is off. Offered rather than free-form because the honest range is narrow: below
-    /// three seconds the reading costs more than the delay it saves, above ten the widget
-    /// stops feeling live.
-    static let offeredTranscriptPollIntervals: [TimeInterval?] = [3, 5, 10, nil]
+    static var offeredClosedSessionRetentions: [ClosedSessionRetention] {
+        choices.retentions.map(ClosedSessionRetention.init(seconds:))
+    }
 
-    /// How much larger or smaller than its tuned size the widget may be drawn.
-    ///
-    /// Both ways round 1, in equal steps. The range started at 1 and went up, on the
-    /// reasoning that every number in `WidgetStyle` was chosen at 1 and drawing below it only
-    /// makes the widget worse; the owner asked for the other half, and a widget that is
-    /// glanced at rather than read is a fair thing to want smaller. So the tuned size is the
-    /// middle of the range now, not its floor.
-    static let minimumScale: CGFloat = 0.5
-    static let maximumScale: CGFloat = 2
-    /// How far apart the stops the slider snaps to are, in percent.
-    ///
-    /// The range was offered in quarter steps first, which moves a quarter of the widget in
-    /// one step: the owner asked for something finer, five percent at the coarsest. Still
-    /// stops rather than a free slider — a slider with hundreds of positions offers sizes
-    /// nobody can tell apart — but close enough together that a person settles on a size
-    /// instead of choosing between the two either side of the one they wanted.
-    static let scaleStepPercent = 5
-    /// Every size on offer, the floor to the ceiling in `scaleStepPercent` steps.
-    ///
-    /// Counted in whole percents rather than by adding 0.05 repeatedly, because 0.05 is not a
-    /// number a `Double` holds exactly and the last stop has to be `maximumScale` itself: it
-    /// is where the slider ends, and a stop a hair short of it would be a size the widget can
-    /// be set to and the list does not name.
-    ///
-    /// The quarter steps carried a second argument — that a quarter of a tuned number is
-    /// still a whole point. It was never load-bearing: `WidgetStyle.points` rounds every
-    /// scaled number anyway, which is what actually keeps a label off a half point.
-    static let offeredScales: [CGFloat] = stride(
-        from: Int((minimumScale * 100).rounded()),
-        through: Int((maximumScale * 100).rounded()),
-        by: scaleStepPercent
-    ).map { CGFloat($0) / 100 }
+    /// `nil` is off.
+    static var offeredTranscriptPollIntervals: [TimeInterval?] { choices.transcriptIntervals }
+
+    /// Every size the widget may be drawn at, the smallest first.
+    static let offeredScales = choices.scales.map { CGFloat($0) }
+    static let minimumScale = offeredScales.first ?? 1
+    static let maximumScale = offeredScales.last ?? 1
 
     /// What a fresh install hides and shows the widget with — `⌥⌘W`.
     ///
@@ -119,10 +89,8 @@ final class WidgetSettingsStore: PreferenceDefaults {
         static let listsSessionsInMenu = "listsSessionsInMenu"
     }
 
-    /// Three is the fewest that still reads as a list under the trackpad. Twenty lines are
-    /// 440 points, which a laptop's screen holds together with the rest of the menu; a menu
-    /// taller than its screen scrolls as a whole, and the list inside it would scroll twice.
-    static let menuSessionsBeforeScrollingRange = 3...20
+    /// How many lines the menu may list before it scrolls.
+    static var menuSessionsBeforeScrollingRange: ClosedRange<Int> { choices.menuSessions }
 
     private let reading: SettingsReading
 

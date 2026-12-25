@@ -51,16 +51,83 @@ public enum CatalogCore {
         private enum CodingKeys: String, CodingKey { case kind, commonDirectory }
     }
 
-    /// The identifiers of the chats `scope`, the filter named `filter` and `search` leave at
-    /// `now`, in the order the window lists them.
-    public static func visibleIDs(
+    /// A chat as the window lists it.
+    public struct Row: Decodable, Equatable, Sendable {
+        public let id: String
+        public let title: String
+        /// The line under the name.
+        public let detail: String
+    }
+
+    /// What the window keeps of the app's sessions, by identifier.
+    public struct Update: Decodable, Equatable, Sendable {
+        /// The chats it may list, in the order it looks them up.
+        public let candidates: [String]
+        /// The sessions its usage page counts.
+        public let profileSessions: [String]
+        /// Whether the chats must be found on disk again.
+        public let reread: Bool
+    }
+
+    /// The sidebar's projects, each by its shared Git folder.
+    public struct Sidebar: Decodable, Equatable, Sendable {
+        public let projects: [String]
+        public let hasUnknown: Bool
+
+        public init(projects: [String], hasUnknown: Bool) {
+            self.projects = projects
+            self.hasUnknown = hasUnknown
+        }
+    }
+
+    /// The words of the window, of the waiting chats' list and of the beacon.
+    public struct Words: Decodable, Equatable, Sendable {
+        public let windowTitle: String
+        public let recent: String
+        public let usageProfiles: String
+        public let projects: String
+        public let unknownProject: String
+        public let searchPrompt: String
+        public let reading: String
+        public let note: String
+        public let chatGone: String
+        public let noMatch: String
+        public let nothingWaiting: String
+        public let unavailable: String
+        public let resetBeacon: String
+        public let nothingToReset: String
+        public let beaconSettings: String
+    }
+
+    public static let words: Words = RustCore.require(
+        Asked(rule: Plain(rule: "words")), answering: Words.self)
+
+    /// What `sessions` mean to a window that lists `previous`.
+    public static func update(
+        previous: [SessionSnapshot], sessions: [SessionSnapshot], sourceChanged: Bool, refresh: Bool
+    ) -> Update? {
+        RustCore.ask(
+            Asked(
+                rule: UpdateRule(
+                    previous: previous, sessions: sessions, sourceChanged: sourceChanged, refresh: refresh)),
+            answering: Update.self)
+    }
+
+    /// The sidebar for the listed chats' working copies, `nil` for a chat of none.
+    public static func sidebar(of copies: [Copy?]) -> Sidebar? {
+        RustCore.ask(Asked(rule: SidebarRule(copies: copies)), answering: Sidebar.self)
+    }
+
+    /// The chats `scope`, the filter named `filter` and `search` leave at `now`, in the order the
+    /// window lists them.
+    public static func visible(
         of entries: [Entry], scope: Scope, filter: String, search: String, now: Date
-    ) -> [String]? {
+    ) -> [Row]? {
         RustCore.ask(
             Visible(
                 entries: entries, scope: scope, filter: filter, search: search,
                 now: now.timeIntervalSinceReferenceDate),
-            answering: [String].self)
+            answering: [Row].self)
     }
 
     /// The page `link` names, as the core names it (`projects`, `waiting`, `settings`); the
@@ -68,6 +135,28 @@ public enum CatalogCore {
     public static func destination(of link: String, development: Bool) -> String?? {
         RustCore.ask(Destination(link: link, development: development), answering: DestinationAnswer.self)
             .map(\.destination)
+    }
+
+    private struct Asked<Rule: Encodable>: Encodable {
+        let op = "catalogRule"
+        let rule: Rule
+    }
+
+    private struct Plain: Encodable {
+        let rule: String
+    }
+
+    private struct UpdateRule: Encodable {
+        let rule = "update"
+        let previous: [SessionSnapshot]
+        let sessions: [SessionSnapshot]
+        let sourceChanged: Bool
+        let refresh: Bool
+    }
+
+    private struct SidebarRule: Encodable {
+        let rule = "sidebar"
+        let copies: [Copy?]
     }
 
     private struct Visible: Encodable {

@@ -57,6 +57,16 @@ final class SettingsWordsRulesTests: XCTestCase {
             XCTAssertFalse(block.settingsTitle.isEmpty, block.rawValue)
             XCTAssertFalse(block.settingsExplanation.isEmpty, block.rawValue)
         }
+        for phase in SessionPhase.allCases {
+            XCTAssertFalse(phase.settingsName.isEmpty, phase.rawValue)
+            XCTAssertFalse(phase.explanation.isEmpty, phase.rawValue)
+        }
+        for fault in MonitoringFault.allCases { XCTAssertFalse(fault.summary.isEmpty, fault.rawValue) }
+        for kind in ActivityKind.allCases { XCTAssertNotNil(words.activities[kind.rawValue], kind.rawValue) }
+        for source in AgentSource.allCases {
+            XCTAssertNotNil(words.agents[source.rawValue], source.rawValue)
+        }
+        XCTAssertEqual(words.iconStyles.map(\.name), MenuBarIconStyle.allCases.map(\.rawValue))
         XCTAssertEqual(SettingsWords.scopeTitle(.allModes), "All modes")
         XCTAssertEqual(SettingsWords.scopeTitle(.fullScreenOnly), "Full screen only")
         XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: true), "Top right")

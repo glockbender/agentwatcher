@@ -274,6 +274,7 @@ fn beacon_screens(waiting_count: usize, enabled: bool, scope: &str) -> Option<Va
 fn constants(corner_radius: f64) -> Value {
     json!({
         "edgeThickness": widget_frame::EDGE_THICKNESS,
+        "highlightThickness": widget_frame::HIGHLIGHT_THICKNESS,
         "bandDepth": widget_frame::band_depth(corner_radius),
         "cornerRun": widget_frame::CORNER_RUN,
         "cardRowGap": widget_frame::CARD_ROW_GAP,

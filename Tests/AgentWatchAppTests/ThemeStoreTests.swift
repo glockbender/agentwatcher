@@ -23,7 +23,7 @@ final class ThemeStoreTests: XCTestCase {
         let sparse = try XCTUnwrap(store.themes.first { $0.name == "Sparse" })
         XCTAssertEqual(sparse.dark.widgetBackground.color.srgbHex, "#112233")
         XCTAssertEqual(sparse.light, WidgetTheme.standard.light, "an empty look is the built-in light one")
-        XCTAssertTrue(sparse.dark.lampScheme.isDefault)
+        XCTAssertEqual(sparse.dark.lampScheme, LampScheme())
         XCTAssertEqual(
             sparse.dark.accent(for: .working, phases: [:]).srgbHex,
             NSColor(hex: try XCTUnwrap(WidgetTheme.attention[SessionAttention.working.rawValue]))?.srgbHex

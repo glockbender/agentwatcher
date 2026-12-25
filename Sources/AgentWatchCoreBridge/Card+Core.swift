@@ -116,6 +116,25 @@ public enum CardCore {
         )?.map { $0?.map(\.piece) }
     }
 
+    /// The menu's line for every account's limits, in the order the core lists them.
+    public struct MenuLine: Equatable, Sendable {
+        /// The short forms, for the line itself.
+        public let title: [Piece]
+        /// The full forms, one under another.
+        public let tooltip: [Piece]
+    }
+
+    /// `nil` when there is no line to show.
+    public static func menuUsageLine(_ limits: [AgentUsageLimits], now: Date) -> MenuLine? {
+        guard !limits.isEmpty,
+            let form =
+                RustCore.ask(
+                    MenuUsage(limits: limits, now: now.timeIntervalSinceReferenceDate),
+                    answering: MenuLineForm?.self) ?? nil
+        else { return nil }
+        return MenuLine(title: form.title.map(\.piece), tooltip: form.tooltip.map(\.piece))
+    }
+
     /// When the short form of any of these lines next says something else with no new figure:
     /// a window starts again, or its figure grows as old as the window is long. `nil` when none
     /// ever will.
@@ -273,6 +292,17 @@ public enum CardCore {
         let op = "usageLines"
         let limits: [AgentUsageLimits]
         let compactAt: TimeInterval?
+    }
+
+    private struct MenuUsage: Encodable {
+        let op = "menuUsageLine"
+        let limits: [AgentUsageLimits]
+        let now: TimeInterval
+    }
+
+    private struct MenuLineForm: Decodable {
+        let title: [PieceForm]
+        let tooltip: [PieceForm]
     }
 
     private struct Change: Encodable {

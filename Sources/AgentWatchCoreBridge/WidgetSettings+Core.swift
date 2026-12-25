@@ -178,11 +178,86 @@ public enum WidgetSettingsCore {
             answering: String.self)
     }
 
-    private struct Envelope: Encodable {
-        let op = "widgetSettingRule"
-        let rule: Rule
+    // MARK: - The widget's place and size
 
-        init(_ rule: Rule) {
+    /// Where the widget was left and how large it is.
+    public struct Frame: Decodable, Equatable, Sendable {
+        public struct Origin: Decodable, Equatable, Sendable {
+            public let x, y: Double
+        }
+
+        public struct Size: Codable, Equatable, Sendable {
+            public let width, height: Double
+
+            public init(width: Double, height: Double) {
+                self.width = width
+                self.height = height
+            }
+        }
+
+        public let origin: Origin?
+        public let size: Size
+        public let sizeFollowsSessions: Bool
+    }
+
+    public enum FrameChange: Encodable, Sendable {
+        case origin(x: Double, y: Double)
+        /// A size chosen by hand, which also ends the following of the session count.
+        case size(Frame.Size, minimum: Frame.Size)
+        case reset
+
+        private enum CodingKeys: String, CodingKey { case kind, x, y, size, minimum }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            switch self {
+            case let .origin(x, y):
+                try container.encode("origin", forKey: .kind)
+                try container.encode(x, forKey: .x)
+                try container.encode(y, forKey: .y)
+            case let .size(size, minimum):
+                try container.encode("size", forKey: .kind)
+                try container.encode(size, forKey: .size)
+                try container.encode(minimum, forKey: .minimum)
+            case .reset:
+                try container.encode("reset", forKey: .kind)
+            }
+        }
+    }
+
+    /// What seeding writes for the size and whether it follows the sessions, which an older file
+    /// without that key already says by holding a size or none.
+    public static func frameDefaults(settings: [String: JSONValue]) -> [String: JSONValue]? {
+        RustCore.ask(
+            Envelope(Rule(rule: "frameDefaults", settings: settings)), answering: [String: JSONValue].self)
+    }
+
+    public static func frame(settings: [String: JSONValue], minimum: Frame.Size) -> Frame? {
+        RustCore.ask(
+            Envelope(Rule(rule: "frame", settings: settings, minimum: minimum)), answering: Frame.self)
+    }
+
+    /// What a file with no keys means.
+    public static func freshFrame(minimum: Frame.Size) -> Frame {
+        RustCore.require(Envelope(Rule(rule: "frame", settings: [:], minimum: minimum)), answering: Frame.self)
+    }
+
+    /// Every key the change writes.
+    public static func writes(_ change: FrameChange) -> [String: JSONValue]? {
+        RustCore.ask(
+            Envelope(FrameWrites(change: change)), answering: [String: JSONValue].self)
+    }
+
+    private struct FrameWrites: Encodable {
+        let rule = "frameWrites"
+        let change: FrameChange
+    }
+
+    private struct Envelope<Question: Encodable>: Encodable {
+        let op = "widgetSettingRule"
+        let rule: Question
+
+        init(_ rule: Question) {
             self.rule = rule
         }
     }
@@ -197,5 +272,6 @@ public enum WidgetSettingsCore {
         var fileName: String?
         var at: Date?
         var id: [UInt8]?
+        var minimum: Frame.Size?
     }
 }

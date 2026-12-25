@@ -443,7 +443,7 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertNil(early.first?.fault, "a session this young has no file yet, and that is normal")
 
         // Past the grace, and past the back-off that keeps a hopeless scan off every tick.
-        clock = start + TranscriptWatcher.locateGrace + TranscriptWatcher.locateRetryInterval
+        clock = start + 30 + 60
         let late = try await poll(watcher)
 
         XCTAssertEqual(late.first?.fault, .transcriptNotFound)
@@ -552,7 +552,7 @@ final class TranscriptWatcherTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: transcriptURL.path)
         await pollExpectingNothing(watcher)
 
-        clock = start + TranscriptWatcher.locateRetryInterval
+        clock = start + 60
         let recovered = try await poll(watcher)
         XCTAssertNil(recovered.first?.fault, "the minute is up and the file reads again")
     }

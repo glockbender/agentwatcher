@@ -8,6 +8,8 @@
 
 use std::collections::VecDeque;
 
+use serde::{Deserialize, Serialize};
+
 use crate::event::EventEnvelope;
 use crate::wire::{HookIngressRequest, control};
 
@@ -38,7 +40,7 @@ pub const REJECTED_MALFORMED: &str = "Rejected malformed local hook event";
 /// What the log says about a request that became no event.
 pub const REJECTED_UNSUPPORTED: &str = "Rejected unsupported local hook event";
 
-/// The Diagnostics page's one row, as Swift's `DiagnosticsPane` words it: its title, its button
+/// The settings' row about the log: its title, its button
 /// while the log's window is away and while it is open, and the note under it.
 pub const ROW_TITLE: &str = "Event log";
 pub const SHOW_TITLE: &str = "Show Event Log";
@@ -139,8 +141,8 @@ pub struct StoredLog {
 /// start at the beginning of the file — may start inside a line or a character, so everything
 /// up to its first line feed is dropped.
 ///
-/// Read as the Swift app reads it: invalid UTF-8 becomes U+FFFD, a line ends at a line feed —
-/// but not at one after a carriage return, which Swift reads as one character with it — and an
+/// Invalid UTF-8 becomes U+FFFD, a line ends at a line feed —
+/// but not at one after a carriage return, which the Mac app reads as one character with it — and an
 /// empty line is no entry.
 pub fn stored_entries(tail: &[u8], cut: bool) -> StoredLog {
     let bytes = if cut {
@@ -188,21 +190,83 @@ pub enum DiskStep {
 
 /// Whether `line` may be added to a file of `size` bytes without passing the cap.
 pub fn fits(size: u64, line: &str) -> bool {
-    size.saturating_add(line.len() as u64) <= MAXIMUM_FILE_BYTE_COUNT as u64
+    has_room(size, line.len() as u64)
+}
+
+/// Whether a file of `size` bytes may grow by `bytes` without passing the cap.
+pub fn has_room(size: u64, bytes: u64) -> bool {
+    size.saturating_add(bytes) <= MAXIMUM_FILE_BYTE_COUNT as u64
+}
+
+/// What to do with the file when an entry arrives, for whoever keeps the entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FileStep {
+    Nothing,
+    Append,
+    Rewrite,
+}
+
+/// What the file is known to hold, and whether it waits after a rewrite that failed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCount {
+    pub lines_on_disk: usize,
+    /// Entries still to come before a failed rewrite is tried again, or `None` when the last
+    /// one worked. Without it a disk that refuses the rewrite — full, or read-only — had the
+    /// whole log written out again for every event, each time for nothing.
+    #[serde(default)]
+    entries_before_retry: Option<usize>,
+}
+
+impl FileCount {
+    pub fn opened(lines_on_disk: usize) -> Self {
+        Self {
+            lines_on_disk,
+            entries_before_retry: None,
+        }
+    }
+
+    /// An entry arrived: what the file needs.
+    pub fn next_step(&mut self) -> FileStep {
+        if let Some(waiting) = self.entries_before_retry.filter(|waiting| *waiting > 0) {
+            // Nothing reaches the disk meanwhile: an append would be the growth the failed
+            // rewrite was meant to stop. The window still has every entry.
+            self.entries_before_retry = Some(waiting - 1);
+            return FileStep::Nothing;
+        }
+        if self.lines_on_disk < MAXIMUM_LINES_ON_DISK {
+            FileStep::Append
+        } else {
+            FileStep::Rewrite
+        }
+    }
+
+    /// The entry got to the end of the file.
+    pub fn appended(&mut self) {
+        self.lines_on_disk += 1;
+    }
+
+    /// The rewrite with `entries` lines went through, or it did not. A failed one keeps the old
+    /// count, so it cannot open an allowance to append, and waits as many entries as a working
+    /// log waits between two rewrites before it is tried again.
+    pub fn rewritten(&mut self, succeeded: bool, entries: usize) {
+        if succeeded {
+            *self = Self::opened(entries);
+        } else {
+            self.entries_before_retry = Some(MAXIMUM_ENTRY_COUNT);
+        }
+    }
 }
 
 /// The window's entries and what the file is known to hold.
 ///
-/// Only a log with a file has one of these: without a file the Swift app keeps no entries at
-/// all, so the caller adds nothing.
+/// Only a log with a file has one of these: without a file no entries are kept at all, so the
+/// caller adds nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EventLog {
     entries: VecDeque<String>,
-    lines_on_disk: usize,
-    /// Entries still to come before a failed rewrite is tried again, or `None` when the last
-    /// one worked. Without it a disk that refuses the rewrite — full, or read-only — had the
-    /// whole log written out again for every event, each time for nothing.
-    entries_before_retry: Option<usize>,
+    file: FileCount,
 }
 
 impl EventLog {
@@ -213,8 +277,7 @@ impl EventLog {
         let skipped = lines_on_disk.saturating_sub(MAXIMUM_ENTRY_COUNT);
         let log = Self {
             entries: stored.entries.into_iter().skip(skipped).collect(),
-            lines_on_disk,
-            entries_before_retry: None,
+            file: FileCount::opened(lines_on_disk),
         };
         let rewrite = stored.needs_rewrite.then(|| log.contents());
         (log, rewrite)
@@ -227,7 +290,7 @@ impl EventLog {
 
     /// How many lines the file is known to hold.
     pub fn stored_line_count(&self) -> usize {
-        self.lines_on_disk
+        self.file.lines_on_disk
     }
 
     /// Adds `entry`, bounded, and says what the file needs.
@@ -237,16 +300,10 @@ impl EventLog {
         while self.entries.len() > MAXIMUM_ENTRY_COUNT {
             self.entries.pop_front();
         }
-        if let Some(waiting) = self.entries_before_retry.filter(|waiting| *waiting > 0) {
-            // Nothing reaches the disk meanwhile: an append would be the growth the failed
-            // rewrite was meant to stop. The window still has every entry.
-            self.entries_before_retry = Some(waiting - 1);
-            return DiskStep::Nothing;
-        }
-        if self.lines_on_disk < MAXIMUM_LINES_ON_DISK {
-            DiskStep::Append(format!("{entry}\n"))
-        } else {
-            DiskStep::Rewrite(self.contents())
+        match self.file.next_step() {
+            FileStep::Nothing => DiskStep::Nothing,
+            FileStep::Append => DiskStep::Append(format!("{entry}\n")),
+            FileStep::Rewrite => DiskStep::Rewrite(self.contents()),
         }
     }
 
@@ -254,23 +311,16 @@ impl EventLog {
     /// rewritten, which also brings back a file somebody deleted, and this is what goes in it.
     pub fn appended(&mut self, succeeded: bool) -> Option<String> {
         if succeeded {
-            self.lines_on_disk += 1;
+            self.file.appended();
             None
         } else {
             Some(self.contents())
         }
     }
 
-    /// The rewrite went through, or it did not. A failed one keeps the old count, so it cannot
-    /// open an allowance to append, and waits as many entries as a working log waits between
-    /// two rewrites before it is tried again.
+    /// The rewrite went through, or it did not (`FileCount::rewritten`).
     pub fn rewritten(&mut self, succeeded: bool) {
-        if succeeded {
-            self.lines_on_disk = self.entries.len();
-            self.entries_before_retry = None;
-        } else {
-            self.entries_before_retry = Some(MAXIMUM_ENTRY_COUNT);
-        }
+        self.file.rewritten(succeeded, self.entries.len());
     }
 
     fn contents(&self) -> String {

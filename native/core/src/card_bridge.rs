@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::engine_bridge::{Limits, moment};
 use crate::memory_files::{SessionRecord, file_seconds};
+use crate::menu::usage_line;
 use crate::resource_bridge::SessionCost;
 use crate::row_bridge::{Figure, Template};
 use crate::session_reach::{AgentEnding, SessionReach};
@@ -253,6 +254,19 @@ pub(crate) fn usage_lines(limits: Vec<Value>, compact_at: Option<Moment>) -> Val
                     })
             })
             .collect(),
+    )
+}
+
+/// The menu's line for every account's limits (`menu::usage_line`), its two texts as pieces, or
+/// `null` when there is none. Limits this core cannot read are left out.
+pub(crate) fn menu_usage_line(limits: Vec<Value>, now: Moment) -> Value {
+    let limits: Vec<_> = limits
+        .into_iter()
+        .filter_map(|limits| Limits::deserialize(&limits).ok().and_then(Limits::limits))
+        .collect();
+    usage_line(&limits, now, &clock_mark).map_or(
+        Value::Null,
+        |line| json!({ "title": pieces(&line.title), "tooltip": pieces(&line.tooltip) }),
     )
 }
 

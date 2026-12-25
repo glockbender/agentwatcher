@@ -163,9 +163,9 @@ final class CatalogFixtureTests: XCTestCase {
                 Self.searches.map { search in
                     Visible(
                         scope: scope.core, filter: filter.rawValue, search: search,
-                        ids: ProjectBrowserCatalog.visible(
-                            entries, scope: scope, filter: filter, search: search, now: Self.now
-                        ).map(\.id))
+                        ids: (ProjectBrowserCatalog.visible(
+                            entries, scope: scope, filter: filter, search: search, now: Self.now) ?? [])
+                            .map(\.id))
                 }
             }
         }
@@ -178,13 +178,15 @@ final class CatalogFixtureTests: XCTestCase {
                 }
             }
         }
+        let update = try XCTUnwrap(
+            CatalogCore.update(previous: [], sessions: sessions, sourceChanged: false, refresh: false))
         let recording = Recording(
             now: Self.now.timeIntervalSinceReferenceDate,
             sessions: sessions,
             entries: entries.map { Entry(id: $0.id, copy: $0.core.copy) },
             visible: visible,
-            candidates: sessions.filter(ProjectSessionLookup.isCandidate).map(\.id).sorted(),
-            profileSessions: ProjectBrowserModel.profileSessions(of: sessions).map(\.id),
+            candidates: update.candidates,
+            profileSessions: update.profileSessions,
             destinations: destinations)
         return try FixtureFile.encoder().encode(recording)
     }
@@ -198,9 +200,9 @@ final class CatalogFixtureTests: XCTestCase {
         let entries = Self.entries(Self.sessions())
         XCTAssertEqual(
             try XCTUnwrap(
-                CatalogCore.visibleIDs(
+                CatalogCore.visible(
                     of: entries.map(\.core), scope: .recent, filter: "All", search: "", now: Self.now)
-            ).count, ProjectBrowserCatalog.recentLimit)
+            ).count, 20)
         XCTAssertEqual(CatalogCore.destination(of: "agentwatch://waiting", development: false), .some("waiting"))
         XCTAssertEqual(CatalogCore.destination(of: "agentwatch://waiting", development: true), .some(nil))
     }
@@ -216,13 +218,13 @@ final class CatalogFixtureTests: XCTestCase {
             _ filter: ProjectBrowserFilter, search: String = "", scope: ProjectBrowserScope = .recent,
             entries listed: [ProjectBrowserEntry]? = nil, after seconds: TimeInterval = 0
         ) -> Int {
-            _ = answer.entries(
+            _ = answer.rows(
                 for: VisibleCatalogAnswer.Question(
                     entries: listed ?? entries, scope: scope, filter: filter, search: search,
                     now: Self.now.addingTimeInterval(seconds)),
                 listing: { entries, _, _, _, now in
                     moments.append(now)
-                    return entries
+                    return entries.map { ProjectBrowserRow(entry: $0, title: "", detail: "") }
                 })
             return answer.asked
         }

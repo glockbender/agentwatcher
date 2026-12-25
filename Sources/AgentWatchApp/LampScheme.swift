@@ -118,14 +118,4 @@ struct LampScheme: Equatable {
     mutating func setColor(_ color: NSColor, for phase: SessionPhase) {
         styles[phase]?.color = color
     }
-
-    var isDefault: Bool {
-        SessionPhase.allCases.allSatisfy { phase in
-            let style = style(for: phase)
-            let fallback = phase.defaultLampStyle
-            return style.motion == fallback.motion && style.color.srgbHex == fallback.color.srgbHex
-                && style.gradientColor.srgbHex == fallback.gradientColor.srgbHex
-                && style.animationCycle == fallback.animationCycle
-        }
-    }
 }

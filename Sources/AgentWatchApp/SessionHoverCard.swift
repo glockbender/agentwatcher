@@ -95,7 +95,7 @@ final class SessionHoverCard {
     static var appearanceDelay: TimeInterval { ThemeInUse.timing.widget.hoverCardDelay }
     /// How far below the hovered row the card sits. Unscaled, unlike everything else about
     /// the card: it is the distance between two windows, not part of either drawing.
-    static let rowGap: CGFloat = 4
+    static let rowGap = CGFloat(WindowConstants.current.cardRowGap)
 
     /// The size the card is drawn at, which the widget's own scale decides.
     ///

@@ -10,9 +10,11 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::geometry::{Point, Size};
 use crate::json::JsonValue;
 use crate::ordering::{SessionBlock, SessionOrder};
 use crate::session::SessionAttention;
+use crate::widget_frame;
 use crate::widget_settings::{
     self, ClosedSessionRetention, MenuBarIconStyle, SettingWrite, WaitingBeaconScope,
     WidgetSetting, key,
@@ -44,6 +46,17 @@ pub(crate) enum Rule {
         settings: BTreeMap<String, JsonValue>,
         change: Change,
     },
+    /// What seeding writes for the widget's place and size (`widget_frame::default_values`).
+    FrameDefaults {
+        settings: BTreeMap<String, JsonValue>,
+    },
+    /// Where the widget was left and how large it is, no smaller than `minimum`.
+    Frame {
+        settings: BTreeMap<String, JsonValue>,
+        minimum: SizeForm,
+    },
+    /// What a placement, a size chosen by hand or a reset writes into the file.
+    FrameWrites { change: FrameChange },
     /// The name a file that does not read is kept under (`settings_file::unreadable_file_name`):
     /// the clock and the id are the app's.
     #[serde(rename_all = "camelCase")]
@@ -71,6 +84,17 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             is_development_build,
         } => Some(read(&settings, is_development_build)),
         Rule::Write { settings, change } => write(&settings, change),
+        Rule::FrameDefaults { settings } => Some(json!(widget_frame::default_values(&settings))),
+        Rule::Frame { settings, minimum } => {
+            let size = widget_frame::size(&settings, minimum.size());
+            Some(json!({
+                "origin": widget_frame::saved_origin(&settings)
+                    .map(|origin| json!({ "x": origin.x, "y": origin.y })),
+                "size": { "width": size.width, "height": size.height },
+                "sizeFollowsSessions": widget_frame::size_follows_sessions(&settings),
+            }))
+        }
+        Rule::FrameWrites { change } => Some(change.writes()),
         Rule::UnreadableFileName { file_name, at, id } => {
             Some(json!(crate::settings_file::unreadable_file_name(
                 &file_name,
@@ -78,6 +102,46 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 id
             )?))
         }
+    }
+}
+
+/// A size as the app sends it.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub(crate) struct SizeForm {
+    width: f64,
+    height: f64,
+}
+
+impl SizeForm {
+    const fn size(self) -> Size {
+        Size::new(self.width, self.height)
+    }
+}
+
+/// One change to where the widget stands.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum FrameChange {
+    Origin { x: f64, y: f64 },
+    Size { size: SizeForm, minimum: SizeForm },
+    Reset,
+}
+
+impl FrameChange {
+    /// Every key the change writes, by name.
+    fn writes(self) -> Value {
+        let writes = match self {
+            Self::Origin { x, y } => widget_frame::save_origin(Point::new(x, y)).to_vec(),
+            Self::Size { size, minimum } => {
+                widget_frame::save_size(size.size(), minimum.size()).to_vec()
+            }
+            Self::Reset => widget_frame::reset_size().to_vec(),
+        };
+        let writes: BTreeMap<&str, JsonValue> = writes
+            .into_iter()
+            .map(|write| (write.key, write.value))
+            .collect();
+        json!(writes)
     }
 }
 
@@ -377,6 +441,38 @@ mod tests {
             Some(
                 json!({ "key": "codexFolders", "value": ["/a", "/b"], "announces": "agentFolders" })
             )
+        );
+    }
+
+    #[test]
+    fn the_widgets_frame_is_read_and_written_by_its_keys() {
+        let rule = |rule: Value| ask(&json!({ "op": "widgetSettingRule", "rule": rule })).unwrap();
+        let minimum = json!({ "width": 100.0, "height": 42.0 });
+        let read = |settings: &Value| {
+            rule(json!({ "rule": "frame", "settings": settings, "minimum": minimum }))
+        };
+        assert_eq!(
+            read(&json!({})),
+            json!({ "origin": null, "size": { "width": 340.0, "height": 84.0 },
+                "sizeFollowsSessions": true })
+        );
+        let small = json!({ "width": 150.0, "height": 10.0 });
+        let mut file = rule(json!({ "rule": "frameWrites",
+            "change": { "kind": "size", "size": small, "minimum": minimum } }));
+        let placed = rule(json!({ "rule": "frameWrites",
+            "change": { "kind": "origin", "x": 5.0, "y": 6.0 } }));
+        let keys = file.as_object_mut().unwrap();
+        keys.extend(placed.as_object().unwrap().clone());
+        assert_eq!(keys.len(), 5);
+        assert_eq!(
+            read(&file),
+            json!({ "origin": { "x": 5.0, "y": 6.0 },
+                "size": { "width": 150.0, "height": 42.0 }, "sizeFollowsSessions": false })
+        );
+        let reset = rule(json!({ "rule": "frameWrites", "change": { "kind": "reset" } }));
+        assert_eq!(
+            reset,
+            rule(json!({ "rule": "frameDefaults", "settings": {} }))
         );
     }
 

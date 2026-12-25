@@ -529,31 +529,32 @@ struct ThemesPane: View {
     var body: some View {
         let _ = model.revision
         let custom = model.themes.customThemes
+        let words = SettingsWords.current.yourThemes
         Form {
             Section {
                 if custom.isEmpty {
-                    Text("No themes of your own yet.").foregroundStyle(.secondary)
+                    Text(words.noneYet).foregroundStyle(.secondary)
                 }
                 ForEach(custom, id: \.name) { theme in
                     HStack {
                         Text(theme.name)
                         if theme.name == model.themes.theme.name {
-                            Text("In use").font(.caption).foregroundStyle(.secondary)
+                            Text(words.inUse).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Edit") { model.edit(theme) }
-                        Button("Duplicate") { model.duplicate(theme) }
-                        Button("Export…") { model.export(theme) }
-                        Button("Delete…") { deleting = theme }
+                        Button(words.edit) { model.edit(theme) }
+                        Button(words.duplicate) { model.duplicate(theme) }
+                        Button(words.export) { model.export(theme) }
+                        Button(words.delete) { deleting = theme }
                     }
                 }
             } header: {
-                Text("Your themes")
+                Text(words.title)
             } footer: {
                 SectionButtons(note: model.themeProblem ?? model.themeFolderNote) {
-                    Button("Import…") { model.importTheme() }
-                    Button("New Theme") { model.newTheme() }
-                    Button("Show Theme Folder") { model.showThemeFolder() }
+                    Button(words.import) { model.importTheme() }
+                    Button(words.newTheme) { model.newTheme() }
+                    Button(words.showFolder) { model.showThemeFolder() }
                 }
             }
         }

@@ -1,6 +1,18 @@
 import AgentWatchCoreBridge
 import AppKit
 
+/// The sizes of the widget's edge, its card and the beacon, as the core gives them for this app's
+/// corner radius.
+@MainActor
+enum WindowConstants {
+    static let current: WindowCore.Constants = {
+        guard let constants = WindowCore.constants(cornerRadius: WidgetStyle.windowCornerRadius) else {
+            preconditionFailure("The core has no window constants")
+        }
+        return constants
+    }()
+}
+
 /// Lights up the border strip the pointer is over, so a drag that resizes the widget can be
 /// told from a drag that moves it.
 ///
@@ -21,20 +33,11 @@ import AppKit
 /// another application — which is enough to draw this.
 @MainActor
 final class WidgetEdgeHighlightView: NSView {
-    /// How wide the resize strip is. Matches what the window server itself accepts for a
-    /// resize drag closely enough that the highlight never promises something that then fails.
-    static let edgeThickness: CGFloat = 6
-    /// How thick the lit band is. Thinner than the strip it marks: the strip is a target, the
-    /// band is a hint, and a 6-point slab of colour reads as a border the widget does not have.
-    static let highlightThickness: CGFloat = 3
-    /// How far a corner's highlight runs along each of its two sides. A corner's own zone is
-    /// six points square, which lit on its own looks like a speck rather than a corner.
-    static let cornerRun: CGFloat = 26
-    /// How deep into the widget a band reaches. Wider than the band itself on purpose: the
-    /// band is a stroke along the widget's rounded outline, and at a corner that stroke
-    /// curves inward by the corner radius. A window only as deep as the stroke would cut the
-    /// curve off and leave the corner looking broken in two.
-    static let bandDepth: CGFloat = WidgetStyle.windowCornerRadius + highlightThickness
+    private static let constants = WindowConstants.current
+    static let edgeThickness = CGFloat(constants.edgeThickness)
+    static let highlightThickness = CGFloat(constants.highlightThickness)
+    static let cornerRun = CGFloat(constants.cornerRun)
+    static let bandDepth = CGFloat(constants.bandDepth)
 
     var isResizable = true {
         didSet {

@@ -28,6 +28,66 @@ public enum SettingsWindowCore {
         public let beaconScopes: [String: String]
         /// By the corner's side: `left`, `right`.
         public let corners: [String: String]
+        /// Each phase as a place that sets it up names it, and when it happens.
+        public let phases: [String: Titled]
+        /// Each monitoring fault in three words.
+        public let faults: [String: String]
+        /// One of each kind of work, for the symbol that stands for it.
+        public let activities: [String: String]
+        public let agents: [String: AgentNames]
+        public let iconStyles: [IconStyle]
+        public let choices: Choices
+        public let yourThemes: YourThemes
+        public let shortcut: ShortcutWords
+    }
+
+    /// The Your Themes page's words.
+    public struct YourThemes: Decodable, Equatable, Sendable {
+        public let title: String
+        public let noneYet: String
+        public let inUse: String
+        public let edit: String
+        public let duplicate: String
+        public let export: String
+        public let delete: String
+        public let `import`: String
+        public let newTheme: String
+        public let showFolder: String
+    }
+
+    /// The shortcut group's words, but those that name this system's keys.
+    public struct ShortcutWords: Decodable, Equatable, Sendable {
+        public let title: String
+        public let row: String
+        public let clear: String
+        public let empty: String
+        public let recording: String
+    }
+
+    /// An agent's full name, and its name in one word.
+    public struct AgentNames: Decodable, Equatable, Sendable {
+        public let name: String
+        public let short: String
+    }
+
+    /// A style of the menu bar's icon, in the order they are offered.
+    public struct IconStyle: Decodable, Equatable, Sendable {
+        public let name: String
+        public let title: String
+    }
+
+    /// The values the settings offer, in the order their lists show them.
+    public struct Choices: Decodable, Equatable, Sendable {
+        /// Seconds a closed session stays, `0` until a person dismisses it.
+        public let retentions: [Double]
+        /// Seconds between reads of a transcript, `nil` for never.
+        public let transcriptIntervals: [Double?]
+        public let scales: [Double]
+        let menuSessionsFrom: Int
+        let menuSessionsThrough: Int
+
+        /// How many sessions the menu may list before it scrolls.
+        public var menuSessions: ClosedRange<Int> { menuSessionsFrom...menuSessionsThrough }
     }
 
     public struct Page: Decodable, Equatable, Sendable {
@@ -131,6 +191,21 @@ public enum SettingsWindowCore {
     /// A size on offer as the Appearance page's list names it.
     public static func scaleTitle(_ scale: Double) -> String? {
         ask(Rule(rule: "scaleTitle", scale: scale))
+    }
+
+    /// What happens to a closed session, as the General page's list names it; `0` keeps it.
+    public static func retentionTitle(seconds: Double) -> String? {
+        ask(Rule(rule: "retentionTitle", seconds: seconds))
+    }
+
+    /// How often transcripts may be read, as the General page's list names it; `nil` is never.
+    public static func transcriptIntervalTitle(_ interval: Double?) -> String? {
+        ask(Rule(rule: "transcriptIntervalTitle", interval: interval))
+    }
+
+    /// The General page's line about whether reading is happening at all.
+    public static func transcriptSummary(interval: Double?, isReading: Bool, faulted: Int) -> String? {
+        ask(Rule(rule: "transcriptSummary", interval: interval, isReading: isReading, faulted: max(0, faulted)))
     }
 
     /// The Menu Bar page's stepper line for `count` sessions.
@@ -314,5 +389,9 @@ public enum SettingsWindowCore {
         var shown: [String]?
         var attention: String?
         var scale: Double?
+        var seconds: Double?
+        var interval: Double?
+        var isReading: Bool?
+        var faulted: Int?
     }
 }

@@ -281,16 +281,17 @@ private struct SetupSteps: View {
 
 struct DiagnosticsPane: View {
     @ObservedObject var model: SettingsModel
+    private let words = EventLogCore.words
 
     var body: some View {
         let _ = model.revision
         Form {
             Section {
-                LabeledContent("Event log") {
-                    Button(model.isEventLogVisible ? "Hide Event Log" : "Show Event Log") { model.toggleEventLog() }
+                LabeledContent(words.rowTitle) {
+                    Button(model.isEventLogVisible ? words.hide : words.show) { model.toggleEventLog() }
                 }
             } footer: {
-                Footnote("Every hook event Agent Watch receives, as it arrives.")
+                Footnote(words.rowFootnote)
             }
         }
     }

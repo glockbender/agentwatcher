@@ -40,17 +40,11 @@ final class HUDStatusTextTests: XCTestCase {
 
         XCTAssertEqual(counts.map(\.kind), [.compaction, .advisor, .shell])
         XCTAssertNil(counterText(for: .advisor, count: 1), "a digit that never varies says nothing")
-        XCTAssertEqual(ActivityIcon.name(for: .advisor, count: 1), "asking the advisor")
+        XCTAssertEqual(ActivityIcon.image(for: .advisor)?.accessibilityDescription, "asking the advisor")
     }
 
-    /// Each counter carries its own tooltip, and the number is what raises the question, so
-    /// the number belongs in the answer.
-    func testEachCounterExplainsItselfInWordsAndAgreesWithItsNumber() {
-        XCTAssertEqual(ActivityIcon.name(for: .subagent, count: 1), "1 subagent")
-        XCTAssertEqual(ActivityIcon.name(for: .subagent, count: 3), "3 subagents")
-        XCTAssertEqual(ActivityIcon.name(for: .shell, count: 2), "2 shell commands")
-        XCTAssertEqual(ActivityIcon.name(for: .backgroundTask, count: 1), "1 background task")
-        XCTAssertEqual(ActivityIcon.name(for: .tool, count: 4), "4 tool calls")
+    /// The words with a number are the core's (`activity_name`, `tests/widget_text.rs`).
+    func testACountersSymbolIsNamedForOne() {
         // The symbol beside the number is made from the kind alone, so a screen reader hears it
         // named for one, whatever the number says.
         XCTAssertEqual(ActivityIcon.image(for: .shell)?.accessibilityDescription, "1 shell command")

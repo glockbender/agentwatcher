@@ -182,16 +182,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         usageItem = nil
         machineItem = nil
 
-        if settings.showsUsageLimitsInMenu, let summaryItem {
-            let limits = host.usageLimits.sorted { $0.source.rawValue < $1.source.rawValue }
-            if !limits.isEmpty {
-                let moment = now()
-                let title = widgetUsageTexts(for: limits, compactAt: moment).joined(separator: "  |  ")
-                let item = NSMenuItem.sectionHeader(title: title)
-                item.toolTip = widgetUsageTexts(for: limits).joined(separator: "\n")
-                menu.insertItem(item, at: menu.index(of: summaryItem) + 1)
-                usageItem = item
-            }
+        if settings.showsUsageLimitsInMenu, let summaryItem,
+            let line = menuUsageLine(for: host.usageLimits, now: now())
+        {
+            let item = NSMenuItem.sectionHeader(title: line.title)
+            item.toolTip = line.tooltip
+            menu.insertItem(item, at: menu.index(of: summaryItem) + 1)
+            usageItem = item
         }
         if settings.showsMachineResourcesInMenu, let widgetItem, let machine = host.resourceReport?.machineFigure {
             let line = Self.machineLine(machine)

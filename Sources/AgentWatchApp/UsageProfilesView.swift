@@ -90,7 +90,7 @@ struct UsageProfilesView: View {
                 .font(.caption).foregroundStyle(.secondary)
             List {
                 ForEach(AgentSource.allCases, id: \.self) { source in
-                    Section(source == .claude ? "Claude" : "Codex") {
+                    Section(source.shortName) {
                         ForEach(folders.folders(for: source), id: \.self) { folder in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(folder.path).font(.headline).textSelection(.enabled)

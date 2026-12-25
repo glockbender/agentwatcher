@@ -209,8 +209,8 @@ final class ThemeEditingTests: XCTestCase {
 
         model.editTheme { $0.restoreDefaultLamps() }
 
-        XCTAssertTrue(themes.theme.dark.lampScheme.isDefault)
-        XCTAssertTrue(themes.theme.light.lampScheme.isDefault)
+        XCTAssertEqual(themes.theme.dark.lampScheme, LampScheme())
+        XCTAssertEqual(themes.theme.light.lampScheme, LampScheme())
     }
 
     /// A file dropped into the folder, or a theme in use corrected there, is read when a page

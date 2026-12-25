@@ -48,10 +48,7 @@ enum MenuBarIconStyle: String, CaseIterable {
 
     /// Its name where a person chooses it.
     var name: String {
-        switch self {
-        case .sphere: "Sphere"
-        case .counts: "Counts"
-        }
+        SettingsWords.current.iconStyles.first { $0.name == rawValue }?.title ?? ""
     }
 }
 

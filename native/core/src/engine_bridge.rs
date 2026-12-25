@@ -820,6 +820,16 @@ enum RuleQuery {
     /// One of the rules about where windows stand (`window_bridge`), answered as the rule's value.
     #[serde(rename = "windowRule")]
     Window { rule: window_bridge::Rule },
+    /// The event log's words and how its file is counted (`event_log_bridge`).
+    #[serde(rename = "eventLogRule")]
+    EventLog { rule: event_log_bridge::Rule },
+    /// The rest of the Projects & Recent window, and the words of the waiting chats and their
+    /// beacon (`catalog_bridge`).
+    #[serde(rename = "catalogRule")]
+    Catalog { rule: catalog_bridge::Rule },
+    /// The menu's line for every account's limits, and its tooltip.
+    #[serde(rename = "menuUsageLine")]
+    MenuUsageLine { limits: Vec<Value>, now: f64 },
     /// When the short form of these lines next says something else by itself.
     #[serde(rename = "shortUsageChange")]
     ShortUsageChange {
@@ -835,6 +845,11 @@ impl RuleQuery {
             RuleQuery::ShortUsageChange { limits, now } => {
                 card_bridge::short_usage_change(limits, moment(now)?)
             }
+            RuleQuery::MenuUsageLine { limits, now } => {
+                card_bridge::menu_usage_line(limits, moment(now)?)
+            }
+            RuleQuery::EventLog { rule } => event_log_bridge::answer(&rule),
+            RuleQuery::Catalog { rule } => catalog_bridge::answer(rule)?,
             RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
             RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
             RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
@@ -2472,7 +2487,12 @@ mod tests {
                 ask(
                     &json!({ "op": "catalogVisible", "entries": entries, "scope": case["scope"],
                     "filter": case["filter"], "search": case["search"], "now": recording["now"] })
-                ),
+                )
+                .as_array()
+                .expect("rows")
+                .iter()
+                .map(|row| row["id"].clone())
+                .collect::<Value>(),
                 case["ids"],
                 "{case}"
             );
@@ -2485,6 +2505,44 @@ mod tests {
                 "{case}"
             );
         }
+        let update = ask(
+            &json!({ "op": "catalogRule", "rule": { "rule": "update", "previous": [],
+            "sessions": sessions, "sourceChanged": false, "refresh": false } }),
+        );
+        assert_eq!(update["candidates"], recording["candidates"]);
+        assert_eq!(update["profileSessions"], recording["profileSessions"]);
+        assert_eq!(update["reread"], true);
+        // The same chats again need no reading of the disk.
+        let kept: Vec<&Value> = sessions
+            .iter()
+            .filter(|session| {
+                recording["candidates"]
+                    .as_array()
+                    .expect("candidates")
+                    .contains(&session["id"])
+            })
+            .collect();
+        let mut kept = kept;
+        kept.sort_by_key(|session| session["id"].as_str());
+        let again = |previous: &[&Value], source_changed: bool, refresh: bool| {
+            ask(
+                &json!({ "op": "catalogRule", "rule": { "rule": "update", "previous": previous,
+                "sessions": sessions, "sourceChanged": source_changed, "refresh": refresh } }),
+            )["reread"]
+                .clone()
+        };
+        assert_eq!(again(&kept, false, false), false);
+        assert_eq!(again(&kept, true, false), true);
+        assert_eq!(again(&kept, false, true), true);
+        let copy = |common: &str, project: &str| json!({ "commonDirectory": common, "root": project, "project": project });
+        assert_eq!(
+            ask(
+                &json!({ "op": "catalogRule", "rule": { "rule": "sidebar", "copies": [
+                copy("/w/b/.git", "/w/b"), null, copy("/w/a/.git", "/w/a"),
+                copy("/w/b/.git", "/w/b") ] } })
+            ),
+            json!({ "projects": ["/w/a/.git", "/w/b/.git"], "hasUnknown": true })
+        );
         // A filter this version does not name, and an entry it cannot read, refuse.
         for refused in [
             json!({ "op": "catalogVisible", "entries": [], "scope": { "kind": "recent" },

@@ -76,11 +76,7 @@ struct AppearancePane: View {
 
     private var scale: Binding<CGFloat> {
         Binding(
-            get: {
-                WidgetSettingsStore.offeredScales.min {
-                    abs($0 - model.settings.scale) < abs($1 - model.settings.scale)
-                } ?? 1
-            },
+            get: { model.settings.scale },
             set: { value in model.update { model.settings.setScale(value) } }
         )
     }

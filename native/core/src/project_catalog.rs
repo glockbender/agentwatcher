@@ -160,10 +160,16 @@ pub fn note() -> String {
 /// The projects the sidebar lists: each repository once, by its shared Git folder, in the order
 /// of the projects' paths.
 pub fn projects(entries: &[CatalogEntry]) -> Vec<&GitWorkingCopy> {
+    projects_of(entries.iter().filter_map(|entry| entry.copy.as_ref()))
+}
+
+/// `projects` for the working copies alone.
+pub fn projects_of<'a>(
+    copies: impl IntoIterator<Item = &'a GitWorkingCopy>,
+) -> Vec<&'a GitWorkingCopy> {
     let mut seen = BTreeSet::new();
-    let mut projects: Vec<&GitWorkingCopy> = entries
-        .iter()
-        .filter_map(|entry| entry.copy.as_ref())
+    let mut projects: Vec<&GitWorkingCopy> = copies
+        .into_iter()
         .filter(|copy| seen.insert(copy.common_directory.as_str()))
         .collect();
     projects.sort_by(|left, right| left.project.cmp(&right.project));

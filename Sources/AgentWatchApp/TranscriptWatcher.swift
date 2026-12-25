@@ -66,24 +66,6 @@ struct TranscriptUpdate: Sendable {
 /// are tested without a disk.
 @MainActor
 final class TranscriptWatcher {
-    /// How long a session may go without a transcript before that is reported.
-    ///
-    /// The file appears when the agent writes its first record, which is after the hook that
-    /// announced the session — so a young session with no file is normal, and reporting it
-    /// immediately would flag every session at birth.
-    static let locateGrace: TimeInterval = 30
-    /// How long to wait between attempts once the grace has passed.
-    ///
-    /// Scanning a root costs tens of milliseconds and grows with a person's history. Retrying
-    /// every tick for a session whose file will never appear — the naming convention changed,
-    /// the root moved — would pay that forever, for every session at once.
-    static let locateRetryInterval: TimeInterval = 60
-    /// How long a hook waits before its read, so hooks arriving together cause one.
-    ///
-    /// Not a wait for the file: measured on this project's own transcript, a record is
-    /// already readable before its own hook fires.
-    static let coalesceWindow: TimeInterval = 0.5
-
     private struct ReadJob: Sendable {
         let sessionID: String
         let source: AgentSource

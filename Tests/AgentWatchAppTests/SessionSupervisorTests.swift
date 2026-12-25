@@ -467,7 +467,7 @@ final class SessionSupervisorTests: XCTestCase {
 
         XCTAssertEqual(
             supervisor.nextTranscriptReadAt,
-            clock.addingTimeInterval(TranscriptWatcher.coalesceWindow)
+            clock.addingTimeInterval(0.5)
         )
     }
 

@@ -43,8 +43,8 @@ final class PreferenceSeedingTests: XCTestCase {
 
         seed(owners, into: preferences)
 
-        XCTAssertEqual(preferences.number(forKey: "widgetWidth"), Double(HUDFrameStore.defaultSize.width))
-        XCTAssertEqual(preferences.number(forKey: "widgetHeight"), Double(HUDFrameStore.defaultSize.height))
+        XCTAssertEqual(preferences.number(forKey: "widgetWidth"), 340)
+        XCTAssertEqual(preferences.number(forKey: "widgetHeight"), 84)
         XCTAssertEqual(preferences.flag(forKey: "widgetSizeFollowsSessions"), true)
     }
 

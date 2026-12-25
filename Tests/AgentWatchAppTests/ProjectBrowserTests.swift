@@ -221,7 +221,7 @@ final class ProjectBrowserTests: XCTestCase {
             let filtered = ProjectBrowserCatalog.visible(
                 sessions.map { ProjectBrowserEntry(session: $0, copy: nil) }, scope: .recent, filter: .waiting,
                 search: "", now: now)
-            XCTAssertEqual(Set(filtered.map(\.id)), Set(beacon.rows.map(\.id)))
+            XCTAssertEqual(Set((filtered ?? []).map(\.id)), Set(beacon.rows.map(\.id)))
         }
         XCTAssertEqual(beacon.rows.map(\.id), [reply.id])
     }
@@ -238,9 +238,10 @@ final class ProjectBrowserTests: XCTestCase {
             return ProjectBrowserEntry(session: session, copy: nil)
         }
         func list(_ filter: ProjectBrowserFilter, search: String = "") -> [ProjectBrowserEntry] {
-            ProjectBrowserCatalog.visible(entries, scope: .recent, filter: filter, search: search, now: now)
+            (ProjectBrowserCatalog.visible(entries, scope: .recent, filter: filter, search: search, now: now) ?? [])
+                .map(\.entry)
         }
-        XCTAssertEqual(list(.all).count, ProjectBrowserCatalog.recentLimit)
+        XCTAssertEqual(list(.all).count, 20)
         XCTAssertEqual(list(.all).first?.session.title, "Chat 25")
         XCTAssertEqual(list(.waiting).map(\.id), [entries[0].id])
         XCTAssertEqual(list(.working, search: "CLAUDE").count, 0)
@@ -299,7 +300,8 @@ final class ProjectBrowserTests: XCTestCase {
                     index: index, phase: index == 22 ? .completed : .executing,
                     lastObservedAt: now.addingTimeInterval(Double(index))), copy: nil)
         }
-        let rows = ProjectBrowserCatalog.visible(entries, scope: .unknown, filter: .all, search: "", now: now)
+        let rows = (ProjectBrowserCatalog.visible(entries, scope: .unknown, filter: .all, search: "", now: now) ?? [])
+            .map(\.entry)
         XCTAssertEqual(rows.count, entries.count)
         XCTAssertEqual(rows.last?.id, entries[22].id)
         XCTAssertEqual(rows.first?.id, entries[21].id)

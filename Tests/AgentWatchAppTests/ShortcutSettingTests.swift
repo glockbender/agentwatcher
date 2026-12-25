@@ -35,7 +35,7 @@ final class ShortcutSettingTests: XCTestCase {
         settle()
 
         XCTAssertNil(settings.toggleShortcut)
-        XCTAssertEqual(try recorder(in: window).title, shortcutEmptyButton)
+        XCTAssertEqual(try recorder(in: window).title, SettingsWords.current.shortcut.empty)
     }
 
     /// The control that cannot do its job stays where it is and says why — hiding it would

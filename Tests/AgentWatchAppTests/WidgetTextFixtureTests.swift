@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -246,7 +247,7 @@ final class WidgetTextFixtureTests: XCTestCase {
                     })
             }
             self.parts = parts
-            activityCounts = AgentWatchApp.activityCounts(for: snapshot).map {
+            activityCounts = AgentWatchAppTests.activityCounts(for: snapshot).map {
                 Counted(kind: $0.kind.rawValue, count: $0.count, text: counterText(for: $0.kind, count: $0.count))
             }
             activitiesText = AgentWatchAppTests.activitiesText(for: snapshot)
@@ -446,18 +447,18 @@ final class WidgetTextFixtureTests: XCTestCase {
                 }
             }
             faults = MonitoringFault.allCases.map {
-                Fault(fault: $0.rawValue, text: monitoringFaultText(for: $0), summary: monitoringFaultSummary(for: $0))
+                Fault(fault: $0.rawValue, text: monitoringFaultText(for: $0), summary: $0.summary)
             }
             transcriptIntervals = [nil, 0, 1, 1.9, 5, 60, 90].map {
-                Interval(interval: $0, title: transcriptIntervalTitle(interval: $0))
+                Interval(interval: $0, title: SettingsWords.transcriptIntervalTitle($0))
             }
             transcriptSummaries = [nil, 5].flatMap { interval in
                 [false, true].flatMap { reading in
                     [0, 1, 3].map {
                         Summary(
                             interval: interval, isReading: reading, faulted: $0,
-                            text: transcriptReadingSummary(
-                                interval: interval, isReading: reading, faultedSessionCount: $0))
+                            text: SettingsWindowCore.transcriptSummary(
+                                interval: interval, isReading: reading, faulted: $0) ?? "")
                     }
                 }
             }

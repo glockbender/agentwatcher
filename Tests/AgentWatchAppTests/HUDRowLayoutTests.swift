@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import AppKit
 import XCTest
@@ -185,7 +186,7 @@ final class HUDRowLayoutTests: XCTestCase {
     func testEveryFaultHasWordsAndAShortForm() {
         for fault in MonitoringFault.allCases {
             XCTAssertFalse(monitoringFaultText(for: fault).isEmpty, "\(fault) has nothing to say")
-            XCTAssertFalse(monitoringFaultSummary(for: fault).isEmpty, "\(fault) has no short form")
+            XCTAssertFalse(fault.summary.isEmpty, "\(fault) has no short form")
         }
     }
 
@@ -193,10 +194,10 @@ final class HUDRowLayoutTests: XCTestCase {
     /// each of the four answers has to be a different sentence.
     func testTheTranscriptMenuSaysWhichOfTheFourStatesItIsIn() {
         let summaries = [
-            transcriptReadingSummary(interval: nil, isReading: false, faultedSessionCount: 0),
-            transcriptReadingSummary(interval: 5, isReading: false, faultedSessionCount: 0),
-            transcriptReadingSummary(interval: 5, isReading: true, faultedSessionCount: 0),
-            transcriptReadingSummary(interval: 5, isReading: true, faultedSessionCount: 2),
+            SettingsWindowCore.transcriptSummary(interval: nil, isReading: false, faulted: 0) ?? "",
+            SettingsWindowCore.transcriptSummary(interval: 5, isReading: false, faulted: 0) ?? "",
+            SettingsWindowCore.transcriptSummary(interval: 5, isReading: true, faulted: 0) ?? "",
+            SettingsWindowCore.transcriptSummary(interval: 5, isReading: true, faulted: 2) ?? "",
         ]
 
         XCTAssertEqual(Set(summaries).count, 4, "four states, four answers")
@@ -282,8 +283,8 @@ final class HUDRowLayoutTests: XCTestCase {
     /// The number stopped meaning "how often" when reads began following hooks: it is now a
     /// ceiling on the rate, and a menu that still promised a metronome would be wrong.
     func testTheIntervalMenuPromisesACeilingRatherThanACadence() {
-        XCTAssertEqual(transcriptIntervalTitle(interval: nil), "Off")
-        XCTAssertEqual(transcriptIntervalTitle(interval: 5), "At most every 5 seconds")
+        XCTAssertEqual(SettingsWords.transcriptIntervalTitle(nil), "Off")
+        XCTAssertEqual(SettingsWords.transcriptIntervalTitle(5), "At most every 5 seconds")
     }
 
     /// A transcript reports token counts and never says what they are a fraction of, so the

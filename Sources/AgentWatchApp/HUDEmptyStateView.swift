@@ -1,3 +1,4 @@
+import AgentWatchCore
 import AppKit
 
 /// What the widget shows when no session is running.
@@ -39,7 +40,8 @@ final class HUDEmptyStateView: NSView {
         title.font = style.emptyTitleFont
         title.textColor = background.foregroundColor
 
-        let subtitle = NSTextField(labelWithString: complaint ?? "No active sessions")
+        let subtitle = NSTextField(
+            labelWithString: complaint ?? MenuBarSummaryText.line(for: SessionAttentionCounts(sessions: [])))
         subtitle.font = style.emptySubtitleFont
         // An empty widget that cannot explain itself is the worst state this app has, so when
         // nothing can report to it the line says that instead of the ordinary "no sessions" —
