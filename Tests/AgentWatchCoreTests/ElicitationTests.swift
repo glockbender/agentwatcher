@@ -26,7 +26,7 @@ final class ElicitationTests: XCTestCase {
 
         let answered = try engine.ingest(hook("ElicitationResult"))
         XCTAssertEqual(answered.phase, .executing, "the server's tool runs on with the answer")
-        XCTAssertFalse(answered.isAwaitingAnswer)
+        XCTAssertTrue(answered.unansweredDialogs.isEmpty)
         XCTAssertEqual(answered.activities.map(\.kind), [.tool])
 
         let returned = try engine.ingest(hook("PostToolUse", toolUseID: "mcp-call", tool: "mcp__probe__ask"))
@@ -63,7 +63,7 @@ final class ElicitationTests: XCTestCase {
         let ended = try engine.ingest(hook("Stop"))
 
         XCTAssertEqual(ended.phase, .completed)
-        XCTAssertFalse(ended.isAwaitingAnswer)
+        XCTAssertTrue(ended.unansweredDialogs.isEmpty)
     }
 
     /// Through the ingress, so the payload goes through the redaction the socket applies.

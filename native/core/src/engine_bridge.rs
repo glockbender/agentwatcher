@@ -837,7 +837,7 @@ impl RuleQuery {
             RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
             RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
             RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
-            RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(rule)?,
+            RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(&rule),
             RuleQuery::CodexRecovery { rule } => codex_recovery_bridge::answer(rule)?,
             RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
             RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),

@@ -46,34 +46,3 @@ func shortcutStatusLine(_ status: WidgetShortcutController.Status) -> String {
         "macOS would not take \(shortcut.displayed) (error \(code)). Record a different one."
     }
 }
-
-/// Every sentence the status line can be asked to show, at its longest.
-///
-/// The window measures itself once, when it is built, so the room it leaves the status line has
-/// to be the room the worst case needs. Without this the line was one line tall — and four of
-/// the five sentences are two or more, so clearing the shortcut printed a sentence with its tail
-/// cut off and nothing anywhere said so.
-///
-/// The combination used is the widest one there is: four modifiers and a three-character key.
-@MainActor
-func shortcutEveryStatusLine() -> [String] {
-    guard
-        let widest = WidgetShortcut(
-            keyCode: 109,
-            modifiers: [.control, .option, .shift, .command]
-        )
-    else {
-        // Unreachable — four modifiers and `F10` are a shortcut this type accepts, and a test
-        // says the list really does come back whole. The sentence left here is the tallest one
-        // there is, tied with the `alreadyOurs` line at two lines, so even this would measure
-        // room enough.
-        return [shortcutAcceptedKeys]
-    }
-    return [
-        shortcutAcceptedKeys,
-        shortcutStatusLine(.none),
-        shortcutStatusLine(.active(widest)),
-        shortcutStatusLine(.alreadyOurs(widest)),
-        shortcutStatusLine(.refused(widest, code: -9878)),
-    ]
-}

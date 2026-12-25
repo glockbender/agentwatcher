@@ -164,14 +164,6 @@ final class ResourceFiguresTests: XCTestCase {
         XCTAssertEqual(
             ResourceFormat.spoken(ResourceFigure(footprint: 830 * megabyte, cpuLoad: 0.25)),
             "Agents use 830 MB of memory and 25% CPU")
-        XCTAssertEqual(ResourceFormat.share(3.1, of: 14), "310% of 1400%")
-        let machine = MachineFigure(
-            physical: 48 << 30, used: 38298 * megabyte, swapUsed: 5 << 30, pressure: .warning, cores: 14, load: 3.1,
-            agents: ResourceFigure(footprint: 0, cpuLoad: nil),
-            applications: ResourceFigure(footprint: 0, cpuLoad: nil),
-            agentWatch: nil, leftBehind: ResourceFigure(footprint: 0, cpuLoad: nil),
-            everythingElse: ResourceFigure(footprint: 0, cpuLoad: nil))
-        XCTAssertEqual(ResourceFormat.memoryInUse(machine), "37.4 GB of 48.0 GB · 5.0 GB swap · pressure high")
     }
 
     /// What a session runs is the agent's weight as much as the agent's own process: its
@@ -236,30 +228,9 @@ final class ResourceFiguresTests: XCTestCase {
     func testAFigureLeavesOutWhatThereIsNothingToSayAbout() {
         XCTAssertEqual(ResourceFormat.memory(1023 * megabyte), "1023 MB")
         XCTAssertEqual(ResourceFormat.memory(1024 * megabyte), "1.0 GB")
-        XCTAssertEqual(ResourceFormat.share(3.1, of: nil), "310%")
         XCTAssertEqual(
             ResourceFormat.spoken(ResourceFigure(footprint: 830 * megabyte, cpuLoad: nil)),
             "Agents use 830 MB of memory")
-        XCTAssertEqual(ResourceFormat.memoryInUse(machine(swapUsed: 0, pressure: .normal)), "37.4 GB of 48.0 GB")
-        XCTAssertEqual(ResourceFormat.memoryInUse(machine(swapUsed: 0, pressure: nil)), "37.4 GB of 48.0 GB")
-        XCTAssertEqual(
-            ResourceFormat.memoryInUse(machine(swapUsed: 0, pressure: .critical)),
-            "37.4 GB of 48.0 GB · pressure critical")
-    }
-
-    func testEveryPartOfASessionHasANameACardCanShow() {
-        let names = [ResourcePart.agent, .helper("plata-mcp"), .commands, .finishedCommands, .orphans]
-            .map { ResourceFormat.name(of: $0) }
-
-        XCTAssertEqual(names, ["agent", "plata-mcp", "commands", "finished commands", "left running"])
-    }
-
-    /// A machine with 37.4 of its 48 GB in use.
-    private func machine(swapUsed: UInt64, pressure: MemoryPressure?) -> MachineFigure {
-        let nothing = ResourceFigure(footprint: 0, cpuLoad: nil)
-        return MachineFigure(
-            physical: 48 << 30, used: 38298 * megabyte, swapUsed: swapUsed, pressure: pressure, cores: 14, load: 3.1,
-            agents: nothing, applications: nothing, agentWatch: nil, leftBehind: nothing, everythingElse: nothing)
     }
 
     /// The processor time each had used at one reading, and the machine's busy ticks.

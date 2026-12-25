@@ -235,12 +235,6 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertEqual(pending.attention, .needsPerson)
         watcher.update(sessions: [pending])
         XCTAssertTrue(watcher.isPolling)
-        var oldPermissionWait = pending
-        oldPermissionWait.phase = .waitingForUser
-        XCTAssertEqual(
-            TranscriptWatcher.watchableSessions(
-                [oldPermissionWait], now: start + SessionFreshnessEvaluator.defaultDisconnectAfter + 10
-            ).count, 1)
 
         let answers = #"[{"questionItemId":"[\"request_user_input_async\",\"call_beacon\",0]","answer":"Yes"}]"#
         let block = [
@@ -631,61 +625,6 @@ final class TranscriptWatcherTests: XCTestCase {
 
     // MARK: - When it runs at all
 
-    /// The sessions whose quiet might end without a hook: those claiming work, and the one
-    /// waiting for a person. The wait used to be left out as quiet that explains itself — and
-    /// it does, right up to the moment the person presses Esc on the dialog: measured, that
-    /// writes `[Request interrupted by user for tool use]` into the transcript and fires no
-    /// hook, so a row nobody read stayed at "waiting for approval" for a dialog long gone.
-    func testASessionThatClaimsWorkOrWaitsForAPersonIsWorthReading() {
-        let watchable = TranscriptWatcher.watchableSessions(
-            [
-                testSession(index: 0, phase: .executing, lastObservedAt: start),
-                testSession(index: 1, phase: .planning, lastObservedAt: start),
-                testSession(index: 2, phase: .waitingForChildren, lastObservedAt: start),
-                testSession(index: 3, phase: .idle, lastObservedAt: start),
-                testSession(index: 4, phase: .waitingForUser, lastObservedAt: start),
-                testSession(index: 5, phase: .completed, lastObservedAt: start),
-                testSession(index: 6, phase: .sessionClosed, lastObservedAt: start),
-            ],
-            now: start
-        )
-
-        XCTAssertEqual(watchable.map(\.arrivalIndex), [0, 1, 2, 4])
-    }
-
-    /// A wait has an end of its own: once the row has been silent long enough to offer its
-    /// `×`, the reader stops. Otherwise a dialog left open overnight is a file read every ten
-    /// seconds all night, for a row the person can already clear — and a working session has
-    /// no such bound, because its quiet is the fault being watched for.
-    func testAWaitSilentPastTheDismissThresholdIsNoLongerRead() {
-        let threshold = SessionFreshnessEvaluator.defaultDisconnectAfter
-        let watchable = TranscriptWatcher.watchableSessions(
-            [
-                testSession(index: 0, phase: .waitingForUser, lastObservedAt: start),
-                testSession(index: 1, phase: .waitingForUser, lastObservedAt: start - threshold),
-                testSession(index: 2, phase: .executing, lastObservedAt: start - threshold),
-            ],
-            now: start + 1
-        )
-
-        XCTAssertEqual(watchable.map(\.arrivalIndex), [0, 2])
-    }
-
-    /// A wait seen before 1677, a moment the core does not hold, is read at the core's first
-    /// moment: as long past the dismiss threshold as any, so it is no longer read, and the other
-    /// session in the call is answered for as usual.
-    func testAWaitSeenBeforeTheCoresFirstMomentIsAnOutwaitedOne() {
-        let watchable = TranscriptWatcher.watchableSessions(
-            [
-                testSession(index: 0, phase: .waitingForUser, lastObservedAt: .distantPast),
-                testSession(index: 1, phase: .waitingForUser, lastObservedAt: start - 1),
-            ],
-            now: start
-        )
-
-        XCTAssertEqual(watchable.map(\.arrivalIndex), [1])
-    }
-
     /// The case that was missed: a permission dialog dismissed with Esc. The hooks say
     /// nothing, the transcript says everything, and only a reader that looks at a waiting
     /// session ever sees it.
@@ -852,8 +791,8 @@ final class TranscriptWatcherTests: XCTestCase {
 
         watcher.foldersChanged()
         await oldRead.value
-        let retry = try XCTUnwrap(watcher.readTask)
-        await retry.value
+        // The retry began before the cancelled read's task ended, and may be over by now.
+        await watcher.readTask?.value
 
         XCTAssertNotNil(watcher.transcriptURL(forSessionWithID: row.id))
         XCTAssertEqual(inbox.first?.sessionID, row.id)
@@ -913,8 +852,8 @@ final class TranscriptWatcherTests: XCTestCase {
 
     // MARK: - Catching up a restored session
 
-    /// A session restored from a previous launch is `disconnected`, so `watchableSessions`
-    /// leaves it out and the timer will never read it. Its age would then be whatever the file
+    /// A session restored from a previous launch is `disconnected`, so the recurring reads
+    /// leave it out and the timer will never read it. Its age would then be whatever the file
     /// remembered — the write window plus however long the app was down — printed in orange
     /// under "no signal". One look at the transcript settles it without reading a line of it:
     /// when the file was last written is when the session last did something.

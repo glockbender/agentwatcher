@@ -145,11 +145,11 @@ final class ThemeStoreTests: XCTestCase {
     /// lamps, and only those — waiting for you can stand for needs you, working cannot.
     func testAStateTakesItsColourOnlyFromALampOfItsOwn() throws {
         var look = WidgetTheme.standard.dark
-        look.setLamp(.failed, for: .needsPerson)
+        look.setColourSource(.lamp(.failed), for: .needsPerson)
         XCTAssertEqual(look.accent(for: .needsPerson, phases: [:]), look.lampScheme.style(for: .failed).color)
         XCTAssertEqual(look.ownAccent(for: .needsPerson).srgbHex, "#FF9F0A", "its own colour is kept for later")
 
-        look.setLamp(.executing, for: .needsPerson)
+        look.setColourSource(.lamp(.executing), for: .needsPerson)
         XCTAssertNil(look.lamp(for: .needsPerson, phases: [:]), "a lamp of another state is refused")
 
         // A file may say anything; a phase of another state reads as the state's own colour.
@@ -179,7 +179,7 @@ final class ThemeStoreTests: XCTestCase {
     /// A lead lamp chosen by hand survives the switch being turned on over it.
     func testTurningEverythingToTheLampsKeepsALeadLampChosenBefore() {
         var look = WidgetTheme.standard.dark
-        look.setLamp(.failed, for: .needsPerson)
+        look.setColourSource(.lamp(.failed), for: .needsPerson)
 
         look.setFollowsLamps(true)
 

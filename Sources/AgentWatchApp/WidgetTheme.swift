@@ -381,10 +381,6 @@ extension WidgetTheme.Look {
         decisions(phases).lampFor[attention]
     }
 
-    mutating func setLamp(_ phase: SessionPhase?, for attention: SessionAttention) {
-        setColourSource(phase.map { .lamp($0) } ?? .own, for: attention)
-    }
-
     /// Whether every state shown in the menu bar takes a lamp's colour, and the menu's lines
     /// their own session's lamp: the one switch for a person who wants everything to match.
     var followsLamps: Bool {

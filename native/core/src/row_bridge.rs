@@ -148,8 +148,7 @@ fn json_of(value: &JsonValue) -> Option<Value> {
 /// What one session's row says in words under one template: the text of each part that is a
 /// word, the name a screen reader says, the counters the template asks for and the context.
 ///
-/// Every word part but the name is answered whether or not the template draws it, so that the
-/// app can ask for one part of any session (`rowPartText`) with the same question. The name is
+/// Every word part but the name is answered whether or not the template draws it. The name is
 /// `row_name`'s answer, which is none where the template has no name part.
 fn row_texts(snapshot: &SessionSnapshot, layout: &RowLayout) -> serde_json::Map<String, Value> {
     let parts: serde_json::Map<String, Value> = RowPart::ALL
@@ -397,10 +396,7 @@ pub(crate) fn dismissals(sessions: Vec<Value>, now: Moment) -> Value {
 
 /// `answer` for each session in its own place, `null` where the session cannot be read or
 /// answered.
-pub(crate) fn each_session(
-    sessions: Vec<Value>,
-    answer: impl Fn(&SessionSnapshot) -> Option<Value>,
-) -> Value {
+fn each_session(sessions: Vec<Value>, answer: impl Fn(&SessionSnapshot) -> Option<Value>) -> Value {
     Value::Array(
         sessions
             .into_iter()

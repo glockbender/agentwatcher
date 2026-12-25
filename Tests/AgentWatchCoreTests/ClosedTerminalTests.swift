@@ -18,14 +18,14 @@ final class ClosedTerminalTests: XCTestCase {
         var engine = SessionStateEngine()
         try engine.ingest(terminalEvent(.sessionStarted, at: started))
         let waiting = try engine.ingest(terminalEvent(.userInputRequired, at: started + 5))
-        XCTAssertTrue(waiting.isAwaitingAnswer)
+        XCTAssertFalse(waiting.unansweredDialogs.isEmpty)
 
         let row = try XCTUnwrap(engine.markTerminalClosed(forSessionWithID: waiting.id))
 
         XCTAssertEqual(row.phase, .terminalClosed)
         XCTAssertEqual(row.phase.attention, .needsPerson, "only a person can end what is left")
         // The dialog was on the screen that went away; nobody can answer it now.
-        XCTAssertFalse(row.isAwaitingAnswer)
+        XCTAssertTrue(row.unansweredDialogs.isEmpty)
         // The mark is the app's own finding, not something the session did: the row's age
         // keeps saying how long the session has been silent.
         XCTAssertEqual(row.lastObservedAt, started + 5)
