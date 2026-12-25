@@ -79,12 +79,12 @@ public struct ProjectSessionLookup: Sendable {
         // Without an answer no folder is known, and a cleanup must not be offered.
         guard facts.count == snapshots.count else { return nil }
         let chats = zip(snapshots, facts).filter { $0.1.folderSource == .chat }.map(\.0)
-        let directories = chats.isEmpty ? [:] : locationsByFile(of: chats)
+        let directories = chats.isEmpty ? [:] : locationsByFile(of: chats) ?? [:]
         var folders: Set<URL> = []
         for (session, facts) in zip(snapshots, facts) {
             guard !Task.isCancelled else { return nil }
             switch facts.folderSource {
-            case nil: continue
+            case .nowhere: continue
             case .chat:
                 guard let directory = directories[session.id]?.directory else { return nil }
                 folders.insert(directory.resolvingSymlinksInPath().standardizedFileURL)
@@ -102,15 +102,21 @@ public struct ProjectSessionLookup: Sendable {
     }
 
     public func location(of session: SessionSnapshot) -> ProjectSessionLocation? {
-        locations(of: [session])[session.id]
+        locations(of: [session])?[session.id]
     }
 
-    public func locations(of snapshots: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
-        locationsByFile(of: zip(snapshots, snapshots.facts).filter(\.1.isProjectCandidate).map(\.0))
+    /// `nil` when the core did not say which of these are chats to look for: that is no sign that
+    /// they are gone.
+    public func locations(of snapshots: [SessionSnapshot]) -> [String: ProjectSessionLocation]? {
+        let facts = snapshots.facts
+        guard facts.count == snapshots.count else { return nil }
+        return locationsByFile(of: zip(snapshots, facts).filter(\.1.isProjectCandidate).map(\.0))
     }
 
-    private func locationsByFile(of candidates: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
-        let labelled = Array(zip(candidates, candidates.facts.map(\.transcriptLabel)))
+    private func locationsByFile(of candidates: [SessionSnapshot]) -> [String: ProjectSessionLocation]? {
+        let facts = candidates.facts
+        guard facts.count == candidates.count else { return nil }
+        let labelled = Array(zip(candidates, facts.map(\.transcriptLabel)))
         let labels = Set(labelled.filter { $0.0.source == .codex }.map(\.1))
         let files = TranscriptLocator.uniqueMatches(
             sessionLabels: labels, source: .codex, roots: TranscriptLocator.roots(for: .codex, in: folders))

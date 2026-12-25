@@ -114,11 +114,15 @@ final class WidgetSettingsStore: PreferenceDefaults {
 
     private var values: WidgetSettingsCore.Values { reading.values }
 
-    /// Writes what the core says `change` writes, and announces the setting it names.
-    private func apply(_ change: WidgetSettingsCore.Change) {
-        if let setting = reading.apply(change).announces {
-            onChange?(setting)
+    /// Writes what the core says `change` writes, and announces the setting it names. Answers whether
+    /// the file took it.
+    @discardableResult
+    private func apply(_ change: WidgetSettingsCore.Change) -> Bool {
+        let (_, saved, announces) = reading.apply(change)
+        if let announces {
+            onChange?(announces)
         }
+        return saved
     }
 
     var locksPosition: Bool { values.locksPosition }
@@ -299,7 +303,9 @@ final class WidgetSettingsStore: PreferenceDefaults {
         return [.claude: values.claudeFolders, .codex: values.codexFolders]
     }
 
-    func setExtraFolders(_ paths: [String], for source: AgentSource) {
+    /// Whether the list was saved.
+    @discardableResult
+    func setExtraFolders(_ paths: [String], for source: AgentSource) -> Bool {
         apply(.extraFolders(source: source.rawValue, paths: paths))
     }
 }

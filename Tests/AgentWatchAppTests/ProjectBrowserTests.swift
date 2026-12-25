@@ -81,6 +81,27 @@ final class ProjectBrowserTests: XCTestCase {
         XCTAssertNil(model.message)
     }
 
+    /// A read the core did not answer is no sign that the chats are gone.
+    @MainActor
+    func testAReadWithoutAnAnswerKeepsTheChats() async throws {
+        let folders = AgentFolders(
+            home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let chat = testSession(index: 1, phase: .waitingForUser, clientKind: .desktop, lastObservedAt: now)
+        let location = ProjectSessionLocation(link: URL(string: "claude://resume?session=chat")!, directory: nil)
+        let answers = OSAllocatedUnfairLock(initialState: true)
+        let model = ProjectBrowserModel()
+        defer { model.stop() }
+        model.locateAll = { _, _, _ in answers.withLock { $0 } ? [chat.id: location] : nil }
+        for refresh in [false, true] {
+            answers.withLock { $0 = !refresh }
+            model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false, refresh: refresh)
+            XCTAssertTrue(model.reading)
+            for _ in 0..<1_200 where model.reading { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertFalse(model.reading)
+            XCTAssertEqual(model.entries.map(\.id), [chat.id])
+        }
+    }
+
     /// A click that finds the chat gone drops its row. A reread that looked before the chat went
     /// and answers after the click must not bring the row back.
     @MainActor

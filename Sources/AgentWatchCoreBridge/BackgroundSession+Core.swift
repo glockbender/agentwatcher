@@ -41,19 +41,34 @@ public enum BackgroundSessionCore {
         ask(.attachLine(job: job, folder: folder), AttachLine?.self) ?? nil
     }
 
+    /// Whether some terminal shows a job.
+    public enum Viewing: Equatable, Sendable {
+        case shown(by: Int32)
+        case byNobody
+
+        public var processID: Int32? {
+            switch self {
+            case .shown(let processID): processID
+            case .byNobody: nil
+            }
+        }
+    }
+
     /// The terminal process that shows the job `record` names, among `records`. The core names the
-    /// processes whose start it needs, and each is asked for once.
+    /// processes whose start it needs, and each is asked for once. `nil` is no answer.
     public static func viewer(
         ofRecord record: String?, among records: [String], runningOtherRows: [Int32],
         startedAt: (Int32) -> Date?
-    ) -> Int32? {
+    ) -> Viewing? {
         var started: [Started] = []
         // Each round names processes not asked about before, and there is one to a record at most.
         for _ in 0...records.count {
             let question = Rule.viewer(
                 record: record, records: records, runningOtherRows: runningOtherRows, started: started)
             guard let answer = ask(question, Viewer.self) else { return nil }
-            guard let needs = answer.needs, !needs.isEmpty else { return answer.viewer }
+            guard let needs = answer.needs, !needs.isEmpty else {
+                return answer.viewer.map(Viewing.shown(by:)) ?? .byNobody
+            }
             started += needs.map { Started(processID: $0, at: startedAt($0)) }
         }
         return nil

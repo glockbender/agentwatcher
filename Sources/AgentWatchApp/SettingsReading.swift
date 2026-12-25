@@ -35,19 +35,20 @@ final class SettingsReading {
     }
 
     /// Writes what the core says `change` writes, and answers the setting the write announces.
-    /// A change that writes nothing, or that the core refused, answers `nil`.
+    /// A change that writes nothing, or that the core refused, answers `nil`. `saved` is whether the
+    /// file on the disk took it.
     ///
     /// Nothing is written while the core refuses to read the file: a change to a list — an added
     /// folder, a moved block — is made from the list on screen, which is then a fresh file's and
     /// would replace the person's own.
     @discardableResult
-    func apply(_ change: WidgetSettingsCore.Change) -> (written: Bool, announces: WidgetSetting?) {
+    func apply(_ change: WidgetSettingsCore.Change) -> (written: Bool, saved: Bool, announces: WidgetSetting?) {
         guard read != nil, let answer = WidgetSettingsCore.write(change, settings: preferences.allValues),
             let write = answer
         else {
-            return (false, nil)
+            return (false, false, nil)
         }
-        preferences.set(write.value, forKey: write.key)
-        return (true, write.announces.flatMap(WidgetSetting.init(rawValue:)))
+        let saved = preferences.set(write.value, forKey: write.key)
+        return (true, saved, write.announces.flatMap(WidgetSetting.init(rawValue:)))
     }
 }

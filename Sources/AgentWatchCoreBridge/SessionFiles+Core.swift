@@ -90,11 +90,11 @@ public enum SessionFilesCore {
         ask(Rule(rule: "claudeRecordName", processID: processID))
     }
 
-    /// The process each of these files of the records' folder is about, `nil` for no record; none
-    /// without an answer.
-    public static func claudeRecordProcesses(ofFiles names: [String]) -> [Int32?] {
+    /// The process each of these files of the records' folder is about, `nil` for no record.
+    /// `nil` for them all is no answer.
+    public static func claudeRecordProcesses(ofFiles names: [String]) -> [Int32?]? {
         guard !names.isEmpty else { return [] }
-        return ask(Rule(rule: "claudeRecordProcesses", names: names)) ?? []
+        return ask(Rule(rule: "claudeRecordProcesses", names: names))
     }
 
     /// Which of the records found for one process counts, by its place; `nil` for none.
@@ -116,11 +116,17 @@ public enum SessionFilesCore {
         RustCore.ask(Envelope(rule: rule), answering: Answer?.self) ?? nil
     }
 
-    /// Which of `added` count beside the default folder, by their place; none without an answer.
+    /// Which of `added` count beside the default folder, by their place. Without an answer
+    /// they all do: a folder that is left out takes its hooks and its sessions out of sight.
+    /// The paths go over in one spelling, as `AgentInstallCore.Place` says.
     static func listed(besides defaultPath: String, added: [String]) -> [Int] {
         guard !added.isEmpty else { return [] }
         return RustCore.ask(
-            Envelope(rule: Rule(rule: "listed", default: defaultPath, added: added)), answering: [Int].self) ?? []
+            Envelope(
+                rule: Rule(
+                    rule: "listed", default: defaultPath.precomposedStringWithCanonicalMapping,
+                    added: added.map(\.precomposedStringWithCanonicalMapping))), answering: [Int].self)
+            ?? Array(added.indices)
     }
 
     private static func read<Answer: Decodable>(_ reading: Reading, _ bytes: Data) -> Answer? {

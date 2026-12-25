@@ -26,8 +26,8 @@ public struct SessionFacts: Decodable, Equatable, Sendable {
     public let isAppsOwn: Bool
     /// A person's own chat in a desktop client that can still be opened there.
     public let isProjectCandidate: Bool
-    /// Where its folder is read from; `nil` for a closed session, which uses none.
-    public let folderSource: FolderSource?
+    /// Where its folder is read from.
+    public let folderSource: FolderSource
     /// The label the session's transcript is currently written under.
     public let transcriptLabel: String
 
@@ -37,13 +37,15 @@ public struct SessionFacts: Decodable, Equatable, Sendable {
         case chat
         /// The session's own agent process.
         case process
+        /// A closed session uses none. Named, so that an answer without it is refused.
+        case nowhere
     }
 
     /// What is said of a session the core could not read: nothing.
     static let unknown = SessionFacts(
         attention: .quiet, hostKind: nil, hostProcessID: nil, livingProcessID: nil, rootProcessIDs: [],
         runsInASharedServer: false, ownsOnlyCommands: false, isAppThread: false, isAppsOwn: false,
-        isProjectCandidate: false, folderSource: nil, transcriptLabel: "")
+        isProjectCandidate: false, folderSource: .nowhere, transcriptLabel: "")
 }
 
 extension SessionSnapshot {

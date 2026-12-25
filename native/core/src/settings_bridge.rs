@@ -72,9 +72,30 @@ pub(crate) enum Rule {
     },
 }
 
+/// How deep a settings file may nest, itself counted. The file is read bare, but its values come
+/// back inside a question, two levels down, and a question holds 127: a deeper file would be read
+/// and then never written.
+const MOST_LEVELS: usize = 125;
+
 /// The values the settings file holds, `null` for bytes that are no settings file.
 pub(crate) fn read_file(bytes: &[u8]) -> Value {
-    json!(read_settings(bytes))
+    let settings = read_settings(bytes).filter(|settings| {
+        settings
+            .values()
+            .all(|value| nests_within(value, MOST_LEVELS - 1))
+    });
+    json!(settings)
+}
+
+fn nests_within(value: &JsonValue, levels: usize) -> bool {
+    let Some(inner) = levels.checked_sub(1) else {
+        return !matches!(value, JsonValue::Array(_) | JsonValue::Object(_));
+    };
+    match value {
+        JsonValue::Array(values) => values.iter().all(|value| nests_within(value, inner)),
+        JsonValue::Object(values) => values.values().all(|value| nests_within(value, inner)),
+        _ => true,
+    }
 }
 
 /// `widgetSettingRule`: the rule's answer, or `None` when it refuses.
@@ -380,6 +401,30 @@ mod tests {
     fn write(settings: &Value, change: &Value) -> Option<Value> {
         ask(&json!({ "op": "widgetSettingRule",
             "rule": { "rule": "write", "settings": settings, "change": change } }))
+    }
+
+    #[test]
+    fn a_file_that_is_read_can_be_written_however_deep() {
+        let file = |levels: usize| {
+            format!(
+                "{{\"a\":{}{}}}",
+                "[".repeat(levels - 1),
+                "]".repeat(levels - 1)
+            )
+        };
+        let read = |text: &str| {
+            let answer =
+                crate::engine_bridge::query_about(br#"{"op":"readSettingsFile"}"#, text.as_bytes());
+            serde_json::from_slice::<Value>(&answer.unwrap()).unwrap()["result"].clone()
+        };
+        let settings = read(&file(super::MOST_LEVELS));
+        assert!(settings.is_object());
+        for rule in ["fileText", "defaults", "read"] {
+            let question = json!({ "op": "widgetSettingRule", "rule": {
+                "rule": rule, "settings": settings, "toggleShortcut": "", "isDevelopmentBuild": false } });
+            assert!(ask(&question).is_some(), "{rule}");
+        }
+        assert!(read(&file(super::MOST_LEVELS + 1)).is_null());
     }
 
     #[test]

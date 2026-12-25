@@ -71,7 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             installer: installer,
             heard: heard,
             extraFolders: { [weak self] in self?.settings.extraAgentFolders ?? [:] },
-            setExtraFolders: { [weak self] source, paths in self?.settings.setExtraFolders(paths, for: source) },
+            setExtraFolders: { [weak self] source, paths in
+                self?.settings.setExtraFolders(paths, for: source) ?? false
+            },
             chooseFolder: { [weak self] source in self?.chooseAgentFolder(for: source) }
         )
         coordinator.onLog = { [weak self] message in

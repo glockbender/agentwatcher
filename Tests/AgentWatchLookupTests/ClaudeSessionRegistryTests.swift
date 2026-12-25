@@ -43,7 +43,7 @@ final class ClaudeSessionRegistryTests: XCTestCase {
         try record("other", as: "2.json", in: other)
         try record("left behind", as: "1.json", in: other)
 
-        let found = ClaudeSessionRegistry.records(of: [1, 2], inFolders: [folder, other])
+        let found = try XCTUnwrap(ClaudeSessionRegistry.records(of: [1, 2], inFolders: [folder, other]))
         XCTAssertEqual(found.first, ProcessSearch.Record(processID: 1, text: "default"))
         XCTAssertEqual(Set(found.map(\.text)), ["default", "other", "left behind"])
     }

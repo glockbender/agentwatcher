@@ -68,8 +68,9 @@ public enum AgentInstallCore {
     }
 
     /// Whether a manifest is the one the app writes, which is what lets it take the plugin away.
-    public static func isOurManifest(_ data: Data) -> Bool {
-        RustCore.ask(FileQuestion(reading: Reading(rule: "isOurManifest")), about: data, answering: Bool.self) ?? false
+    /// `nil` is no answer.
+    public static func isOurManifest(_ data: Data) -> Bool? {
+        RustCore.ask(FileQuestion(reading: Reading(rule: "isOurManifest")), about: data, answering: Bool.self)
     }
 
     // MARK: - What is written
@@ -139,18 +140,25 @@ public enum AgentInstallCore {
     }
 
     /// One folder of an agent, links resolved: the folder, what installing puts in it, and the
-    /// profile Git protection's hook is in.
+    /// profile Git protection's hook is in. A volume of macOS takes a "й" written as one character
+    /// and as two for one name, and the core compares bytes, so every path goes over in one spelling.
     public struct Place: Encodable, Equatable, Sendable {
         public let folder, hooks, profile: String
 
         public init(folder: String, hooks: String, profile: String) {
-            (self.folder, self.hooks, self.profile) = (folder, hooks, profile)
+            self.folder = folder.precomposedStringWithCanonicalMapping
+            self.hooks = hooks.precomposedStringWithCanonicalMapping
+            self.profile = profile.precomposedStringWithCanonicalMapping
         }
     }
 
     /// Whether a folder is one of the agent's already. All are canonical paths.
     public static func isListed(_ folder: String, known: [String]) -> Bool? {
-        ask(Rule(rule: "isListed", known: .paths(known), folder: folder), Bool.self)
+        ask(
+            Rule(
+                rule: "isListed", known: .paths(known.map(\.precomposedStringWithCanonicalMapping)),
+                folder: folder.precomposedStringWithCanonicalMapping),
+            Bool.self)
     }
 
     /// What becomes of a file in a folder that leaves the list. `sharedWith` is the place, among
@@ -158,6 +166,10 @@ public enum AgentInstallCore {
     public struct Leaving: Decodable, Equatable, Sendable {
         public let takeOut: Bool
         public let sharedWith: Int?
+
+        public init(takeOut: Bool, sharedWith: Int?) {
+            (self.takeOut, self.sharedWith) = (takeOut, sharedWith)
+        }
     }
 
     public enum Forgetting: Equatable, Sendable {
@@ -170,7 +182,9 @@ public enum AgentInstallCore {
     /// What taking `place` off the list comes to. `known` holds every folder of the agent, the
     /// default one first; `listed` the canonical path of every entry of the list.
     public static func forgetting(_ place: Place, known: [Place], listed: [String]) -> Forgetting? {
-        let rule = Rule(rule: "forgetting", known: .places(known), place: place, listed: listed)
+        let rule = Rule(
+            rule: "forgetting", known: .places(known), place: place,
+            listed: listed.map(\.precomposedStringWithCanonicalMapping))
         guard let answer = ask(rule, ForgettingAnswer.self) else { return nil }
         guard let kept = answer.kept else { return .nothing }
         guard let hooks = answer.hooks, let profile = answer.profile else { return nil }

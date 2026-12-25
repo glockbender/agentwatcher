@@ -252,6 +252,78 @@ final class ToolingCoordinatorTests: XCTestCase {
         }
     }
 
+    /// The core answers by place, and the default folder stands before the listed ones there.
+    func testForgettingOneOfSeveralFoldersKeepsTheOthersInOrder() throws {
+        let (coordinator, home, list) = try makeFolderCoordinator()
+        let folders = ["one", "two", "three"].map { home.appendingPathComponent($0, isDirectory: true) }
+        for folder in folders {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        list.paths[.claude] = folders.map(\.path)
+        coordinator.press(.folderHooks(source: .claude, folder: folders[1].path))
+        try FileManager.default.createSymbolicLink(
+            at: folders[2].appendingPathComponent("skills"),
+            withDestinationURL: folders[1].appendingPathComponent("skills"))
+
+        coordinator.press(.forgetFolder(source: .claude, folder: folders[2].path))
+        XCTAssertEqual(list.paths[.claude], [folders[0].path, folders[1].path])
+        XCTAssertTrue(
+            list.log.contains { $0.contains("also used by \(folders[1].path)") }, list.log.joined(separator: "\n"))
+
+        list.paths[.claude] = folders.map(\.path)
+        coordinator.press(.forgetFolder(source: .claude, folder: folders[1].path))
+        XCTAssertEqual(list.paths[.claude], [folders[0].path, folders[2].path])
+    }
+
+    /// A volume of macOS takes both spellings of "й" for one folder.
+    func testAFolderSpelledTheOtherWayIsTheSameFolder() throws {
+        let (coordinator, home, list) = try makeFolderCoordinator()
+        let composed = home.path + "/мой".precomposedStringWithCanonicalMapping
+        let decomposed = home.path + "/мой".decomposedStringWithCanonicalMapping
+        XCTAssertNotEqual(Array(composed.utf8), Array(decomposed.utf8))
+        try FileManager.default.createDirectory(atPath: composed, withIntermediateDirectories: true)
+        list.paths[.claude] = [composed]
+        list.chosen = URL(fileURLWithPath: decomposed, isDirectory: true)
+
+        coordinator.press(.addFolder(.claude))
+        XCTAssertEqual(list.paths[.claude], [composed])
+
+        let twice = AgentFolders(home: home, extra: [.claude: [composed, decomposed]])
+        XCTAssertEqual(twice.extraFolders(for: .claude).count, 1)
+
+        func place(_ folder: String, sharing hooks: String) -> AgentInstallCore.Place {
+            AgentInstallCore.Place(folder: folder, hooks: hooks, profile: folder + "/settings.json")
+        }
+        guard
+            case .forget(let hooks, _, _) = AgentInstallCore.forgetting(
+                place("/b", sharing: decomposed),
+                known: [
+                    place("/default", sharing: "/default/x"), place("/a", sharing: composed),
+                    place("/b", sharing: decomposed),
+                ],
+                listed: ["/a", "/b"])
+        else { return XCTFail("nothing to forget") }
+        XCTAssertEqual(hooks, AgentInstallCore.Leaving(takeOut: false, sharedWith: 1))
+    }
+
+    /// The log must not say a folder is on the list, or off it, when the list was not saved.
+    func testAListThatWasNotSavedIsSaidToBeNotSaved() throws {
+        let (coordinator, home, list) = try makeFolderCoordinator()
+        let work = home.appendingPathComponent("work", isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        list.canBeSaved = false
+        list.chosen = work
+
+        coordinator.press(.addFolder(.claude))
+        XCTAssertNotNil(coordinator.lastError)
+        XCTAssertFalse(list.log.contains { $0.hasPrefix("Listed") }, list.log.joined(separator: "\n"))
+
+        list.paths[.claude] = [work.path]
+        coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+        XCTAssertNotNil(coordinator.lastError)
+        XCTAssertFalse(list.log.contains { $0.contains("no longer a") }, list.log.joined(separator: "\n"))
+    }
+
     /// A file that does not parse keeps the folder listed only when it may hold Git protection's
     /// hook, which would work again once the file is mended.
     func testAProfileThatDoesNotParseKeepsTheFolderOnlyWithTheGitHookInIt() throws {
@@ -305,6 +377,26 @@ final class ToolingCoordinatorTests: XCTestCase {
             XCTAssertEqual(list.paths[source], [work.path])
             XCTAssertNotNil(coordinator.lastError)
         }
+    }
+
+    /// The same for the app's own hooks: a `skills` folder on a disk that is away may hold them.
+    func testASkillsLinkThatLeadsNowhereKeepsTheFolder() throws {
+        let (coordinator, home, list) = try makeFolderCoordinator()
+        let work = home.appendingPathComponent("work", isDirectory: true)
+        let disk = home.appendingPathComponent("disk", isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: work.appendingPathComponent("skills"), withDestinationURL: disk)
+        list.paths[.claude] = [work.path]
+
+        coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+        XCTAssertEqual(list.paths[.claude], [work.path])
+        XCTAssertNotNil(coordinator.lastError)
+
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+        XCTAssertEqual(list.paths[.claude], [])
+        XCTAssertNil(coordinator.lastError)
     }
 
     /// Git protection goes last: when the other hooks cannot be removed, it is still on.
@@ -395,6 +487,8 @@ final class ToolingCoordinatorTests: XCTestCase {
     /// the open panel.
     private final class FolderList {
         var paths: [AgentSource: [String]] = [:]
+        var canBeSaved = true
+        var log: [String] = []
         var chosen: URL?
         var heard: AgentHeardStore!
         var gitHook: GitHookInstaller!
@@ -417,10 +511,14 @@ final class ToolingCoordinatorTests: XCTestCase {
             sender: SenderLink(directoryURL: support),
             executableURL: executable,
             extraFolders: { list.paths },
-            setExtraFolders: { list.paths[$0] = $1 },
+            setExtraFolders: {
+                if list.canBeSaved { list.paths[$0] = $1 }
+                return list.canBeSaved
+            },
             chooseFolder: { _ in list.chosen },
             gitHook: list.gitHook
         )
+        coordinator.onLog = { list.log.append($0) }
         return (coordinator, home, list)
     }
 

@@ -607,8 +607,9 @@ final class SessionSupervisor {
     private func refreshViewer(
         of snapshot: SessionSnapshot, _ question: SessionStateEngine.ViewerQuestion?
     ) -> SessionSnapshot {
-        guard let question else { return snapshot }
-        let viewer = viewerProcessID(question)
+        // Without an answer the terminal known so far stands.
+        guard let question, let viewing = viewing(question) else { return snapshot }
+        let viewer = viewing.processID
         guard viewer != snapshot.viewerProcessID,
             let updated = engine.setViewer(processID: viewer, forSessionWithID: snapshot.id)
         else {
@@ -692,15 +693,14 @@ final class SessionSupervisor {
     /// person can go back to the original in that same terminal and work on there — the
     /// original speaks for itself, the copy becomes a row of its own — and whether Claude
     /// Code clears `parkedJobId` then is not measured; the record is not what settles it.
-    private func viewerProcessID(_ question: SessionStateEngine.ViewerQuestion) -> Int32? {
+    private func viewing(_ question: SessionStateEngine.ViewerQuestion) -> BackgroundSessionCore.Viewing? {
         guard
-            let ownRecord = ClaudeSessionRegistry.recordURL(
+            let place = ClaudeSessionRegistry.answeredRecord(
                 ofProcess: question.processID, inFolders: agentFolders.folders(for: .claude),
-                startTime: agentProcessStartedAt),
-            let own = try? String(contentsOf: ownRecord, encoding: .utf8)
-        else {
-            return nil
-        }
+                startTime: agentProcessStartedAt)
+        else { return nil }
+        guard case .file(let ownRecord) = place, let own = try? String(contentsOf: ownRecord, encoding: .utf8)
+        else { return .byNobody }
         // The terminal `/bg` was typed in runs under the same Claude folder as the job.
         let sessions = ownRecord.deletingLastPathComponent()
         let records =

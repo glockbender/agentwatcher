@@ -24,7 +24,8 @@ final class ToolingCoordinator {
     let codexTrust: CodexTrust
     /// The folders a person listed beside each agent's default one, and how to change the list.
     private let extraFolders: () -> [AgentSource: [String]]
-    private let setExtraFolders: (AgentSource, [String]) -> Void
+    /// Writes the list, and says whether it was saved.
+    private let setExtraFolders: (AgentSource, [String]) -> Bool
     /// Asks the person for a folder. Injected because it is a window, and because a test has
     /// to be able to answer it.
     private let chooseFolder: (AgentSource) -> URL?
@@ -40,7 +41,7 @@ final class ToolingCoordinator {
         sender: SenderLink = SenderLink(),
         executableURL: URL? = nil,
         extraFolders: @escaping () -> [AgentSource: [String]] = { [:] },
-        setExtraFolders: @escaping (AgentSource, [String]) -> Void = { _, _ in },
+        setExtraFolders: @escaping (AgentSource, [String]) -> Bool = { _, _ in true },
         chooseFolder: @escaping (AgentSource) -> URL? = { _ in nil },
         gitHook: GitHookInstaller = GitHookInstaller(bundle: Bundle.main.bundleURL),
         codexProgram: @escaping () -> String? = { CodexTrust.program() }
@@ -234,7 +235,9 @@ final class ToolingCoordinator {
         if isListed {
             log(.alreadyListed(folder: chosen.path), about: source)
         } else {
-            setExtraFolders(source, (extraFolders()[source] ?? []) + [chosen.path])
+            guard setExtraFolders(source, (extraFolders()[source] ?? []) + [chosen.path]) else {
+                return perform { throw FolderListNotSaved() }
+            }
             log(.listed(folder: chosen.path), about: source)
         }
         onChange()
@@ -265,7 +268,9 @@ final class ToolingCoordinator {
             if profile.takeOut { try removeGitHook(for: source, in: folder) }
             say(profile, of: GitHookInstaller.profileFile(for: source, in: folder), among: known, about: source)
             heard.forgetInstall(source, folder: heardFolder(folder, for: source, in: folders))
-            setExtraFolders(source, kept.filter(listed.indices.contains).map { listed[$0] })
+            guard setExtraFolders(source, kept.filter(listed.indices.contains).map { listed[$0] }) else {
+                throw FolderListNotSaved()
+            }
             log(.noLongerListed(folder: folder.path), about: source)
         }
     }
@@ -292,6 +297,10 @@ final class ToolingCoordinator {
             let leaving = AgentInstallCore.hooksLeaving(state, of: source)
         else {
             throw ToolingChangeUnanswered()
+        }
+        // The hooks may lie behind a link that leads nowhere now, and would come back with its disk.
+        if let link = installer.linkToNowhere(for: source, in: folder) {
+            throw ToolingInstallerError(.unreadable, at: link)
         }
         switch leaving {
         case .nothing: break

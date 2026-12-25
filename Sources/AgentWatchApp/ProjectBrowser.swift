@@ -190,7 +190,7 @@ final class ProjectBrowserModel: ObservableObject {
     var locate: @Sendable (SessionSnapshot, AgentFolders) -> ProjectSessionLocation? = { snapshot, folders in
         ProjectSessionLookup(folders: folders, transcriptFiles: nil).location(of: snapshot)
     }
-    var locateAll: @Sendable ([SessionSnapshot], AgentFolders, Bool) -> [String: ProjectSessionLocation] = {
+    var locateAll: @Sendable ([SessionSnapshot], AgentFolders, Bool) -> [String: ProjectSessionLocation]? = {
         snapshots, folders, readsTranscripts in
         ProjectSessionLookup(folders: folders, transcriptFiles: readsTranscripts ? .live : nil)
             .locations(of: snapshots)
@@ -242,8 +242,8 @@ final class ProjectBrowserModel: ObservableObject {
         let readsTranscripts = readsTranscripts
         let locateAll = locateAll
         let readCopy = readCopy
-        let worker = Task.detached(priority: .utility) {
-            let locations = locateAll(candidates, folders, readsTranscripts)
+        let worker = Task.detached(priority: .utility) { () -> [ProjectBrowserEntry]? in
+            guard let locations = locateAll(candidates, folders, readsTranscripts) else { return nil }
             var copies: [URL: GitWorkingCopy?] = [:]
             var found: [ProjectBrowserEntry] = []
             for session in candidates {
@@ -269,11 +269,13 @@ final class ProjectBrowserModel: ObservableObject {
                 worker.cancel()
             }
             guard !Task.isCancelled, expected == generation else { return }
+            reading = false
+            // Without an answer the window keeps the chats it shows.
+            guard let found else { return }
             let latest = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.id, $0) })
             entries = found.compactMap { entry in
                 latest[entry.id].map { ProjectBrowserEntry(session: $0, copy: entry.copy) }
             }
-            reading = false
         }
     }
 
@@ -303,6 +305,8 @@ final class ProjectBrowserModel: ObservableObject {
             let location = await Task.detached(priority: .userInitiated) { locate(snapshot, folders) }.value
             guard openGeneration == expected else { return }
             guard let location else {
+                // No facts of the chat are no answer about it, not a sign that it is gone.
+                guard ![snapshot].facts.isEmpty else { return }
                 let missed = CatalogCore.missed(
                     clicked: snapshot, now: snapshots.first { $0.id == entry.id },
                     readMayBeOlder: reading || generation != clicked)
@@ -314,7 +318,7 @@ final class ProjectBrowserModel: ObservableObject {
                 case .goneAndReread?:
                     entries.removeAll { $0.id == entry.id }
                     readAgain()
-                case nil: break
+                case nil: return
                 }
                 message = CatalogCore.words.chatGone
                 return

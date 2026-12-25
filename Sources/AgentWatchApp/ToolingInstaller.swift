@@ -149,9 +149,12 @@ final class ToolingInstaller {
     func removeClaudeRemains(in folder: URL) throws -> Bool {
         let pluginDirectory = claudePluginDirectory(in: folder)
         let manifest = claudeManifestURL(in: folder)
-        guard isFolder(pluginDirectory), holdsNoFile(pluginDirectory, but: manifest),
-            (try? refuseAFolderThatIsNotOurs(in: folder)) != nil
-        else {
+        guard isFolder(pluginDirectory), holdsNoFile(pluginDirectory, but: manifest) else {
+            return false
+        }
+        do {
+            try refuseAFolderThatIsNotOurs(in: folder)
+        } catch is ToolingInstallerError {
             return false
         }
         try fileManager.removeItem(at: pluginDirectory)
@@ -170,10 +173,11 @@ final class ToolingInstaller {
         guard !holdsNoFile(pluginDirectory) else {
             return
         }
-        guard let data = try? Data(contentsOf: claudeManifestURL(in: folder)), AgentInstallCore.isOurManifest(data)
-        else {
+        guard let data = try? Data(contentsOf: claudeManifestURL(in: folder)) else {
             throw ToolingInstallerError(.notOurs, at: pluginDirectory)
         }
+        guard let isOurs = AgentInstallCore.isOurManifest(data) else { throw ToolingChangeUnanswered() }
+        guard isOurs else { throw ToolingInstallerError(.notOurs, at: pluginDirectory) }
     }
 
     /// A folder itself, not a link to one.
@@ -234,6 +238,21 @@ final class ToolingInstaller {
 
     // MARK: - The disk
 
+    /// A link on the way from a folder to its hook file that leads nowhere, such as to a disk that is
+    /// not mounted. What lies behind it cannot be told from a file that is not there.
+    func linkToNowhere(for source: AgentSource, in folder: URL) -> URL? {
+        var place = hooksPath(for: source, in: folder)
+        while place.pathComponents.count > folder.pathComponents.count {
+            if (try? fileManager.destinationOfSymbolicLink(atPath: place.path)) != nil,
+                !fileManager.fileExists(atPath: place.path)
+            {
+                return place
+            }
+            place.deleteLastPathComponent()
+        }
+        return nil
+    }
+
     /// A configuration file, or `nil` when there is none — and a thrown error when there is
     /// one this app cannot read.
     ///
@@ -293,6 +312,11 @@ struct ToolingInstallerError: LocalizedError, Equatable {
     }
 
     var errorDescription: String? { AgentInstallCore.text(of: failure, at: path) ?? path }
+}
+
+/// The settings file did not take the list of an agent's folders.
+struct FolderListNotSaved: LocalizedError {
+    var errorDescription: String? { "Agent Watch could not save the list of folders." }
 }
 
 /// The core did not say what to write, so nothing was written (ADR-0071). The one sentence it

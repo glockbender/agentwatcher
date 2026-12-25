@@ -43,6 +43,26 @@ final class ClaudeUsageFeedTests: XCTestCase {
         XCTAssertEqual(reads.value, 2)
     }
 
+    /// Caught in the middle of a write, the file is read again though its date stands still.
+    func testAHalfWrittenFileIsReadAgainUnderTheSameDate() async {
+        let start = start
+        let whole = Self.snapshotFile(fetchedAt: start)
+        let contents = Box(Data(whole.dropLast(20)))
+        let feed = ClaudeUsageFeed(
+            configFile: file, ask: { nil }, now: { start.addingTimeInterval(60) },
+            modificationDate: { _ in start }, readFile: { _ in contents.value })
+        var delivered: [AgentUsageLimits] = []
+
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: false) { delivered.append($0) }
+        await settle(feed)
+        XCTAssertEqual(delivered, [])
+
+        contents.value = whole
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: false) { delivered.append($0) }
+        await settle(feed)
+        XCTAssertEqual(delivered.map(\.fiveHour?.usedPercentage), [18])
+    }
+
     func testRunsOnceWhenClaudeWorksAndNothingRecentIsKnown() async {
         let asks = Counter()
         let feed = makeFeed(asks: asks, reply: .limits(limits(at: start)))

@@ -111,9 +111,11 @@ final class PreferenceFile {
     }
 
     /// A value of whatever type the caller judged it to be: for a store whose values the core
-    /// writes.
-    func set(_ value: JSONValue, forKey key: String) {
-        write(value, forKey: key)
+    /// writes. Answers whether the file took it: until the app quits the value counts either way.
+    @discardableResult
+    func set(_ value: JSONValue, forKey key: String) -> Bool {
+        values[key] = value
+        return flush()
     }
 
     /// Every value the file holds, for a store to hand to the core.
@@ -155,15 +157,16 @@ final class PreferenceFile {
     /// The whole file on every write. It holds a couple of dozen short values and every write
     /// comes from a person operating a control, so the cost is invisible — and one write of a
     /// complete document cannot leave the file half updated.
-    private func flush() {
+    @discardableResult
+    private func flush() -> Bool {
         revision += 1
         guard let fileURL else {
-            return
+            return true
         }
         // Fail open, like every other write the app makes: losing a preference costs the
         // widget its appearance until it is set again, and it must never cost an event.
         guard let data = WidgetSettingsCore.file(holding: values) else {
-            return
+            return false
         }
         // The folder is created by whichever collaborator gets there first, and on a first
         // launch that can be after the first setting is written.
@@ -171,8 +174,8 @@ final class PreferenceFile {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        guard keepAsideAFileThatCouldNotBeRead() else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        guard keepAsideAFileThatCouldNotBeRead() else { return false }
+        return (try? data.write(to: fileURL, options: .atomic)) != nil
     }
 
     /// Moves a file this app could not read out of the way of the one it is about to write.

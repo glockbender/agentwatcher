@@ -23,7 +23,7 @@ public enum AgentProcessScanner {
     ///   there rather than in the default one.
     /// - Returns: `nil` when the search gave no answer. That is no sign that the agents are gone.
     public static func liveAgentProcesses(in folders: AgentFolders) -> [DiscoveredAgentProcess]? {
-        search(claudeFolders: folders.folders(for: .claude)).liveSessions(ownProcessID: getpid())
+        search(claudeFolders: folders.folders(for: .claude))?.liveSessions(ownProcessID: getpid())
     }
 
     /// Whether some Claude process was started with exactly these words after the program.
@@ -32,15 +32,18 @@ public enum AgentProcessScanner {
     /// press finds the first viewer's tab instead of opening another. `nil` when the search gave no
     /// answer.
     public static func isClaudeRunning(withWords words: [String], claudeFolders: [URL]) -> Bool? {
-        search(claudeFolders: claudeFolders).isClaudeRunning(withWords: words)
+        search(claudeFolders: claudeFolders)?.isClaudeRunning(withWords: words)
     }
 
-    private static func search(claudeFolders: [URL]) -> ProcessSearch {
+    private static func search(claudeFolders: [URL]) -> ProcessSearch? {
         let processes = allProcessIDs().compactMap(AgentProcessLocator.process(_:))
+        guard
+            let records = ClaudeSessionRegistry.records(
+                of: Set(processes.map(\.processID)), inFolders: claudeFolders)
+        else { return nil }
         return ProcessSearch(
             processes: processes,
-            records: ClaudeSessionRegistry.records(
-                of: Set(processes.map(\.processID)), inFolders: claudeFolders),
+            records: records,
             kernel: ProcessSearch.Kernel(
                 arguments: AgentProcessLocator.commandArguments(of:),
                 folder: AgentProcessLocator.workingDirectoryPath(of:)))

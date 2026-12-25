@@ -122,10 +122,11 @@ fn facts(row: &SessionSnapshot) -> Value {
         "ownsOnlyCommands": owns_only_commands(row),
         "isAppThread": is_app_thread(row),
         "isProjectCandidate": is_project_candidate(row),
-        "folderSource": folder_source(row).map(|source| match source {
-            FolderSource::Chat => "chat",
-            FolderSource::Process => "process",
-        }),
+        "folderSource": match folder_source(row) {
+            Some(FolderSource::Chat) => "chat",
+            Some(FolderSource::Process) => "process",
+            None => "nowhere",
+        },
         "isAppsOwn": lives_in_its_app(row),
         "transcriptLabel": row.transcript_label(),
     })
@@ -207,7 +208,7 @@ mod tests {
     #[test]
     fn a_projects_chat_is_a_persons_own_open_one_in_a_desktop_client() {
         let chat = json!({ "id": "codex:t", "source": "codex", "clientKind": "desktop" });
-        let (chat_files, none) = (json!("chat"), Value::Null);
+        let (chat_files, none) = (json!("chat"), json!("nowhere"));
         for (change, candidate, folder) in [
             (json!({}), true, &chat_files),
             (json!({ "threadKind": "user" }), true, &chat_files),

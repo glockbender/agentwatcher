@@ -271,6 +271,19 @@ final class PreferenceFileTests: XCTestCase {
         }
         return directory
     }
+
+    /// A list of folders that did not reach the disk must not be reported as saved.
+    func testAChangeTheDiskDidNotTakeIsNotSaved() throws {
+        let blocked = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: blocked) }
+        try Data().write(to: blocked)
+        let settings = WidgetSettingsStore(preferences: PreferenceFile(directoryURL: blocked))
+        XCTAssertFalse(settings.setExtraFolders(["/work"], for: .claude))
+        XCTAssertEqual(settings.extraAgentFolders[.claude], ["/work"])
+
+        try FileManager.default.removeItem(at: blocked)
+        XCTAssertTrue(settings.setExtraFolders(["/work"], for: .claude))
+    }
 }
 
 private final class BackupFileManager: FileManager, @unchecked Sendable {
