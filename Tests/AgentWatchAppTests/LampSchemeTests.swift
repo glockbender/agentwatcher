@@ -9,7 +9,6 @@ import XCTest
 final class LampSchemeTests: XCTestCase {
     func testRateLimitIsAPulsingLilacPause() {
         let look = SessionLamp.appearance(for: session(in: .rateLimited), scheme: LampScheme())
-        XCTAssertEqual(look.name, "limit reached")
         XCTAssertEqual(look.shape, .pause)
         XCTAssertEqual(look.motion, .dim)
         XCTAssertEqual(look.color.srgbHex, "#BF9BFA")
@@ -19,16 +18,13 @@ final class LampSchemeTests: XCTestCase {
         XCTAssertEqual(view.paintedColor?.srgbHex, "#BF9BFA")
     }
 
-    func testAnUntouchedSchemeLeavesEveryPhaseAsTheAppDrewIt() {
-        let scheme = LampScheme()
-
+    func testAnUntouchedSchemeLeavesEveryPhaseItsBuiltInLamp() {
         for phase in SessionPhase.allCases {
-            let look = SessionLamp.appearance(for: session(in: phase), scheme: scheme)
-            let builtIn = SessionLamp.builtInAppearance(for: session(in: phase))
-            XCTAssertEqual(look.color, builtIn.color, "\(phase)")
+            let look = SessionLamp.appearance(for: session(in: phase), scheme: LampScheme())
+            let builtIn = WidgetTheme.standard.dark.lampScheme.style(for: phase)
+            XCTAssertEqual(look.color.srgbHex, builtIn.color.srgbHex, "\(phase)")
             XCTAssertEqual(look.motion, builtIn.motion, "\(phase)")
-            XCTAssertEqual(look.shape, builtIn.shape, "\(phase)")
-            XCTAssertEqual(look.name, builtIn.name, "\(phase)")
+            XCTAssertEqual(look.animationCycle, builtIn.animationCycle, "\(phase)")
         }
     }
 

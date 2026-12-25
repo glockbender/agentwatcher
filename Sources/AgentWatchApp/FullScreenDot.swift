@@ -239,7 +239,7 @@ final class WaitingBeaconButton: NSButton {
     static let side = CGFloat(WindowConstants.current.beaconSide)
     private let orbit = CALayer()
     private let light = CALayer()
-    private(set) var diameter: CGFloat = WidgetTheme.Timing.Dot().ringDiameter
+    private(set) var diameter: CGFloat = WidgetTheme.standard.timing.dot.ringDiameter
     private let openWaiting: (NSScreen?) -> Void
 
     init(menu: NSMenu? = nil, openWaiting: @escaping (NSScreen?) -> Void) {

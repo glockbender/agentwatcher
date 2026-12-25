@@ -83,7 +83,7 @@ final class ThemeFixtureTests: XCTestCase {
         let idle = style(decided.lampScheme.style(for: .idle))
         XCTAssertEqual(idle.color, "#ABCDEF")
         XCTAssertEqual(idle.motion, "dim")
-        XCTAssertEqual(idle.cycle, LampStyle.animationCycleRange.upperBound)
+        XCTAssertEqual(idle.cycle, WidgetTheme.ranges.cycle.upperBound)
         XCTAssertEqual(hex(decided.ownAccent(.needsPerson)), "#FF0000")
         XCTAssertEqual(hex(decided.color(.ink)), try XCTUnwrap(look.colors["ink"]))
         XCTAssertNotEqual(hex(decided.color(.ink)), hex(WidgetTheme.standard.dark.color(.ink)))
@@ -107,7 +107,7 @@ final class ThemeFixtureTests: XCTestCase {
     /// write the themes folder the other reads. Every theme file the app reads, and numbers and
     /// text the recorded themes do not hold.
     func testAThemeTheCoreWroteReadsBackAsItself() throws {
-        var themes = [WidgetTheme.standard]
+        var themes = [Self.renamedStandard]
         for text in Self.files.map(\.text) + [Self.customForWriting, Self.edgesForWriting] {
             if let theme = try? ThemeStore.decode(Data(text.utf8)) { themes.append(theme) }
         }
@@ -146,10 +146,17 @@ final class ThemeFixtureTests: XCTestCase {
 
     // MARK: - Theme files
 
+    /// Under a name of its own: a folder's theme called Default is offered as "Default (file)".
+    private static var renamedStandard: WidgetTheme {
+        var theme = WidgetTheme.standard
+        theme.name = "Written"
+        return theme
+    }
+
     private static let files: [(name: String, text: String)] = [
         ("empty", "{}"),
         ("name-only", #"{"name": "Mine"}"#),
-        ("standard-written", String(decoding: (try? ThemeStore.encode(.standard)) ?? Data(), as: UTF8.self)),
+        ("standard-written", String(decoding: (try? ThemeStore.encode(renamedStandard)) ?? Data(), as: UTF8.self)),
         (
             "lower-case-and-alpha",
             #"""
@@ -314,43 +321,26 @@ final class ThemeFixtureTests: XCTestCase {
         let kind: String
         /// Where in the file, keys joined by `.`.
         let at: String
-        /// Foundation's words, which change with the system: recorded, not compared.
+        /// The words the settings window shows after the file's name.
         let words: String
     }
 
     private func fileCase(_ file: (name: String, text: String)) -> FileCase {
-        do {
-            let theme = try ThemeStore.decode(Data(file.text.utf8))
+        // The one file of a folder, so that a theme called Default keeps being told from the
+        // built-in one, as the store does it.
+        let loaded = ThemeStoreCore.load(files: [("Theme.json", Data(file.text.utf8))], as: WidgetTheme.self)
+        guard let theme = loaded?.themes.first?.theme else {
+            let refusal = loaded?.problems.first?.refusal
             return FileCase(
-                name: file.name, file: file.text, read: theme, refused: nil,
-                light: decisions(theme.light, dark: false, timing: theme.timing.clamped),
-                dark: decisions(theme.dark, dark: true, timing: theme.timing.clamped),
-                timing: theme.timing.clamped)
-        } catch {
-            return FileCase(
-                name: file.name, file: file.text, read: nil, refused: refusal(error), light: nil, dark: nil,
-                timing: nil)
+                name: file.name, file: file.text, read: nil,
+                refused: Refusal(kind: refusal?.kind ?? "", at: refusal?.at ?? "", words: refusal?.sentence ?? ""),
+                light: nil, dark: nil, timing: nil)
         }
-    }
-
-    private func refusal(_ error: Error) -> Refusal {
-        func at(_ path: [CodingKey]) -> String {
-            path.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
-        }
-        let words = error.localizedDescription
-        switch error as? DecodingError {
-        case let .keyNotFound(key, context):
-            return Refusal(kind: "missing", at: at(context.codingPath + [key]), words: words)
-        case let .valueNotFound(_, context):
-            return Refusal(kind: "missing", at: at(context.codingPath), words: words)
-        case let .typeMismatch(_, context):
-            return Refusal(kind: "wrongKind", at: at(context.codingPath), words: words)
-        case let .dataCorrupted(context):
-            return Refusal(
-                kind: context.codingPath.isEmpty ? "notJson" : "corrupted", at: at(context.codingPath), words: words)
-        default:
-            return Refusal(kind: "other", at: "", words: words)
-        }
+        return FileCase(
+            name: file.name, file: file.text, read: theme, refused: nil,
+            light: decisions(theme.light, dark: false, timing: theme.timing.clamped),
+            dark: decisions(theme.dark, dark: true, timing: theme.timing.clamped),
+            timing: theme.timing.clamped)
     }
 
     // MARK: - What a look decides
@@ -417,7 +407,7 @@ final class ThemeFixtureTests: XCTestCase {
 
         let attentions = SessionAttention.allCases
         let background = look.widgetBackground
-        let textBackground = look.widgetMaterial.drawn(reducesTransparency: false).textBackground(for: look, dark: dark)
+        let textBackground = look.textBackground(dark: dark)
         let phaseSamples: [[SessionPhase: Int]] =
             look.dependsOnSessionPhases ? Self.phaseSamples : [[:]]
         return RecordedLook(
@@ -430,13 +420,7 @@ final class ThemeFixtureTests: XCTestCase {
                 uniqueKeysWithValues: attentions.map { ($0.rawValue, hex(look.ownAccent(for: $0))) }),
             sources: Dictionary(
                 uniqueKeysWithValues: attentions.map { attention in
-                    let source =
-                        switch look.colourSource(for: attention) {
-                        case .own: "own"
-                        case .mostSessions: "mostSessions"
-                        case let .lamp(phase): phase.rawValue
-                        }
-                    return (attention.rawValue, source)
+                    (attention.rawValue, look.colourSource(for: attention).spelling)
                 }),
             followsLamps: look.followsLamps,
             dependsOnSessionPhases: look.dependsOnSessionPhases,
@@ -513,8 +497,7 @@ final class ThemeFixtureTests: XCTestCase {
             "838383", "red", "", "#-FFFFF",
         ]
         return (greys + others).map { spelling in
-            let look = WidgetTheme.Look(background: spelling, lamps: [:])
-            let background = look.widgetBackground
+            let background = WidgetBackground.of(spelling)
             return Background(
                 background: spelling, drawn: background.color.srgbHexWithAlpha ?? "not sRGB",
                 darkText: background.isLight)

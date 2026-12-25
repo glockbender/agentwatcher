@@ -250,6 +250,10 @@ impl Look {
         MenuMotion::named(&self.menu.motion).unwrap_or(MenuMotion::Still)
     }
 
+    pub fn set_menu_motion(&mut self, motion: MenuMotion) {
+        motion.name().clone_into(&mut self.menu.motion);
+    }
+
     /// Whether every state shown in the menu bar takes a lamp's colour, and the menu's lines
     /// their own session's lamp: the one switch for a person who wants everything to match.
     pub fn follows_lamps(&self) -> bool {
@@ -362,6 +366,10 @@ impl Look {
 
     pub fn widget_material(&self) -> WidgetMaterial {
         WidgetMaterial::named(&self.material).unwrap_or(WidgetMaterial::Glass)
+    }
+
+    pub fn set_widget_material(&mut self, material: WidgetMaterial) {
+        material.name().clone_into(&mut self.material);
     }
 
     pub fn widget_opacity(&self) -> f64 {

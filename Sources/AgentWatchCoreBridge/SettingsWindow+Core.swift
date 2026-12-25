@@ -148,8 +148,8 @@ public enum SettingsWindowCore {
         public let widget, restore, widgetHint, iconHeading, iconHint: String
     }
 
-    /// One of the Appearance page's sample rows.
-    public struct SamplePhase: Decodable, Equatable, Sendable {
+    /// One row of a page's sample.
+    public struct SampleRow: Decodable, Equatable, Sendable {
         public let session: SessionSnapshot
         /// Whether the row offers the `×`: only a finished one does.
         public let offersDismiss: Bool
@@ -184,8 +184,13 @@ public enum SettingsWindowCore {
     }
 
     /// The Appearance page's sample rows, top to bottom.
-    public static func samplePhases() -> [SamplePhase] {
+    public static func samplePhases() -> [SampleRow] {
         require(Rule(rule: "samplePhases"))
+    }
+
+    /// The Widget and Rows pages' sample rows: a session at work, and it finished.
+    public static func samplePair() -> [SampleRow] {
+        require(Rule(rule: "samplePair"))
     }
 
     /// A size on offer as the Appearance page's list names it.

@@ -23,7 +23,7 @@ struct TimingPane: View {
             Section {
             } footer: {
                 SectionButtons(note: model.themeProblem) {
-                    Button(words.restore) { model.changeTheme { $0.timing = WidgetTheme.Timing() } }
+                    Button(words.restore) { model.changeTheme { $0.timing = WidgetTheme.standard.timing } }
                 }
             }
         }
@@ -72,7 +72,7 @@ struct WaitingBeaconPane: View {
 
     private var corner: Binding<Bool> {
         Binding(
-            get: { model.themes.theme.timing.dot.clamped.isOnTheRight },
+            get: { model.themes.theme.timing.clamped.dot.isOnTheRight },
             set: { right in model.changeTheme { $0.timing.dot.corner = ThemeEditorRules.corner(onTheRight: right) } }
         )
     }
@@ -94,7 +94,7 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
                 let unit = ThemeEditorRules.unit(of: field)
                 LabeledContent(field.title) {
                     CycleSlider(
-                        value: binding(field), range: field.range, unit: unit.suffix, format: "%.\(unit.decimals)f"
+                        value: binding(field), range: field.range, unit: unit.suffix, decimals: unit.decimals
                     )
                     .help(field.title)
                 }

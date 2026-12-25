@@ -55,7 +55,7 @@ final class ThemeEditingTests: XCTestCase {
         model.changeTheme { $0.name = "Other" }
 
         XCTAssertEqual(themes.theme.name, "Mine")
-        XCTAssertEqual(model.themeProblem, ThemeStore.Problem.nameTaken("Other").errorDescription)
+        XCTAssertEqual(model.themeProblem, "A theme called “Other” already exists.")
 
         model.changeTheme { $0.name = "Renamed" }
 
@@ -186,8 +186,9 @@ final class ThemeEditingTests: XCTestCase {
 
         model.editTheme { $0.widgetOpacity = 0 }
 
-        XCTAssertGreaterThan(WidgetTheme.opacityRange.lowerBound, 0)
-        XCTAssertEqual(themes.theme.dark.widgetOpacity, CGFloat(WidgetTheme.opacityRange.lowerBound), accuracy: 0.0001)
+        XCTAssertGreaterThan(WidgetTheme.ranges.opacity.lowerBound, 0)
+        XCTAssertEqual(
+            themes.theme.dark.widgetOpacity, CGFloat(WidgetTheme.ranges.opacity.lowerBound), accuracy: 0.0001)
     }
 
     /// A colour chosen on one lamp's row changes that phase alone; Restore Default Lamps puts

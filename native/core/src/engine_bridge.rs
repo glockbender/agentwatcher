@@ -797,6 +797,10 @@ enum RuleQuery {
     /// The settings window's words and the Order page's footnote (`settings_window_bridge`).
     #[serde(rename = "settingsWindowRule")]
     SettingsWindow { rule: settings_window_bridge::Rule },
+    /// A look's edits, what text on a background is drawn for and the icon's cells
+    /// (`theme_bridge`).
+    #[serde(rename = "themeRule")]
+    Theme { rule: theme_bridge::Rule },
     /// One rule of the theme editor (`theme_editor_bridge`).
     #[serde(rename = "themeEditorRule")]
     ThemeEditor { rule: theme_editor_bridge::Rule },
@@ -852,6 +856,7 @@ impl RuleQuery {
             RuleQuery::Catalog { rule } => catalog_bridge::answer(rule)?,
             RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
             RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
+            RuleQuery::Theme { rule } => theme_bridge::answer(&rule)?,
             RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
             RuleQuery::GitRules { rule } => git_rules_bridge::answer(rule)?,
             RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,

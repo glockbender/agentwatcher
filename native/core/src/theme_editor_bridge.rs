@@ -16,7 +16,7 @@ use crate::theme::{LampMotion, Theme, TimingUnit, WidgetMaterial};
 use crate::theme_editor::{
     FOLDER_NOTE, PREVIEW_COUNTS, PREVIEW_COUNTS_SECONDS, PREVIEW_LINES, SAMPLE_PHASES, ThemeScope,
     corner_written, cycle_applies, fade_to_applies, material_note, name_note, opacity_applies,
-    opacity_text, state_colour_help, themes_note,
+    opacity_text, slider_text, state_colour_help, themes_note,
 };
 
 #[derive(Deserialize)]
@@ -36,6 +36,12 @@ pub(crate) enum Rule {
     },
     /// The opacity slider's help.
     OpacityText { opacity: f64 },
+    /// The number beside a slider, with its unit.
+    SliderText {
+        value: f64,
+        decimals: usize,
+        unit: String,
+    },
 }
 
 const UNITS: [(&str, TimingUnit); 3] = [
@@ -62,6 +68,13 @@ pub(crate) fn answer(rule: Rule) -> Value {
             })
         }
         Rule::OpacityText { opacity } => json!(opacity_text(opacity)),
+        // No slider shows more than two decimals; the bound keeps a wrong number from asking for
+        // a string of any length.
+        Rule::SliderText {
+            value,
+            decimals,
+            unit,
+        } => json!(slider_text(value, decimals.min(6), &unit)),
     }
 }
 
@@ -191,6 +204,18 @@ mod tests {
         );
         assert_eq!(light["showsDarkOnDark"], false);
         assert_eq!(answer["scopes"]["dark"]["showsDarkOnLight"], true);
+    }
+
+    #[test]
+    fn a_sliders_number_is_written_with_its_unit() {
+        let text = |value: f64, decimals: usize, unit: &str| {
+            ask(
+                &json!({ "rule": "sliderText", "value": value, "decimals": decimals, "unit": unit }),
+            )
+        };
+        assert_eq!(text(2.55, 1, "s"), Some(json!("2.5 s")));
+        assert_eq!(text(0.125, 2, ""), Some(json!("0.12 ")));
+        assert_eq!(text(24.0, 0, "pt"), Some(json!("24 pt")));
     }
 
     #[test]

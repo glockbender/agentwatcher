@@ -98,6 +98,13 @@ public enum ThemeEditorCore {
         RustCore.ask(Envelope(rule: Rule(rule: "opacityText", opacity: opacity)), answering: String.self)
     }
 
+    /// The number beside a slider, with its unit.
+    public static func sliderText(_ value: Double, decimals: Int, unit: String) -> String? {
+        RustCore.ask(
+            Envelope(rule: Rule(rule: "sliderText", value: value, decimals: decimals, unit: unit)),
+            answering: String.self)
+    }
+
     private struct Envelope: Encodable {
         let op = "themeEditorRule"
         let rule: Rule
@@ -110,5 +117,8 @@ public enum ThemeEditorCore {
         var unreadable: [String]?
         var inUseName: String?
         var opacity: Double?
+        var value: Double?
+        var decimals: Int?
+        var unit: String?
     }
 }

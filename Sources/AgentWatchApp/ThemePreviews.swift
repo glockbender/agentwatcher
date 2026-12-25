@@ -43,21 +43,20 @@ struct SampleRowsPreview: NSViewRepresentable {
     struct Sample {
         let session: SessionSnapshot
         let dismissal: RowDismissal
+
+        fileprivate init(_ row: SettingsWindowCore.SampleRow) {
+            session = row.session
+            dismissal = row.offersDismiss ? .now : .notOffered(until: .distantFuture)
+        }
     }
 
     /// A session at work and a finished one: what a row shows, and the `×` a finished row has.
-    static let pair = [
-        Sample(
-            session: SampleSession.make(id: "codex:sample", phase: .executing),
-            dismissal: .notOffered(until: .distantFuture)),
-        Sample(session: SampleSession.make(id: "codex:sample-finished", phase: .completed), dismissal: .now),
-    ]
+    /// The core's (`SettingsWindowCore.samplePair`).
+    static let pair = SettingsWindowCore.samplePair().map(Sample.init)
     static let pairHeight: CGFloat = 64
     /// A lamp of each kind a person meets most: waiting, working, done. The core's
     /// (`SettingsWindowCore.samplePhases`).
-    static let phases = SettingsWindowCore.samplePhases().map {
-        Sample(session: $0.session, dismissal: $0.offersDismiss ? .now : .notOffered(until: .distantFuture))
-    }
+    static let phases = SettingsWindowCore.samplePhases().map(Sample.init)
     static let phasesHeight: CGFloat = 86
 
     let look: WidgetTheme.Look
@@ -79,7 +78,7 @@ struct SampleRowsPreview: NSViewRepresentable {
 
     func updateNSView(_ holder: NSView, context: Context) {
         holder.subviews.forEach { $0.removeFromSuperview() }
-        let background = look.widgetMaterial.drawn.textBackground(for: look, dark: dark)
+        let background = look.textBackground(dark: dark)
         let panel = makeBackdrop(
             cornerRadius: WidgetStyle.windowCornerRadius, tint: look.widgetBackground.color,
             opacity: look.widgetOpacity, material: look.widgetMaterial, contentAboveGlass: true)

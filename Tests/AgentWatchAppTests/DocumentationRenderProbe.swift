@@ -73,12 +73,15 @@ final class DocumentationRenderProbe: XCTestCase {
     /// A dark theme somebody made: its own panel, and its own lamps for planning, work, a
     /// question and done.
     private static var ownTheme: WidgetTheme.Look {
-        var lamps = LampScheme()
-        lamps.setColor(NSColor(sRGB: "#C6A0F6"), for: .planning)
-        lamps.setColor(NSColor(sRGB: "#A6DA95"), for: .executing)
-        lamps.setColor(NSColor(sRGB: "#F5A97F"), for: .waitingForUser)
-        lamps.setColor(NSColor(sRGB: "#8AADF4"), for: .completed)
-        return WidgetTheme.Look(background: "#24273A", lamps: WidgetTheme.lamps(from: lamps))
+        var look = WidgetTheme.standard.dark
+        look.setBackground(NSColor(sRGB: "#24273A"))
+        for (phase, colour) in [
+            (SessionPhase.planning, "#C6A0F6"), (.executing, "#A6DA95"), (.waitingForUser, "#F5A97F"),
+            (.completed, "#8AADF4"),
+        ] {
+            look.changeLampStyle(for: phase) { $0.color = NSColor(sRGB: colour) }
+        }
+        return look
     }
 
     private func ordered(_ sessions: [SessionSnapshot], by order: SessionOrder) -> [SessionSnapshot] {

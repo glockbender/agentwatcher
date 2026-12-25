@@ -637,9 +637,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // back over the one this picture is of.
                 themeChange.runIfPending()
                 ThemeInUse.look.widgetMaterial = material
-                let look = themes.look
+                var look = themes.look
+                look.widgetMaterial = material
                 hudController.setAppearance(
-                    background: material.drawn.textBackground(for: look, dark: themes.isDark),
+                    background: look.textBackground(dark: themes.isDark),
                     lampScheme: look.lampScheme, opacity: opacity)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
                     if let window = hudController.window, let screen = NSScreen.screens.first {

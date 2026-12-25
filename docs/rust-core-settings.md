@@ -357,7 +357,7 @@ Swift проверяет страницу Rows через `SettingsModel`, ко�
 | Страница | Слова | Модуль ядра |
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
-| Edit Theme | группы Sphere и Menu | в ядре их ещё нет |
+| Edit Theme | группы Sphere и Menu | сферы в значке Windows нет, меню у каждой системы своё |
 | General | из чего состоит сочетание клавиш и что с ним сейчас | у каждой системы свои: `virtual_key_shortcut` и `ShortcutText.swift` |
 
 ## Что осталось

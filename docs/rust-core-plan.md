@@ -400,8 +400,6 @@ Claude (`process`). Время приходит от вызывающего ка
   `ClaudeHookPlugin`, `ToolingInstallation`; в ядре `agent_install`), и правка профиля Git средствами
   Foundation, когда ядро файл не прочло. Некоторые записи стороны читают по-разному
   ([файлы](rust-core-files.md)).
-- **Темы**: цвета и сроки по умолчанию, чтение темы из файла, фон и текст на нём, слова
-  ([темы](rust-core-themes.md)).
 - **Сессии**: терминал фоновой сессии (`BackgroundSessionAttach`), пары «процесс и сессия», окно
   сессии, применение прочитанного из транскрипта, имя треда Codex (`CodexThreadIndex`), описание
   сессии (`SessionDescriptionResolver`), показание Codex (`CodexProfileUsage.latest`), расход Claude

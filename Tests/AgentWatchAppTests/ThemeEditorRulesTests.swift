@@ -16,7 +16,7 @@ final class ThemeEditorRulesTests: XCTestCase {
         XCTAssertEqual(Set(core.scopes.keys), Set(SettingsModel.ThemeScope.allCases.map(\.rawValue)))
         XCTAssertEqual(Set(core.materials.keys), Set(WidgetMaterial.allCases.map(\.rawValue)))
         XCTAssertEqual(Set(core.motions.keys), Set(SessionLampAppearance.Motion.allCases.map(\.rawValue)))
-        XCTAssertEqual(Set(core.units.keys), Set(ThemeEditorRules.TimingUnit.allCases.map(\.rawValue)))
+        XCTAssertEqual(Set(core.units.keys), ["seconds", "fraction", "points"])
         XCTAssertEqual(
             Set(core.stateColourHelp.keys), Set(SessionPhase.allCases.map(\.rawValue) + ["own"]))
         XCTAssertEqual(core.corners, ["right": "topRight", "left": "topLeft"])
@@ -58,9 +58,10 @@ final class ThemeEditorRulesTests: XCTestCase {
         // Format, unit and whether the value is written whole.
         func expected<Group>(_ field: WidgetTheme.Timing.Field<Group>) -> (String, String, Bool) {
             switch field.unit {
-            case .seconds: ("%.1f", "s", false)
-            case .fraction: ("%.2f", "", false)
-            case .points: ("%.0f", "pt", true)
+            case "seconds": ("%.1f", "s", false)
+            case "fraction": ("%.2f", "", false)
+            case "points": ("%.0f", "pt", true)
+            default: ("", field.unit, false)
             }
         }
         func check<Group>(_ fields: [WidgetTheme.Timing.Field<Group>]) {

@@ -68,7 +68,7 @@ final class WidgetRenderProbe: XCTestCase {
         // hard case — it sits almost exactly where dark text and white stand out equally — and
         // the others are one of each answer at a middling brightness.
         for hex in Self.drawnCustomBackgrounds {
-            let background = try XCTUnwrap(NSColor(hex: hex).flatMap(WidgetBackground.init(custom:)))
+            let background = WidgetBackground.of(hex)
             try draw(
                 listView(width: 420, background: background),
                 named: "wide-custom-\(hex.dropFirst())",

@@ -6,8 +6,8 @@
 //! The bridge keeps nothing between questions. The app sends the shelf it holds — the custom
 //! themes in order, each with its file and name — and a theme's body only where a rule looks
 //! into it: an edit's and the saved theme's, so that "nothing changed" is the core's to say.
-//! The app keeps reading and writing the files, and keeps its own reading of each theme: a
-//! file is a theme when both readers take it.
+//! The app reads and writes the files' bytes; what is in them is read here, and a theme comes
+//! back whole, with every value its file leaves out.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::json::JsonValue;
 use crate::settings_bridge::written_json;
-use crate::theme::{Theme, ThemeMode, ThemeRefusal, read_theme, theme_file};
+use crate::theme::{Theme, ThemeMode, ThemeRefusal, read_theme, theme_file, theme_value};
 use crate::theme_store::{
     self, Editable, ThemeProblem, ThemeShelf, default_values, select, set_mode, write_target,
 };
@@ -66,7 +66,7 @@ pub(crate) enum Rule {
     /// The name a copy of the theme called `name` gets.
     #[serde(rename_all = "camelCase")]
     DuplicateName { shelf: Vec<Shelved>, name: String },
-    /// The name an imported file's theme gets, or why the file is not a theme.
+    /// An imported file's theme under the name it gets, or why the file is not a theme.
     Import { shelf: Vec<Shelved>, bytes: Vec<u8> },
     /// Whether a changed theme is written, and under which name.
     #[serde(rename_all = "camelCase")]
@@ -103,6 +103,8 @@ pub(crate) enum Rule {
     Select { name: String },
     /// The write that sets the mode.
     SetMode { mode: String },
+    /// Why nothing can be kept without a folder, in the words the app shows.
+    NoFolder,
 }
 
 /// The shelf as the app holds it. A body the core cannot read refuses the question: the app
@@ -141,20 +143,45 @@ fn refusal(refusal: &ThemeRefusal) -> Value {
     }
 }
 
+/// Why a change is refused, by name and in the words the app shows.
 fn problem(problem: &ThemeProblem) -> Value {
-    match problem {
-        ThemeProblem::NoFolder => json!({ "problem": "noFolder" }),
-        ThemeProblem::Unreadable(reason) => {
-            json!({ "problem": "unreadable", "refusal": refusal(reason) })
-        }
-        ThemeProblem::NameTaken(name) => json!({ "problem": "nameTaken", "name": name }),
-        ThemeProblem::EmptyName => json!({ "problem": "emptyName" }),
-        ThemeProblem::BuiltIn => json!({ "problem": "builtIn" }),
-    }
+    let name = match problem {
+        ThemeProblem::NoFolder => "noFolder",
+        ThemeProblem::Unreadable(_) => "unreadable",
+        ThemeProblem::NameTaken(_) => "nameTaken",
+        ThemeProblem::EmptyName => "emptyName",
+        ThemeProblem::BuiltIn => "builtIn",
+    };
+    json!({ "problem": name, "sentence": problem.message(ThemeRefusal::sentence) })
 }
 
 fn written(write: Option<SettingWrite>) -> Value {
     write.map_or(Value::Null, |write| written_json(&write))
+}
+
+/// The folder read: its themes whole, in order and under their names, and what is not one.
+fn loaded(files: &[Listed]) -> Value {
+    let loaded = ThemeShelf::load(
+        files
+            .iter()
+            .map(|file| (file.file.as_str(), &file.bytes[..])),
+    );
+    let themes: Vec<_> = loaded
+        .custom_themes()
+        .map(|theme| {
+            json!({
+                "file": loaded.file(&theme.name),
+                "name": theme.name,
+                "theme": theme_value(theme),
+            })
+        })
+        .collect();
+    let problems: Vec<_> = loaded
+        .problems()
+        .iter()
+        .map(|(file, reason)| json!({ "file": file, "refusal": refusal(reason) }))
+        .collect();
+    json!({ "themes": themes, "problems": problems })
 }
 
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
@@ -168,23 +195,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             "inUse": shelf(shelved)?.theme(&settings).name,
             "mode": theme_store::mode(&settings).name(),
         }),
-        Rule::Load { files } => {
-            let loaded = ThemeShelf::load(
-                files
-                    .iter()
-                    .map(|file| (file.file.as_str(), &file.bytes[..])),
-            );
-            let themes: Vec<_> = loaded
-                .custom_themes()
-                .map(|theme| json!({ "file": loaded.file(&theme.name), "name": theme.name }))
-                .collect();
-            let problems: Vec<_> = loaded
-                .problems()
-                .iter()
-                .map(|(file, reason)| json!({ "file": file, "refusal": refusal(reason) }))
-                .collect();
-            json!({ "themes": themes, "problems": problems })
-        }
+        Rule::Load { files } => loaded(&files),
         Rule::Editable {
             settings,
             shelf: shelved,
@@ -204,7 +215,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             shelf: shelved,
             bytes,
         } => match shelf(shelved)?.import(&bytes) {
-            Ok(theme) => json!({ "name": theme.name }),
+            Ok(theme) => json!({ "name": theme.name, "theme": theme_value(&theme) }),
             Err(refused) => problem(&refused),
         },
         Rule::Save {
@@ -255,6 +266,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         } => written(shelf(shelved)?.deleted(&body(None, name)?, &settings)),
         Rule::Select { name } => written_json(&select(&body(None, name)?)),
         Rule::SetMode { mode } => written_json(&set_mode(ThemeMode::named(&mode)?)),
+        Rule::NoFolder => problem(&ThemeProblem::NoFolder),
     })
 }
 
@@ -274,14 +286,22 @@ mod tests {
 
     #[test]
     fn a_folder_answers_its_themes_in_order_and_its_problems() {
-        let answer = ask(&json!({ "rule": "load", "files": [
+        let mut answer = ask(&json!({ "rule": "load", "files": [
             { "file": "b.json", "bytes": bytes(r#"{"name":"Mine"}"#) },
-            { "file": "a.json", "bytes": bytes(r#"{"name":"Mine"}"#) },
+            { "file": "a.json", "bytes": bytes(r#"{"name":"Mine","dark":{"opacity":0.5}}"#) },
             { "file": "c.json", "bytes": bytes("{") },
             { "file": "notes.txt", "bytes": bytes("{}") },
         ] }))
         .unwrap();
 
+        // Whole: what the file says and what it leaves out.
+        let mut bodies = Vec::new();
+        for theme in answer["themes"].as_array_mut().unwrap() {
+            bodies.push(theme.as_object_mut().unwrap().remove("theme").unwrap());
+        }
+        assert_eq!(bodies[0]["dark"]["opacity"], 0.5);
+        assert_eq!(bodies[0]["light"]["background"], "#E3EAF2");
+        assert_eq!(bodies[1]["name"], "Mine 2");
         assert_eq!(
             answer,
             json!({
@@ -314,7 +334,7 @@ mod tests {
         );
         assert_eq!(
             save(json!({ "name": "Default", "dark": { "background": "#000000" } })),
-            json!({ "problem": "nameTaken", "name": "Default" })
+            json!({ "problem": "nameTaken", "sentence": "A theme called “Default” already exists." })
         );
     }
 

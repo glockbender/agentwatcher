@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
 
@@ -35,7 +36,7 @@ struct ThemeEditorPane: View {
                         .tag(material)
                     }
                 }
-                Slider(value: opacity, in: WidgetTheme.opacityRange) {
+                Slider(value: opacity, in: WidgetTheme.ranges.opacity) {
                     Text(SettingsWords.theme.opacity)
                 } minimumValueLabel: {
                     Image(systemName: "circle.dotted")
@@ -205,7 +206,7 @@ private struct LampRow: View {
             .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
             .help(SettingsWords.theme.fadeToHelp)
             CycleSlider(
-                value: change(style.animationCycle) { $0.animationCycle = $1 }, range: LampStyle.animationCycleRange,
+                value: change(style.animationCycle) { $0.animationCycle = $1 }, range: WidgetTheme.ranges.cycle,
                 name: name(4)
             )
             .disabled(!ThemeEditorRules.motion(style.motion).cycleApplies)
@@ -241,13 +242,13 @@ struct CycleSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var unit = "s"
-    var format = "%.1f"
+    var decimals = 1
     var name = ""
 
     var body: some View {
         HStack(spacing: 4) {
             Slider(value: $value, in: range) { Text(name) }.labelsHidden().frame(width: 64)
-            Text(String(format: "\(format) \(unit)", value))
+            Text(ThemeEditorCore.sliderText(value, decimals: decimals, unit: unit) ?? "")
                 .font(.caption.monospacedDigit())
                 .frame(width: 38, alignment: .leading)
         }
@@ -375,7 +376,7 @@ private struct StateMotionRow: View {
             .labelsHidden()
             .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
             CycleSlider(
-                value: binding(style, \.animationCycle), range: LampStyle.animationCycleRange, name: name(3)
+                value: binding(style, \.animationCycle), range: WidgetTheme.ranges.cycle, name: name(3)
             )
             .disabled(!ThemeEditorRules.motion(style.motion).cycleApplies)
         }
@@ -405,7 +406,7 @@ private struct SphereSection: View {
             Toggle("Halo in the colour of the most important state", isOn: field(\.halo))
             LabeledContent("Halo breathes while a session needs you") {
                 HStack {
-                    CycleSlider(value: field(\.haloCycle), range: WidgetTheme.Sphere.haloCycleRange)
+                    CycleSlider(value: field(\.haloCycle), range: WidgetTheme.ranges.haloCycle)
                         .disabled(!sphere.halo || !sphere.haloBreathes)
                     Toggle("", isOn: field(\.haloBreathes)).labelsHidden().toggleStyle(.switch)
                         .disabled(!sphere.halo)
@@ -413,10 +414,10 @@ private struct SphereSection: View {
             }
             LabeledContent("Colours sway while anything works or waits") {
                 HStack {
-                    CycleSlider(value: field(\.swayDegrees), range: WidgetTheme.Sphere.swayDegreesRange, unit: "°")
+                    CycleSlider(value: field(\.swayDegrees), range: WidgetTheme.ranges.swayDegrees, unit: "°")
                         .help("How far the colours sway each way.")
                         .disabled(!sphere.sway)
-                    CycleSlider(value: field(\.swayCycle), range: WidgetTheme.Sphere.swayCycleRange)
+                    CycleSlider(value: field(\.swayCycle), range: WidgetTheme.ranges.swayCycle)
                         .disabled(!sphere.sway)
                     Toggle("", isOn: field(\.sway)).labelsHidden().toggleStyle(.switch)
                 }
@@ -424,11 +425,11 @@ private struct SphereSection: View {
             LabeledContent("Swells once when a count changes") {
                 HStack {
                     CycleSlider(
-                        value: field(\.swellScale), range: WidgetTheme.Sphere.swellScaleRange, unit: "×", format: "%.2f"
+                        value: field(\.swellScale), range: WidgetTheme.ranges.swellScale, unit: "×", decimals: 2
                     )
                     .help("How much larger it gets.")
                     .disabled(!sphere.swell)
-                    CycleSlider(value: field(\.swellSeconds), range: WidgetTheme.Sphere.swellSecondsRange)
+                    CycleSlider(value: field(\.swellSeconds), range: WidgetTheme.ranges.swellSeconds)
                         .help("How long the swell takes.")
                         .disabled(!sphere.swell)
                     Toggle("", isOn: field(\.swell)).labelsHidden().toggleStyle(.switch)
@@ -436,10 +437,10 @@ private struct SphereSection: View {
             }
             LabeledContent("Halo size and strength") {
                 HStack {
-                    CycleSlider(value: field(\.haloRadius), range: WidgetTheme.Sphere.haloRadiusRange, unit: "pt")
+                    CycleSlider(value: field(\.haloRadius), range: WidgetTheme.ranges.haloRadius, unit: "pt")
                         .help("How far the halo reaches.")
                     CycleSlider(
-                        value: field(\.haloOpacity), range: WidgetTheme.Sphere.fractionRange, unit: "", format: "%.2f"
+                        value: field(\.haloOpacity), range: WidgetTheme.ranges.fraction, unit: "", decimals: 2
                     )
                     .help("How strong the halo is while it holds still.")
                 }
@@ -448,11 +449,11 @@ private struct SphereSection: View {
             LabeledContent("Halo breathes between") {
                 HStack {
                     CycleSlider(
-                        value: field(\.haloBreathLow), range: WidgetTheme.Sphere.fractionRange, unit: "", format: "%.2f"
+                        value: field(\.haloBreathLow), range: WidgetTheme.ranges.fraction, unit: "", decimals: 2
                     )
                     CycleSlider(
-                        value: field(\.haloBreathHigh), range: WidgetTheme.Sphere.fractionRange, unit: "",
-                        format: "%.2f")
+                        value: field(\.haloBreathHigh), range: WidgetTheme.ranges.fraction, unit: "",
+                        decimals: 2)
                 }
                 .disabled(!sphere.halo || !sphere.haloBreathes)
             }
@@ -460,7 +461,7 @@ private struct SphereSection: View {
             Heading(title: "Sphere", hint: "The Sphere icon's movements. Its colours are the states' above.")
         } footer: {
             SectionButtons(note: "The examples above change their counts every three seconds.") {
-                Button("Restore Default Sphere") { model.editTheme { $0.sphere = WidgetTheme.Sphere() } }
+                Button("Restore Default Sphere") { model.editTheme { $0.sphere = WidgetTheme.standard.dark.sphere } }
             }
         }
     }

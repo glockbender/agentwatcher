@@ -100,6 +100,8 @@ pub(crate) enum Rule {
     SampleSession { id: String, phase: String },
     /// The Appearance page's sample rows: each session, and whether its row offers the `×`.
     SamplePhases,
+    /// The Widget and Rows pages' sample rows: the same session at work and finished.
+    SamplePair,
     /// A size on offer as the Appearance page's list names it.
     ScaleTitle { scale: f64 },
     /// What happens to a closed session, as the General page's list names it; `0` keeps it.
@@ -224,7 +226,8 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             &sample_session(&id, SessionPhase::named(&phase)?),
         )?)
         .ok()?,
-        Rule::SamplePhases => sample_phases()?,
+        Rule::SamplePhases => sample_rows(&crate::settings_window::sample_phases())?,
+        Rule::SamplePair => sample_rows(&crate::settings_window::sample_pair())?,
         Rule::ScaleTitle { scale } => {
             // Swift's `Int()` stops on a size that is not a number; the core refuses it.
             if !scale.is_finite() {
@@ -276,12 +279,12 @@ fn order_defaults() -> Option<Value> {
     }))
 }
 
-/// The Appearance page's sample rows, each with whether its row offers the `×`.
-fn sample_phases() -> Option<Value> {
+/// A page's sample rows, each with whether its row offers the `×`.
+fn sample_rows(rows: &[(crate::SessionSnapshot, bool)]) -> Option<Value> {
     let mut samples = Vec::new();
-    for (session, offers_dismiss) in crate::settings_window::sample_phases() {
+    for (session, offers_dismiss) in rows {
         samples.push(json!({
-            "session": serde_json::to_value(SessionRecord::of(&session)?).ok()?,
+            "session": serde_json::to_value(SessionRecord::of(session)?).ok()?,
             "offersDismiss": offers_dismiss,
         }));
     }
@@ -1174,6 +1177,24 @@ mod tests {
                 .collect();
             assert_eq!(asked, Value::Object(writes));
         }
+    }
+
+    #[test]
+    fn the_pair_is_one_session_at_work_and_finished() {
+        let rows = answer(Rule::SamplePair).unwrap();
+        let shown: Vec<_> = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| (row["session"]["id"].clone(), row["offersDismiss"].clone()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (json!("codex:sample"), json!(false)),
+                (json!("codex:sample-finished"), json!(true)),
+            ]
+        );
     }
 
     #[test]

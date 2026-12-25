@@ -95,7 +95,7 @@ final class MenuMarkAnimator {
             return mark(
                 for: attention, colour: style.color,
                 alpha: MenuBarIconDrawing.breathFraction(
-                    depth: attention.breathDepth, phase: phase))
+                    depth: ThemeInUse.breathDepth(of: attention), phase: phase))
         case .gradient:
             // How far along the way to the other colour: the breath of a full fade, turned over.
             let progress = 1 - MenuBarIconDrawing.breathFraction(depth: 1, phase: phase)

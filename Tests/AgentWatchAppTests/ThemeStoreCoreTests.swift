@@ -26,7 +26,8 @@ final class ThemeStoreCoreTests: XCTestCase {
             ),
         ]
         let loaded = try XCTUnwrap(
-            ThemeStoreCore.load(files: files.enumerated().map { ("\($0.offset).json", Data($0.element.0.utf8)) }))
+            ThemeStoreCore.load(
+                files: files.enumerated().map { ("\($0.offset).json", Data($0.element.0.utf8)) }, as: WidgetTheme.self))
         XCTAssertEqual(
             Dictionary(uniqueKeysWithValues: loaded.problems.map { ($0.file, $0.refusal.sentence) }),
             Dictionary(uniqueKeysWithValues: files.enumerated().map { ("\($0.offset).json", $0.element.1) }))

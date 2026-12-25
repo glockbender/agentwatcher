@@ -238,6 +238,22 @@ impl WidgetMaterial {
             self
         }
     }
+
+    /// What is drawn when the person has asked the system to reduce transparency: the colour
+    /// alone. The text is drawn for this, not for the material that was chosen: on a solid
+    /// colour, text for glass may not be readable.
+    #[must_use]
+    pub const fn drawn_with(
+        self,
+        system_has_liquid_glass: bool,
+        reduces_transparency: bool,
+    ) -> Self {
+        if reduces_transparency {
+            Self::Solid
+        } else {
+            self.drawn(system_has_liquid_glass)
+        }
+    }
 }
 
 spelled! {
@@ -1108,7 +1124,7 @@ pub fn theme_file(theme: &Theme) -> Option<Vec<u8>> {
     crate::agent_install::configuration_file(&theme_value(theme))
 }
 
-fn theme_value(theme: &Theme) -> JsonValue {
+pub(crate) fn theme_value(theme: &Theme) -> JsonValue {
     JsonValue::object([
         ("name", JsonValue::string(&theme.name)),
         ("light", look_value(&theme.light)),
@@ -1117,7 +1133,7 @@ fn theme_value(theme: &Theme) -> JsonValue {
     ])
 }
 
-fn look_value(look: &Look) -> JsonValue {
+pub(crate) fn look_value(look: &Look) -> JsonValue {
     JsonValue::object([
         ("background", JsonValue::string(&look.background)),
         ("material", JsonValue::string(&look.material)),
@@ -1201,7 +1217,7 @@ fn group_value<Group>(group: &Group, fields: &[TimingField<Group>]) -> BTreeMap<
         .collect()
 }
 
-fn timing_value(timing: &Timing) -> JsonValue {
+pub(crate) fn timing_value(timing: &Timing) -> JsonValue {
     let mut dot = group_value(&timing.dot, &DotTiming::fields());
     dot.insert("corner".to_owned(), JsonValue::string(&timing.dot.corner));
     JsonValue::object([

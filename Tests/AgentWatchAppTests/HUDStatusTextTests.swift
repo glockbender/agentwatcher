@@ -109,14 +109,6 @@ final class HUDStatusTextTests: XCTestCase {
 
     // MARK: - The lamp
 
-    func testEveryPhaseHasItsOwnLamp() {
-        let phases = SessionPhase.allCases
-
-        let names = phases.map { SessionLamp.builtInAppearance(for: snapshot(phase: $0)).name }
-
-        XCTAssertEqual(Set(names).count, phases.count, "each phase needs wording of its own for the tooltip")
-    }
-
     /// Colour must not be the only carrier (ADR-0003). Written as the rule
     /// rather than as the case that happened to break it: the previous version named the
     /// three greys — idle, no signal and session closed — and the defaults have since given
@@ -126,7 +118,7 @@ final class HUDStatusTextTests: XCTestCase {
     /// The rule binds the defaults only. What a person assembles in the settings window is
     /// theirs, and the hover card names every phase in words either way.
     func testNoTwoPhasesAreToldApartByColourAlone() {
-        let looks = SessionPhase.allCases.map { ($0, SessionLamp.builtInAppearance(for: snapshot(phase: $0))) }
+        let looks = SessionPhase.allCases.map { ($0, SessionLamp.builtIn(for: snapshot(phase: $0))) }
 
         for (onePhase, one) in looks {
             for (otherPhase, other) in looks where onePhase != otherPhase {
@@ -145,7 +137,7 @@ final class HUDStatusTextTests: XCTestCase {
     /// be one state shown twice, whatever separates them in the model.
     func testEveryPhaseIsDrawnDifferentlyFromEveryOther() {
         let drawings = SessionPhase.allCases.map { phase in
-            let look = SessionLamp.builtInAppearance(for: snapshot(phase: phase))
+            let look = SessionLamp.builtIn(for: snapshot(phase: phase))
             return "\(look.color.srgbHex ?? "?")-\(look.motion)-\(look.shape)"
         }
 
@@ -153,30 +145,14 @@ final class HUDStatusTextTests: XCTestCase {
     }
 
     func testWorkAndAttentionAreDistinguishedByMotionNotOnlyColour() {
-        XCTAssertEqual(SessionLamp.builtInAppearance(for: snapshot(phase: .executing)).motion, .dim)
-        XCTAssertEqual(SessionLamp.builtInAppearance(for: snapshot(phase: .idle)).motion, .steady)
+        XCTAssertEqual(SessionLamp.builtIn(for: snapshot(phase: .executing)).motion, .dim)
+        XCTAssertEqual(SessionLamp.builtIn(for: snapshot(phase: .idle)).motion, .steady)
         XCTAssertEqual(
-            SessionLamp.builtInAppearance(for: snapshot(phase: .waitingForUser, userInputRequestKind: .approval))
+            SessionLamp.builtIn(for: snapshot(phase: .waitingForUser, userInputRequestKind: .approval))
                 .motion,
             .gradient
         )
-        XCTAssertEqual(SessionLamp.builtInAppearance(for: snapshot(phase: .failed)).motion, .dim)
-    }
-
-    func testTheTooltipSaysWhichKindOfAnswerIsWanted() {
-        XCTAssertEqual(
-            SessionLamp.builtInAppearance(for: snapshot(phase: .waitingForUser, userInputRequestKind: .approval)).name,
-            "approval needed"
-        )
-        XCTAssertEqual(
-            SessionLamp.builtInAppearance(for: snapshot(phase: .waitingForUser, userInputRequestKind: .selection)).name,
-            "choice needed"
-        )
-        XCTAssertEqual(
-            SessionLamp.builtInAppearance(for: snapshot(phase: .waitingForUser, userInputRequestKind: .elicitation))
-                .name,
-            "input needed"
-        )
+        XCTAssertEqual(SessionLamp.builtIn(for: snapshot(phase: .failed)).motion, .dim)
     }
 
     /// The lamp says something is being asked; the counter says it is an MCP server asking.
@@ -209,7 +185,6 @@ final class HUDStatusTextTests: XCTestCase {
             SessionFreshnessEvaluator.tracksFreshness(for: stale.phase),
             "this is the inheritance the row must not rely on"
         )
-        XCTAssertEqual(SessionLamp.builtInAppearance(for: stale).name, "no signal")
     }
 
     // MARK: - The timer

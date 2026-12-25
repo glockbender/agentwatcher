@@ -17,22 +17,17 @@ struct SessionLampAppearance: Equatable {
 
         /// What the settings window calls it. Describes what the dot does, not what it means:
         /// the meaning is the phase's, and one motion serves several phases.
-        var title: String {
-            switch self {
-            case .steady: "None"
-            case .dim: "Dim"
-            case .gradient: "Two-color fade"
-            }
-        }
+        var title: String { WidgetTheme.constants.motions[rawValue] ?? rawValue }
     }
 
-    /// Settable because the appearance is the person's to choose; the shape and wording are
-    /// the app's. See `LampScheme`.
-    var color: NSColor
-    var motion: Motion
-    var gradientColor: NSColor = NSColor(sRGB: "#FFFFFF")
-    var animationCycle: TimeInterval = 2.8
-    enum Shape: Equatable {
+    /// The person's to choose: see `LampScheme`.
+    let color: NSColor
+    let motion: Motion
+    let gradientColor: NSColor
+    let animationCycle: TimeInterval
+
+    /// Not the person's: the core says which phase is drawn as what (`lamp_shape`).
+    enum Shape: String {
         case disc
         case ring
         case pause
@@ -40,72 +35,24 @@ struct SessionLampAppearance: Equatable {
 
     let shape: Shape
     var isFilled: Bool { shape != .ring }
-    /// The wording the card and the settings window use, since a dot cannot be read aloud.
-    let name: String
 }
 
 @MainActor
 enum SessionLamp {
     /// The lamp for a session, drawn with the scheme in force.
     static func appearance(for snapshot: SessionSnapshot, scheme: LampScheme) -> SessionLampAppearance {
-        var look = builtInAppearance(for: snapshot)
         let style = scheme.style(for: snapshot.phase)
-        look.color = style.color
-        look.motion = style.motion
-        look.gradientColor = style.gradientColor
-        look.animationCycle = style.animationCycle
-        return look
+        return SessionLampAppearance(
+            color: style.color, motion: style.motion, gradientColor: style.gradientColor,
+            animationCycle: style.animationCycle, shape: shape(of: snapshot.phase))
     }
 
-    /// The lamp as the app draws it when nothing has been changed.
-    ///
-    /// The colour and the motion come from `SessionPhase.defaultLampStyle`, which is also
-    /// what gets written into the settings file — one table, so the file and the drawing
-    /// cannot disagree. What is left here is the half a person cannot change: the shape, and
-    /// the wording the hover card reads out.
-    static func builtInAppearance(for snapshot: SessionSnapshot) -> SessionLampAppearance {
-        let style = snapshot.phase.defaultLampStyle
-        // A ring for a session that has stopped speaking, a disc for one that has not. This
-        // is what keeps the dot from depending on its colour: `no signal` pulses like live
-        // work because it may still come back, while a closed session is still.
-        let shape: SessionLampAppearance.Shape =
-            switch snapshot.phase {
-            case .disconnected, .sessionClosed: .ring
-            case .rateLimited: .pause
-            case .idle, .planning, .executing, .waitingForChildren, .waitingForUser, .completed, .failed,
-                .terminalClosed:
-                .disc
-            }
-        let name =
-            switch snapshot.phase {
-            case .idle: "idle"
-            case .planning: "planning"
-            case .executing: "working"
-            case .waitingForChildren: "waiting for subtasks"
-            case .waitingForUser:
-                // A wait restored from a file that did not record the kind reads as the
-                // commonest one.
-                switch snapshot.userInputRequestKind {
-                case .approval, nil: "approval needed"
-                case .selection: "choice needed"
-                // Claude Code's own word for it, in the record it keeps of the session.
-                case .elicitation: "input needed"
-                }
-            case .completed: "completed"
-            case .rateLimited: "limit reached"
-            case .failed: "failed"
-            case .terminalClosed: "terminal closed"
-            case .disconnected: "no signal"
-            case .sessionClosed: "session closed"
-            }
-        return SessionLampAppearance(
-            color: style.color,
-            motion: style.motion,
-            gradientColor: style.gradientColor,
-            animationCycle: style.animationCycle,
-            shape: shape,
-            name: name
-        )
+    private static func shape(of phase: SessionPhase) -> SessionLampAppearance.Shape {
+        guard let shape = WidgetTheme.constants.lampShapes[phase.rawValue].flatMap(SessionLampAppearance.Shape.init)
+        else {
+            fatalError("The core says nothing about the shape of the lamp for \(phase.rawValue)")
+        }
+        return shape
     }
 }
 

@@ -227,7 +227,6 @@ final class WidgetTextFixtureTests: XCTestCase {
         /// The card with memory and processor read: `measured` of the fixture's resources.
         let cardMeasured: String
         let dismissHint: String?
-        let lampName: String
 
         @MainActor
         init(_ snapshot: SessionSnapshot) {
@@ -266,7 +265,6 @@ final class WidgetTextFixtureTests: XCTestCase {
                 for: snapshot, now: now, layout: .standard,
                 resources: .measured(WidgetTextFixtureTests.resources[0].session, source: snapshot.source))
             dismissHint = cardDismissHint(of: snapshot, now: now)
-            lampName = SessionLamp.builtInAppearance(for: snapshot).name
         }
 
         /// Optionals are written as `null` rather than left out: the Rust side reads every key.
@@ -286,12 +284,11 @@ final class WidgetTextFixtureTests: XCTestCase {
             try container.encode(cardNotRead, forKey: .cardNotRead)
             try container.encode(cardMeasured, forKey: .cardMeasured)
             try container.encode(Nullable(dismissHint), forKey: .dismissHint)
-            try container.encode(lampName, forKey: .lampName)
         }
 
         private enum Keys: String, CodingKey {
             case id, names, parts, activityCounts, activitiesText, backgroundWorkText, context, threadText
-            case noNameText, card, cardTitled, cardNotRead, cardMeasured, dismissHint, lampName
+            case noNameText, card, cardTitled, cardNotRead, cardMeasured, dismissHint
         }
     }
 
