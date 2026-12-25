@@ -80,3 +80,19 @@ fn what_is_left_is_the_rest_of_a_hundred() {
     assert!((remaining_percent(100.0)).abs() < f64::EPSILON);
     assert!((remaining_percent(12.5) - 87.5).abs() < f64::EPSILON);
 }
+
+#[test]
+fn figures_are_written_short_and_grouped() {
+    use agent_watch_core::usage_profiles::{remaining_text, tokens_text};
+
+    assert_eq!(remaining_text(42.5), "57.5% remaining at reading");
+    assert_eq!(remaining_text(0.0), "100% remaining at reading");
+    assert_eq!(
+        tokens_text(None, 999),
+        "Tokens in the observed chat at this reading: 999"
+    );
+    assert_eq!(
+        tokens_text(Some("Fix"), 1_234_567),
+        "Tokens in Fix at this reading: 1,234,567"
+    );
+}

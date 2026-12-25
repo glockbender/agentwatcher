@@ -12,14 +12,15 @@ use agent_watch_core::session_reach::{
     self, AgentEnding, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, TabFocusAttempt,
     TabRoute, TerminalState,
 };
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use agent_watch_core::desktop_session_link::claude_for_record;
+use agent_watch_core::desktop_session_link::{claude_route, codex_route};
 use agent_watch_core::widget_card;
 use agent_watch_core::wire::{AgentSource, SessionClientKind};
 use agent_watch_core::{Moment, SessionSnapshot};
 use agent_watch_windows::console_window::console_window;
-use agent_watch_windows::project_sessions::{codex_link, record_of_live_process};
+use agent_watch_windows::project_sessions::record_of_live_process;
 
 use crate::{background, system};
 
@@ -106,7 +107,7 @@ pub fn can_end(session: &SessionSnapshot) -> bool {
 /// The card's line about a click on a headless run: that it asks, and the command that does the
 /// same by hand. Other rows say nothing yet: where a click leads is not said on Windows.
 pub fn card_hint(session: &SessionSnapshot) -> Option<String> {
-    if !session.is_headless_run() {
+    if !session_reach::asks_to_end_agent(session) {
         return None;
     }
     let reach = session_reach::reach(session, &mut Facts, |_| false);
@@ -183,45 +184,19 @@ impl<M: FnMut(&str) -> Option<SessionSnapshot>> ClickHost for Clicker<M> {
     }
 }
 
-/// The link Codex Desktop answers with this thread, as Swift's `codexDesktopRoute` finds it: the
-/// thread's identifier reaches the app only hashed, and its transcript is named after it.
+/// The way to a thread of Codex Desktop: its identifier reaches the app only hashed, and its
+/// transcript is named after it.
 fn codex_desktop_route(session: &SessionSnapshot, transcript: Option<&Path>) -> TabRoute {
-    let missing = |why: &str| TabRoute::NoTab(TabFocusAttempt::Missing(why.to_owned()));
-    let Some(transcript) = transcript else {
-        return missing("the thread's transcript has not been found yet");
-    };
-    codex_link(session, transcript).map_or_else(
-        || missing("the transcript found for this row is named after another thread"),
-        TabRoute::DesktopClient,
-    )
+    let stem = transcript.and_then(Path::file_stem).and_then(OsStr::to_str);
+    codex_route(session, stem)
 }
 
-/// The link Claude Desktop answers with this chat, as Swift's `claudeDesktopRoute` finds it:
-/// Claude Code's record of the chat's process, read now, since it is there only while the process
-/// lives and a link to a chat that is gone would open Claude Desktop's start page instead.
+/// The way to a chat of Claude Desktop, by Claude Code's record of the chat's process, read now.
 fn claude_desktop_route(session: &SessionSnapshot, claude_folders: &[PathBuf]) -> TabRoute {
-    let Some(process_id) = session.agent_process_id else {
-        return TabRoute::NoTab(TabFocusAttempt::Unaddressable);
-    };
-    let Some(record) =
+    let record = session.agent_process_id.and_then(|process_id| {
         record_of_live_process(claude_folders, process_id, &agent_watch_lookup::start_time)
-    else {
-        return TabRoute::NoTab(TabFocusAttempt::Missing(format!(
-            "Claude Code keeps no record of process {process_id}"
-        )));
-    };
-    // `claude` typed into the app's own terminal pane: Claude Code's session, not the app's chat.
-    if !record.is_desktop_session {
-        return TabRoute::NoTab(TabFocusAttempt::Unaddressable);
-    }
-    claude_for_record(&record, session.transcript_label()).map_or_else(
-        || {
-            TabRoute::NoTab(TabFocusAttempt::Missing(format!(
-                "Claude Code's record of process {process_id} names no session of this row's"
-            )))
-        },
-        TabRoute::DesktopClient,
-    )
+    });
+    claude_route(session, record.as_ref())
 }
 
 #[cfg(test)]

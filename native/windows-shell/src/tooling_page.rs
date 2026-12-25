@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 
+use agent_watch_core::setup_guide;
 use agent_watch_core::virtual_key_shortcut;
 use agent_watch_core::wire::AgentSource;
 use slint::ComponentHandle;
@@ -172,20 +173,20 @@ pub fn fill_tooling(app: &mut App) {
         .map(str::to_owned)
         .or_else(|| codex_trust::problem().map(|(_, text)| text));
     page.set_error(error.unwrap_or_default().into());
-    page.set_setup_title(tooling::SETUP_TITLE.into());
-    page.set_setup_button(tooling::SETUP_BUTTON.into());
-    page.set_setup_footnote(tooling::SETUP_FOOTNOTE.into());
+    page.set_setup_title(setup_guide::OVERVIEW_TITLE.into());
+    page.set_setup_button(setup_guide::OVERVIEW_BUTTON.into());
+    page.set_setup_footnote(setup_guide::OVERVIEW_FOOTNOTE.into());
     page.set_guiding(drawing.guide.is_some());
     let Some(guide) = drawing.guide else {
         return;
     };
     let dark = app.settings.is_dark(system::taskbar_is_dark());
     let pixels = agent_icons::pixels(window.window().scale_factor(), 28.0);
-    page.set_guide_heading(tooling::GUIDE_HEADING.into());
-    page.set_guide_title(tooling::GUIDE_TITLE.into());
-    page.set_guide_text(tooling::GUIDE_TEXT.into());
-    page.set_step_titles(strings(tooling::STEP_TITLES.iter().copied()));
-    page.set_step(guide.step);
+    page.set_guide_heading(setup_guide::HEADING.into());
+    page.set_guide_title(setup_guide::TITLE.into());
+    page.set_guide_text(setup_guide::TEXT.into());
+    page.set_step_titles(strings(setup_guide::STEP_TITLES.iter().copied()));
+    page.set_step(i32::try_from(guide.step).unwrap_or(0));
     let choices: Vec<AgentChoice> = guide
         .choices
         .iter()
@@ -213,9 +214,9 @@ pub fn fill_tooling(app: &mut App) {
         })
         .collect();
     page.set_step_notes(std::rc::Rc::new(slint::VecModel::from(notes)).into());
-    page.set_back_text(tooling::BACK.into());
+    page.set_back_text(setup_guide::BACK.into());
     page.set_finish_text(guide.finish.into());
-    page.set_continue_text(tooling::CONTINUE.into());
+    page.set_continue_text(setup_guide::CONTINUE.into());
     page.set_can_continue(guide.can_continue);
 }
 

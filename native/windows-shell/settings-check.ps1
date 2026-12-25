@@ -1586,6 +1586,18 @@ try {
 
     # The resets, at the top of the page again.
     Show-Element 'Reset Size' ([System.Windows.Automation.ControlType]::Button) 5 | Out-Null
+    # On a widget that is switched off a reset shows it and switches it on.
+    Switch-Over 'Show widget'
+    $off = (Get-Widget) -eq [IntPtr]::Zero
+    Press 'Reset Position'
+    Start-Sleep -Milliseconds 800
+    $widget = Get-Widget
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $work = [SettingsCheck]::PrimaryWork()
+    $values = Read-Settings
+    Test-That "Reset Position shows a hidden widget in the middle: hidden $off, at $($r.L),$($r.T) to $($r.R),$($r.B), showsWidget $($values.showsWidget)" (
+        $off -and $widget -ne [IntPtr]::Zero -and $values.showsWidget -eq $true -and (Get-Switch 'Show widget') -and
+        [math]::Abs(($r.L + $r.R) / 2 - ($work.L + $work.R) / 2) -le 2 -and [math]::Abs(($r.T + $r.B) / 2 - ($work.T + $work.B) / 2) -le 2)
     Press 'Reset Size'
     Start-Sleep -Milliseconds 500
     [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
@@ -1600,6 +1612,13 @@ try {
     $middle = [int](($work.L + $work.R) / 2)
     Test-That "Reset Position centres the widget on the main screen and writes the place: at $($r.L),$($r.T), written $($values.widgetOriginX),$($values.widgetOriginY)" (
         [math]::Abs(($r.L + $r.R) / 2 - $middle) -le 2 -and $values.widgetOriginX -eq $r.L -and $values.widgetOriginY -eq $r.T)
+    Switch-Over 'Show widget'
+    $off = (Get-Widget) -eq [IntPtr]::Zero
+    Press 'Reset Size'
+    Start-Sleep -Milliseconds 800
+    $widget = Get-Widget
+    Test-That "Reset Size shows a hidden widget: hidden $off, showsWidget $((Read-Settings).showsWidget)" (
+        $off -and $widget -ne [IntPtr]::Zero -and (Read-Settings).showsWidget -eq $true)
 
     # A new size resizes the widget shown, now that its height follows the rows: at 200% the
     # standard width meets the floor of 400 and the height of the rows doubles, while the strip

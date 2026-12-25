@@ -68,30 +68,22 @@ pub fn status_of_process(
     ClaudeSessionStatus::from_session_record(&bytes)
 }
 
-/// The file of process `process_id` and the one of `claude_folders` it is in. A process that died
-/// leaves its file, and Windows soon gives its number to another: where several folders have the
-/// file, the live process's own is taken. One file alone is not checked against the system.
+/// The file of process `process_id` and the one of `claude_folders` it is in. Which one counts
+/// where several folders have the file is the core's (`ClaudeSessionRecord::choose`).
 pub(crate) fn record_among<'a>(
     claude_folders: &'a [PathBuf],
     process_id: i32,
     start_time: &impl Fn(i32) -> Option<Moment>,
 ) -> Option<(&'a PathBuf, Vec<u8>)> {
-    let mut found: Vec<_> = claude_folders
+    let (folders, records): (Vec<_>, Vec<_>) = claude_folders
         .iter()
         .filter_map(|folder| {
             let bytes = std::fs::read(record_file(folder, process_id)).ok()?;
             Some((folder, bytes))
         })
-        .collect();
-    let live = if found.len() > 1 {
-        let started = start_time(process_id);
-        found
-            .iter()
-            .position(|(_, bytes)| ClaudeSessionRecord::live(bytes, process_id, started).is_some())
-    } else {
-        None
-    };
-    (!found.is_empty()).then(|| found.swap_remove(live.unwrap_or(0)))
+        .unzip();
+    let place = ClaudeSessionRecord::choose(&records, process_id, || start_time(process_id))?;
+    folders.into_iter().zip(records).nth(place)
 }
 
 /// Where Claude Code keeps its record of a process in one of its folders.

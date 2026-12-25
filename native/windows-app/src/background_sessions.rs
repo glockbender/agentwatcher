@@ -37,6 +37,20 @@ pub fn job_of_process(claude_folders: &[PathBuf], process_id: i32) -> Option<Job
     })
 }
 
+/// The job a click attaches to: the one process `process_id` runs, by its own record.
+///
+/// # Errors
+///
+/// The event log's reason why there is none.
+pub fn job_to_attach(claude_folders: &[PathBuf], process_id: Option<i32>) -> Result<Job, String> {
+    let found = process_id.and_then(|id| record_among(claude_folders, id, &start_time));
+    let record = found.as_ref().map(|(_, record)| record.as_slice());
+    Ok(Job {
+        id: background_session::job_to_attach(process_id, record)?,
+        folder: found.map_or_else(PathBuf::new, |(folder, _)| folder.clone()),
+    })
+}
+
 /// The terminal process that shows `job`, or nothing when none does. `running_other_rows` are the
 /// processes of the other rows' sessions: a terminal gone back to its first conversation shows
 /// that one, whatever its record still says of the job.
@@ -193,6 +207,11 @@ mod tests {
         assert_eq!(job_of_process(&folders, 41), Some(job(&second)));
         assert_eq!(job_of_process(&folders, 42), None, "no job of its own");
         assert_eq!(job_of_process(&folders, 43), None, "no record");
+        assert_eq!(job_to_attach(&folders, Some(41)), Ok(job(&second)));
+        assert_eq!(
+            job_to_attach(&folders, Some(42)),
+            Err("Claude Code's record of process 42 names no job to attach to".to_owned())
+        );
     }
 
     #[test]

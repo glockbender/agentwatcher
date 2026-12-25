@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use agent_watch_core::claude_usage::ClaudeUsageReply;
+use agent_watch_core::claude_usage::{PROBE_ARGUMENTS, PROBE_TIMEOUT};
 use agent_watch_core::time::Moment;
-use agent_watch_windows::claude_usage_probe::{ARGUMENTS, environment, run};
+use agent_watch_windows::claude_usage_probe::{environment, run};
 
 fn powershell() -> PathBuf {
     let root = std::env::var_os("SystemRoot").expect("SystemRoot");
@@ -89,7 +90,7 @@ fn a_command_file_is_started_with_the_probe_s_own_arguments() {
     let environment = environment(&program, &folder, |name| std::env::var_os(name));
     let reply = run(
         &program,
-        &ARGUMENTS,
+        &PROBE_ARGUMENTS,
         &folder,
         &environment,
         "probe-test",
@@ -147,13 +148,10 @@ fn the_installed_claude_code_answers_in_an_empty_home() {
     let home = std::env::temp_dir().join(format!("aw-probe-home-{}", std::process::id()));
     std::fs::create_dir_all(&home).expect("a home");
     let started = Instant::now();
-    let reply = agent_watch_windows::claude_usage_probe::ask(
-        &program,
-        &home,
-        &home,
-        agent_watch_windows::claude_usage_probe::TIMEOUT,
-        || Moment::from_unix_seconds(1_800_000_000),
-    );
+    let reply =
+        agent_watch_windows::claude_usage_probe::ask(&program, &home, &home, PROBE_TIMEOUT, || {
+            Moment::from_unix_seconds(1_800_000_000)
+        });
     eprintln!("{reply:?} after {:?}", started.elapsed());
     assert!(reply.is_some(), "Claude Code gave no reply");
 }

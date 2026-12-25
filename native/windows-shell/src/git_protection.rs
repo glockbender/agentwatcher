@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
 use agent_watch_core::AgentSource;
 use agent_watch_core::codex_trust::{
@@ -20,8 +19,9 @@ use agent_watch_core::git_hook_profile::{
     GitHookState, codex_windows_executor, profile_file_name,
 };
 use agent_watch_core::git_rules::{
-    self, CheckLevel, DefaultRule, DeletionPreview, FILE_NAME, GitRules, Operation, ProfileHook,
-    RuleChange, editor_level, editor_levels, saved_rule, typed_patterns,
+    self, CheckLevel, DefaultRule, DeletionPreview, FILE_NAME, GitRules, HookPress, HookTone,
+    Operation, PREVIEW_PAUSE, ProfileHook, RuleChange, default_editor_title, editor_level,
+    editor_levels, saved_rule, typed_patterns,
 };
 use agent_watch_windows::agent_install::also_used_by;
 use agent_watch_windows::bare_path::bare_path;
@@ -37,9 +37,6 @@ use crate::ui::{GitDefaultRow, GitProfile, GitProtection, GitRuleRow, SettingsWi
 
 /// The executor's file beside the app's own, as the sender's (ADR-0056).
 pub const EXECUTOR_FILE: &str = "agent-watch-git.exe";
-
-/// How long the preview waits after a key before it asks Git, as Swift's.
-const PREVIEW_PAUSE: Duration = Duration::from_millis(250);
 
 /// A repository a person chose: the folder, for its name and for Git, and the key its rules are
 /// written under.
@@ -275,13 +272,11 @@ impl GitPage {
         let Some(profile) = self.profiles.get(index) else {
             return;
         };
-        match profile.hook {
-            ProfileHook::Registered => self.asked = Some(Asked::RemoveHook(index)),
-            ProfileHook::NeedsRepair | ProfileHook::Absent => {
-                self.apply_hook(index, GitHookAction::Install);
-            }
-            ProfileHook::Unavailable => self.apply_hook(index, GitHookAction::Status),
-            ProfileHook::Checking => {}
+        match profile.hook.press() {
+            HookPress::AskToRemove => self.asked = Some(Asked::RemoveHook(index)),
+            HookPress::Install => self.apply_hook(index, GitHookAction::Install),
+            HookPress::ReadAgain => self.apply_hook(index, GitHookAction::Status),
+            HookPress::Nothing => {}
         }
     }
 
@@ -476,7 +471,7 @@ impl GitPage {
 
     fn profile_row(&self, profile: &Profile) -> GitProfile {
         let is_codex = profile.source == AgentSource::Codex;
-        let trust = if is_codex && profile.hook == ProfileHook::Registered {
+        let trust = if profile.hook.speaks_of_trust(is_codex) {
             codex_trust::offer(&profile.folder, TrustPurpose::GitProtection, self.has_codex)
         } else {
             TrustOffer::Unavailable
@@ -490,10 +485,10 @@ impl GitPage {
             client: profile.source.shown_name().into(),
             path: profile.folder.display().to_string().into(),
             status: profile.hook.status().into(),
-            tone: match profile.hook {
-                ProfileHook::Registered => 1,
-                ProfileHook::NeedsRepair => 2,
-                _ => 0,
+            tone: match profile.hook.tone() {
+                HookTone::Good => 1,
+                HookTone::Warning => 2,
+                HookTone::Plain => 0,
             },
             button: profile.hook.button().unwrap_or_default().into(),
             error: error.unwrap_or_default().into(),
@@ -761,7 +756,7 @@ impl GitPage {
                 error,
             }) => {
                 page.set_editing_rule(false);
-                page.set_editor_title(format!("Edit {}", rule.title()).into());
+                page.set_editor_title(default_editor_title(*rule).into());
                 page.set_editor_place(git_rules::editor_place(None, self.operation).into());
                 page.set_editor_levels(strings(CheckLevel::ALL.iter().map(|level| level.title())));
                 page.set_editor_level(index_of(&CheckLevel::ALL, *level));
@@ -820,7 +815,11 @@ pub fn forget_hook(
 ) -> Result<Option<String>, String> {
     let profile = |of: &Path| of.join(profile_file_name(source));
     if let Some(other) = also_used_by(folder, others, profile) {
-        return Ok(Some(crate::tooling::left_for(&profile(folder), other)));
+        return Ok(Some(crate::tooling::left_for(
+            source,
+            &profile(folder),
+            other,
+        )));
     }
     let rule = |of: &Path| of.join(CODEX_RULES_FOLDER).join(CODEX_RULES_FILE);
     let executor = executor();
@@ -835,7 +834,7 @@ pub fn forget_hook(
         Ok(_) => Ok(None),
         // A file nobody can parse would otherwise keep a folder listed for good, hook or no hook.
         Err(GitHookError::Refused(GitHookRefusal::Invalid, path)) if !names_the_executor(&path) => {
-            Ok(Some(crate::tooling::left_unread(&path)))
+            Ok(Some(crate::tooling::left_unread(source, &path)))
         }
         Err(error) => Err(error.text()),
     }

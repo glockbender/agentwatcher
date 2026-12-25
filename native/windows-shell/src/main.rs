@@ -73,6 +73,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use agent_watch_core::end_agent_question;
 use agent_watch_core::event::normalize_request;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
@@ -82,6 +83,7 @@ use agent_watch_core::session;
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::settings_pages::SettingsHistory;
 use agent_watch_core::settings_window::{OrderDemo, listed_parts};
+use agent_watch_core::setup_guide;
 use agent_watch_core::theme::Look;
 use agent_watch_core::theme_editor::ThemeScope;
 use agent_watch_core::theme_look::IconCell;
@@ -155,9 +157,6 @@ struct App {
     clock: Clock,
     styled: bool,
     style_tries: u8,
-    /// Asked for by the icon's menu or a second copy: the widget then stays when it has no
-    /// rows, saying so, as the widget on macOS does once it is shown.
-    revealed: bool,
     /// The agents' processes, watched for their end by session.
     exits: ExitWatcher,
     /// The search for live agents the app has not heard from (`src/discovery.rs`).
@@ -373,12 +372,11 @@ fn bring_forward<W: ComponentHandle>(window: &W) {
     });
 }
 
-/// Shows the widget, with no rows too: Swift's `revealExistingInstance`.
+/// Shows the widget and writes `showsWidget` on: Swift's `revealExistingInstance`.
 fn reveal() {
     APP.with(|app| {
         if let Some(app) = app.borrow_mut().as_mut() {
             app.hidden = false;
-            app.revealed = true;
             question::keep_widget(app);
         }
     });
@@ -400,13 +398,25 @@ fn toggle_widget() {
     if shown { hide_widget() } else { reveal() }
 }
 
-/// Hides the widget until it is shown again, and writes `showsWidget` off.
+/// Shows a widget the person had switched off, as a reset of its place or size does on macOS.
+fn reveal_if_off() {
+    let is_off = APP.with(|app| {
+        app.borrow()
+            .as_ref()
+            .is_some_and(|app| app.hidden || !app.settings.shows_widget)
+    });
+    if is_off {
+        reveal();
+    }
+}
+
+/// Hides the widget until it is shown again, and writes `showsWidget` off. A question it asks
+/// closes with it: one about ending a process should not come back later.
 fn hide_widget() {
     APP.with(|app| {
         if let Some(app) = app.borrow_mut().as_mut() {
+            question::close_question(app);
             app.hidden = true;
-            app.revealed = false;
-            question::keep_widget(app);
         }
     });
     write_settings(&[set_flag(
@@ -446,7 +456,7 @@ fn note_kept(kept: Option<&std::path::Path>) {
     let text = settings_window::kept_aside_text(&name);
     SETTINGS_NOTE.with(|note| *note.borrow_mut() = text);
     // Said once the app is free: a write runs with the app borrowed, or before it is made.
-    let line = format!("Settings · the settings file could not be read; kept as {name}");
+    let line = supervisor_log::settings_kept_note(&name);
     Timer::single_shot(Duration::ZERO, move || log_event(&line));
 }
 
@@ -696,7 +706,6 @@ fn main() -> Result<(), slint::PlatformError> {
             clock: Clock::default(),
             styled: false,
             style_tries: 0,
-            revealed: false,
             // Each end is told on a thread of the system's pool and handed to the event loop,
             // where the engine lives.
             exits: ExitWatcher::new(|session_id| {
@@ -846,15 +855,10 @@ fn restore_remembered_sessions() {
         let app = app.as_mut()?;
         let waits = app.engine.remembered_waits_awaiting_evidence().clone();
         let (asked, steps) = app.transcripts.catch_up(&restored, &waits, now());
-        for id in waits.keys().filter(|id| !asked.contains(*id)) {
-            app.engine.confirm_remembered_wait(id, None);
-        }
+        app.engine.give_up_unread_waits(&asked);
         Some(steps)
     });
-    log_event(&format!(
-        "restored {} of {remembered} session(s) from the last launch",
-        restored.len()
-    ));
+    log_event(&supervisor_log::restored_note(restored.len(), remembered));
     if let Some(steps) = steps {
         reads::run_transcript_steps(steps);
     }
@@ -922,6 +926,11 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     let widget = Widget::new();
     CREATING_WIDGET.with(|creating| creating.set(false));
     let widget = widget?;
+
+    widget.set_connect_text(setup_guide::CONNECT_AGENT.into());
+    widget.set_connect_spoken(setup_guide::CONNECT_AGENT_SPOKEN.into());
+    widget.set_question_cancel(end_agent_question::CANCEL.into());
+    widget.set_question_end(end_agent_question::END.into());
 
     widget.on_edge_at(|x, y, width, height| {
         edges::number(edges::edge_at(
@@ -1215,7 +1224,7 @@ impl App {
     /// application, whose one process holds every chat, is watched itself (`desktop_app`). The
     /// watch changes only when the process does.
     fn watch_agent(&mut self, row: &SessionSnapshot) {
-        if desktop_app::holds(row) {
+        if session_reach::lives_in_its_app(row) {
             // A thread taken up from a terminal does not end with the terminal's `codex`.
             self.exits.unwatch(row.id());
             desktop_app::watch(self);
@@ -1364,8 +1373,11 @@ fn refresh() {
         app.waiting.update(&snapshots);
         app.beacons
             .show(&app.waiting, &app.settings, make_beacon, refresh);
-        let asks = app.views.is_empty() && fill_empty_widget(app);
-        let shows = !app.hidden && (!app.views.is_empty() || app.revealed || asks);
+        if app.views.is_empty() {
+            fill_empty_widget(app);
+        }
+        // With no rows too, saying so, as on macOS.
+        let shows = !app.hidden;
         widget_frame::keep_on_screen(app);
         hovered_card::sync_card(app, now, shows);
         if system::menu_is_open() {
@@ -1428,16 +1440,15 @@ fn run_the_clock(app: &App, now: Moment) {
     }
 }
 
-/// What the widget says with no rows. True when nothing can report to the app: the empty widget
-/// is then shown with the sentence that says so, the one thing it asks for, as on macOS; hidden
-/// by hand, it stays hidden. The hooks' files are read again each time: another program may have
-/// changed them, and this is the one time the sentence shows.
-fn fill_empty_widget(app: &App) -> bool {
+/// What the widget says with no rows: that there are no sessions, or, when nothing can report to
+/// the app, the sentence that says so and the button to connect an agent. The hooks' files are
+/// read again each time: another program may have changed them, and this is the one time the
+/// sentence shows.
+fn fill_empty_widget(app: &App) {
     let asks = app.tooling.complaint(app.settings.values());
     app.widget
         .set_empty_text(asks.unwrap_or(NO_ACTIVE_SESSIONS).into());
     app.widget.set_asks_to_connect(asks.is_some());
-    asks.is_some()
 }
 
 /// What the watchers of the rows ask for once they heard of a change, run with no borrow of the

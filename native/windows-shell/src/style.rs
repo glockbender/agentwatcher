@@ -10,16 +10,13 @@
 //! who enlarges the widget is not asking for larger controls in the window they did it from.
 
 use agent_watch_core::geometry::Size;
-use agent_watch_core::widget_frame::MINIMUM_SIZE;
+use agent_watch_core::widget_frame::{MINIMUM_SIZE, MOST_ROWS_FOLLOWED};
 use agent_watch_core::widget_settings::{DEFAULT_SCALE, normalized_scale, points};
 
 /// The widget's width while no size was chosen by hand, in logical pixels at every size: Swift's
 /// `Reset Size` writes the size a fresh install has whatever the scale, and the floor below then
 /// widens it where the size needs more.
 pub const STANDARD_WIDTH: f64 = 380.0;
-/// The most rows the height follows, as Swift's `maximumAutoSizedRowCount`: past them the list
-/// scrolls.
-pub const MOST_ROWS_FOLLOWED: usize = 8;
 
 /// The widget's measures at one size.
 #[derive(Clone, Copy, Debug, PartialEq)]

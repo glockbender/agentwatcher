@@ -18,36 +18,13 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use agent_watch_core::claude_usage::{ClaudeUsageReply, reply, request};
+use agent_watch_core::claude_usage::{ClaudeUsageReply, PROBE_ARGUMENTS, reply, request};
 use agent_watch_core::time::Moment;
 
 use crate::system::ProcessGroup;
 
-/// Swift's arguments, word for word.
-pub const ARGUMENTS: [&str; 16] = [
-    "--print",
-    "--input-format",
-    "stream-json",
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    "--no-session-persistence",
-    "--tools",
-    "",
-    "--strict-mcp-config",
-    "--mcp-config",
-    r#"{"mcpServers":{}}"#,
-    "--setting-sources",
-    "",
-    "--settings",
-    r#"{"disableAllHooks":true}"#,
-];
-
-/// Ten times what one run takes, as in Swift, and well short of the next attempt.
-pub const TIMEOUT: Duration = Duration::from_secs(10);
-
 /// The least a run is given to end by itself once its input is closed; one that replied early has
-/// the rest of `TIMEOUT`.
+/// the rest of its time (`PROBE_TIMEOUT`).
 const GRACE: Duration = Duration::from_secs(2);
 
 /// The variables a run takes from the app's own environment: what Windows needs to start a
@@ -92,7 +69,15 @@ pub fn ask(
 ) -> Option<ClaudeUsageReply> {
     let environment = environment(program, home, |name| std::env::var_os(name));
     let id = request_id();
-    run(program, &ARGUMENTS, folder, &environment, &id, timeout, now)
+    run(
+        program,
+        &PROBE_ARGUMENTS,
+        folder,
+        &environment,
+        &id,
+        timeout,
+        now,
+    )
 }
 
 /// The run itself, with the program, its words and its environment named: the tests start a

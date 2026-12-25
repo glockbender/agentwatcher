@@ -1,7 +1,7 @@
-//! Runs Git for the app's own questions about a repository, the twin of `GitCommand` in Swift:
-//! without a parent's repository selection, local only, and bounded in time and output. The
-//! program and everything it starts share one job, so a call that runs out of time stops all of
-//! them.
+//! Runs Git for the app's own questions about a repository, the twin of `GitCommand` in Swift, by
+//! the core's rules (`git_command`): without a parent's repository selection, local only, and
+//! bounded in time and output. The program and everything it starts share one job, so a call that
+//! runs out of time stops all of them.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
@@ -10,38 +10,16 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use crate::system::ProcessGroup;
+use agent_watch_core::git_command::{ENVIRONMENT, FIRST_ARGUMENTS, REMOVED_PREFIX};
+pub use agent_watch_core::git_command::{Failure as CommandFailure, OUTPUT_LIMIT};
 
-/// The most output a call reads, as in Swift.
-pub const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
+use crate::system::ProcessGroup;
 
 /// What a finished program said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandOutput {
     pub status: i32,
     pub output: Vec<u8>,
-}
-
-/// Why a call has no answer. The text is what the report shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandFailure {
-    CannotRun,
-    CannotRead,
-    TimedOut,
-    OutputLimit,
-}
-
-impl CommandFailure {
-    pub fn text(self) -> &'static str {
-        match self {
-            Self::CannotRun => "Could not start Git in the selected folder.",
-            Self::CannotRead => "Could not read Git\u{2019}s result.",
-            Self::TimedOut => {
-                "Git took too long. Its process was stopped; try again when the disk is less busy."
-            }
-            Self::OutputLimit => "Git returned more data than this check can safely read.",
-        }
-    }
 }
 
 /// Runs `git` with `arguments` in `folder`, for at most `timeout`. Git is the `git.exe` of the
@@ -58,7 +36,7 @@ pub fn git(
 ) -> Result<CommandOutput, CommandFailure> {
     let program =
         git_program(std::env::var_os("PATH").as_deref()).ok_or(CommandFailure::CannotRun)?;
-    let mut all = vec!["-c", "core.fsmonitor=false"];
+    let mut all = FIRST_ARGUMENTS.to_vec();
     all.extend_from_slice(arguments);
     run(
         &program,
@@ -87,18 +65,11 @@ pub fn git_environment(
         .filter(|(name, _)| {
             !name
                 .to_str()
-                .and_then(|name| name.get(..4))
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("GIT_"))
+                .and_then(|name| name.get(..REMOVED_PREFIX.len()))
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(REMOVED_PREFIX))
         })
         .collect();
-    for (name, value) in [
-        ("GIT_OPTIONAL_LOCKS", "0"),
-        // Inspection stays local, also where a partial clone lacks objects.
-        ("GIT_NO_LAZY_FETCH", "1"),
-        ("GIT_ALLOW_PROTOCOL", ""),
-    ] {
-        environment.push((name.into(), value.into()));
-    }
+    environment.extend(ENVIRONMENT.map(|(name, value)| (name.into(), value.into())));
     environment
 }
 

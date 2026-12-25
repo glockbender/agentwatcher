@@ -17,8 +17,8 @@ use agent_watch_core::working_copies::{
     BUILD_FOLDER_NAMES, BuildFolderFinding, BuildFolderStanding, CACHE_TAG_NAME,
     CACHE_TAG_SIGNATURE, OPERATION_MARKERS, RemoteHistory, WorktreeChanges, WorktreeConcern,
     WorktreeInspection, WorktreeOwner, WorktreeRecord, WorktreeScanFailure, assess_worktree,
-    filter_overrides, index_shows_every_path, is_cache_tag, lies_in, report_build_folder,
-    report_order, status_changes, worktree_list,
+    index_shows_every_path, is_cache_tag, lies_in, report_build_folder, report_order,
+    status_arguments, status_changes, worktree_list,
 };
 
 use crate::disk_usage::{measured_bytes, plain_canonical};
@@ -363,26 +363,9 @@ fn working_changes(root: &Path, deadline: Instant) -> Result<WorktreeChanges, Wo
     if !matches!(filters.status, 0 | 1) {
         return Err(WorktreeScanFailure::Metadata);
     }
-    let overrides = filter_overrides(&filters.output).ok_or(WorktreeScanFailure::Metadata)?;
-    let mut arguments = vec![
-        "-c",
-        "core.hooksPath=NUL",
-        "-c",
-        "core.untrackedCache=false",
-        "-c",
-        "core.ignoreStat=false",
-    ];
-    for value in &overrides {
-        arguments.extend(["-c", value.as_str()]);
-    }
-    arguments.extend([
-        "status",
-        "--porcelain=v1",
-        "-z",
-        "--no-renames",
-        "--ignore-submodules=none",
-        "--untracked-files=normal",
-    ]);
+    let arguments =
+        status_arguments(&filters.output, "NUL").ok_or(WorktreeScanFailure::Metadata)?;
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let status = run_git(&arguments, root, deadline)?;
     if status.status != 0 {
         return Err(WorktreeScanFailure::Metadata);

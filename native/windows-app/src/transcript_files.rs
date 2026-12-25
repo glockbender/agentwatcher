@@ -30,8 +30,8 @@ use agent_watch_core::text::sanitized_description;
 use agent_watch_core::time::Moment;
 use agent_watch_core::transcript::{TranscriptFact, TranscriptSignals};
 use agent_watch_core::transcript_locator::{
-    CODEX_ARCHIVE_NAME, CODEX_THREAD_INDEX_NAME, locate, root_containing, transcript_label,
-    unique_matches,
+    CODEX_ARCHIVE_NAME, CODEX_THREAD_INDEX_NAME, NEWEST_DAYS, locate, root_containing,
+    transcript_label, unique_matches,
 };
 use agent_watch_core::transcript_reader::{OPENING_BYTE_COUNT, read_opening};
 use agent_watch_core::transcript_watch::{
@@ -102,10 +102,6 @@ pub fn perform(
     }
     results
 }
-
-/// How many of a root's newest day folders may hold the file of a subagent that asks now: today's,
-/// and yesterday's for one started before midnight.
-const NEWEST_DAYS: usize = 2;
 
 /// The subagents among `job.asking_subagents` whose own files say they stopped. `beside` is the
 /// session's file. Codex keeps the threads begun on one day in one folder, so a subagent's file is

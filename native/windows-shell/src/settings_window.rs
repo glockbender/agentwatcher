@@ -46,14 +46,6 @@ use crate::ui::{
 /// The app's icon lives in the notification area, so its page is `Tray Icon`.
 const ICON_HOME: IconHome = IconHome::Tray;
 
-/// The General page's Updates group, in Swift's `GeneralPane` words. A copy Velopack did not
-/// install says it is a development build, as a macOS build that is never updated does.
-const UPDATES_HEADING: &str = "Updates";
-const VERSION_LABEL: &str = "Version";
-const DEVELOPMENT_BUILD: &str = "Development build";
-const CHECK_NOW: &str = "Check Now";
-const CHECK_AUTOMATICALLY: &str = "Check for updates automatically";
-
 /// Whether `page` shows themes, so that opening it reads their folder again, as Swift's
 /// `SettingsModel` does: the Appearance pages and Waiting Beacon.
 pub fn shows_themes(page: SettingsPage) -> bool {
@@ -517,10 +509,10 @@ pub fn label(window: &SettingsWindow) {
 
 /// The General page's Updates group and the Diagnostics page's row.
 fn label_updates_and_diagnostics(window: &SettingsWindow) {
-    window.set_updates_heading(UPDATES_HEADING.into());
-    window.set_version_label(VERSION_LABEL.into());
-    window.set_check_now_text(CHECK_NOW.into());
-    window.set_check_automatically_text(CHECK_AUTOMATICALLY.into());
+    window.set_updates_heading(general::UPDATES.into());
+    window.set_version_label(general::VERSION.into());
+    window.set_check_now_text(general::CHECK_NOW.into());
+    window.set_check_automatically_text(general::CHECK_AUTOMATICALLY.into());
     window.set_event_log_text(event_log::ROW_TITLE.into());
     window.set_event_log_footnote(event_log::ROW_FOOTNOTE.into());
 }
@@ -626,7 +618,7 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_shortcut_recorder_text(shown.shortcuts.recorder_text().into());
     window.set_event_log_button(shown.event_log_button.into());
     window.set_updatable(shown.version.is_some());
-    window.set_version_text(shown.version.unwrap_or(DEVELOPMENT_BUILD).into());
+    window.set_version_text(shown.version.unwrap_or(general::DEVELOPMENT_BUILD).into());
     window.set_checks_for_updates(settings.checks_for_updates(shown.version.is_none()));
     window.set_shortcut_recording(shown.shortcuts.is_recording());
     window.set_shortcut_status(shown.shortcuts.note().into());

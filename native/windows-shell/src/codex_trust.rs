@@ -13,9 +13,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use agent_watch_core::AgentSource;
+use agent_watch_core::agent_install::CODEX_HOOKS_FILE;
 use agent_watch_core::codex_trust::{
-    CONFIRM, ListedHook, OwnHook, Purpose, QUESTION, TrustOffer, TrustProblem, check_trusted,
-    question_text, reporting_hooks, waiting_for_trust, windows_git_hook,
+    self as trust_rules, CONFIRM, ListedHook, Looked, OwnHook, Purpose, QUESTION, TrustOffer,
+    TrustProblem, question_text, reporting_hooks, windows_git_hook,
 };
 use agent_watch_core::git_rules::CANCEL;
 use agent_watch_windows::agent_install::command_form;
@@ -176,28 +177,22 @@ fn looked(
     sender: &str,
     executor: &str,
 ) {
-    match listed {
-        Err(problem) => failed(question.folder, &problem),
-        // The row's own hooks are another copy's, or gone: a yes to the rest is not about them.
-        Ok(hooks) if hooks.iter().all(|hook| hook.purpose != purpose) => {
-            failed(question.folder, &TrustProblem::NoneListed);
+    let hooks = match listed {
+        Ok(hooks) => hooks,
+        Err(problem) => return failed(question.folder, &problem),
+    };
+    let listed = hooks.iter().map(|hook| hook.purpose).collect();
+    match trust_rules::looked(&hooks, purpose) {
+        Looked::Failed(problem) => failed(question.folder, &problem),
+        Looked::Trusted => {
+            log_event(&format!(
+                "Codex already trusts Agent Watch's hooks in {}",
+                question.folder.display()
+            ));
+            trusted(&question.folder, listed);
         }
-        Ok(hooks) => {
-            let listed = hooks.iter().map(|hook| hook.purpose).collect();
-            let waiting = waiting_for_trust(&hooks);
-            if waiting.is_empty() {
-                if let Err(problem) = check_trusted(&hooks) {
-                    failed(question.folder, &problem);
-                    return;
-                }
-                log_event(&format!(
-                    "Codex already trusts Agent Watch's hooks in {}",
-                    question.folder.display()
-                ));
-                trusted(&question.folder, listed);
-                return;
-            }
-            let file = question.folder.join("hooks.json");
+        Looked::Ask(waiting) => {
+            let file = question.folder.join(CODEX_HOOKS_FILE);
             let text = question_text(&waiting, sender, executor, &file.to_string_lossy());
             with_state(|state| {
                 state.shown = Some(Shown {

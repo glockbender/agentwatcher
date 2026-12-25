@@ -23,9 +23,9 @@ use crate::tooling_page::{tooling_page_opened, wire_tooling_page};
 use crate::ui::{PlacedRow, SettingsWindow};
 use crate::widget_frame::{fit_size, reset_position};
 use crate::{
-    APP, App, NOT_WRITTEN, SETTINGS_NOTE, fit, git_protection, hide_widget, refresh, reveal, rows,
-    settings_window, shortcut, system, theme_editor, toggle_event_log, update, working_copies,
-    write_settings,
+    APP, App, NOT_WRITTEN, SETTINGS_NOTE, fit, git_protection, hide_widget, refresh, reveal,
+    reveal_if_off, rows, settings_window, shortcut, system, theme_editor, toggle_event_log, update,
+    working_copies, write_settings,
 };
 
 /// The settings window's number, for a dialog to belong to it.
@@ -255,8 +255,8 @@ pub fn open_settings() {
 pub fn wire_settings(window: &SettingsWindow) {
     window.on_switched(
         |index, is_on| match settings_window::Switch::from_index(index) {
-            // The widget's own switch: on shows it at once, rows or not, as the icon's menu
-            // does; off hides it until it is shown again.
+            // The widget's own switch: on shows it at once, as the icon's menu does; off hides
+            // it until it is shown again.
             Some(settings_window::Switch::ShowsWidget) => {
                 if is_on {
                     reveal();
@@ -298,6 +298,7 @@ pub fn wire_settings(window: &SettingsWindow) {
             }
         });
         refresh();
+        reveal_if_off();
     });
     window.on_page_chosen(|index| {
         if let Some(page) = settings_window::page_at(index) {

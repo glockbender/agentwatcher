@@ -14,6 +14,7 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use agent_watch_core::agent_install::CODEX_HOOKS_FILE;
 use agent_watch_core::codex_trust::{
     ARGUMENTS, Answer, ListedHook, OwnHook, TrustProblem, answer, check_trusted,
     initialize_request, initialized_notice, list_request, our_hooks, still_the_shown_ones,
@@ -87,7 +88,7 @@ impl Question {
     }
 
     fn is_the_hooks_file(&self, listed: &str) -> bool {
-        let ours = std::fs::canonicalize(self.folder.join("hooks.json"));
+        let ours = std::fs::canonicalize(self.folder.join(CODEX_HOOKS_FILE));
         let theirs = std::fs::canonicalize(Path::new(listed));
         matches!((ours, theirs), (Ok(ours), Ok(theirs)) if ours == theirs)
     }
