@@ -293,18 +293,21 @@ pub(crate) fn link_is_lost(path: &Path) -> bool {
     })
 }
 
-/// The first of `others` where `file` names the same file or folder on the disk as it does in
-/// `folder`: two of an agent's folders can share a part through a link, and what is taken out
-/// of one is then gone from the other.
-pub fn also_used_by<'a>(
-    folder: &Path,
-    others: &'a [PathBuf],
-    file: impl Fn(&Path) -> PathBuf,
-) -> Option<&'a PathBuf> {
-    let here = std::fs::canonicalize(file(folder)).ok()?;
-    others
-        .iter()
-        .find(|other| std::fs::canonicalize(file(other)).is_ok_and(|there| there == here))
+/// Whether `file` in `folder` is on the disk the same one as in another of the agent's `known`
+/// folders, the default one first: two of them can share a part through a link, and what is taken
+/// out of one is then gone from the other. The default folder counts even when `folder` is a link
+/// to it.
+pub fn is_shared(folder: &Path, known: &[PathBuf], file: impl Fn(&Path) -> PathBuf) -> bool {
+    let (Ok(own), Ok(here)) = (
+        std::fs::canonicalize(folder),
+        std::fs::canonicalize(file(folder)),
+    ) else {
+        return false;
+    };
+    known.iter().enumerate().any(|(at, other)| {
+        (at == 0 || std::fs::canonicalize(other).is_ok_and(|other| other != own))
+            && std::fs::canonicalize(file(other)).is_ok_and(|there| there == here)
+    })
 }
 
 /// Saves the bytes of a file the app is about to change and does not own, beside it, under a
