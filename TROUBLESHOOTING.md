@@ -231,24 +231,30 @@ session is working.
 
 ## Settings says "The settings file cannot be opened or written, so changes are not kept."
 
-**Why:** `settings.json` in Agent Watch's folder is there, but macOS does not let the app open or
-change it. Your settings may be in it, so the app leaves the file alone. It works with the settings
-it had, or with the default ones after a launch.
+**Why:** `settings.json` in Agent Watch's folder is there, but the system does not let the app open or
+change it: your account may not have the right to, or, on Windows, another program may hold the file
+open. Your settings may be in it, so the app leaves the file alone. It works with the settings it had,
+or with the default ones after a launch.
 
-**What to do:** In Finder choose **Go → Go to Folder…**, open
+**What to do:** On a Mac, in Finder choose **Go → Go to Folder…**, open
 `~/Library/Application Support/AgentWatch` and give yourself **Read & Write** for `settings.json`
-in **File → Get Info**. Then go back to the settings window: your settings are back.
+in **File → Get Info**. Then go back to the settings window: your settings are back. On Windows close
+every program that has `settings.json` open, a text editor first of all. If that does not help, press
+**Win+R**, open `%APPDATA%\AgentWatch`, and in **Properties → Security** of the file give your account
+the right to change it. Then open **Settings** again from the menu of the icon by the clock.
 
 **Checked on:** not recorded.
 
 ## Settings says "The settings file could not be read, so Agent Watch kept it as …"
 
 **Why:** `settings.json` was edited by hand and is no longer valid JSON; one extra comma is enough.
-The app cannot tell what the edit meant, so it copies the file under the name in the message and
-writes a new one.
+The app cannot tell what the edit meant, so it keeps the file under the name in the message and
+writes a new one: from the settings it had, or from the default ones when the edit was made before a
+launch.
 
-**What to do:** In Finder choose **Go → Go to Folder…**, open
-`~/Library/Application Support/AgentWatch` and open the copy in a text editor. Quit Agent Watch,
+**What to do:** Open the app's folder. On a Mac, in Finder choose **Go → Go to Folder…** and open
+`~/Library/Application Support/AgentWatch`; on Windows press **Win+R** and open
+`%APPDATA%\AgentWatch`. Open the copy in a text editor. Quit Agent Watch,
 put the values you want from the copy into `settings.json`, and start the app again. The message
 goes away at that launch.
 

@@ -250,17 +250,21 @@ pub fn act_on_themes(
         &std::collections::BTreeMap<String, agent_watch_core::JsonValue>,
     ) -> theme_files::Edited,
 ) {
-    let Some(folder) = APP.with(|app| app.borrow().as_ref().and_then(|app| app.support.clone()))
-    else {
+    let Some((folder, in_force)) = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        Some((app.support.clone()?, app.settings.values().clone()))
+    }) else {
         return;
     };
     // The theme in use is named in the settings file: a file that does not read is moved aside
-    // first, as a write of the settings would, so the change starts from what a new file says.
+    // first, as a write of the settings would, and the change starts from the settings in force.
     let file = folder.join("settings.json");
-    let kept = agent_watch_windows::settings_file::keep_aside_if_unreadable(&file);
+    let kept = agent_watch_windows::settings_file::keep_aside_if_unreadable(&file, &in_force);
     let (problem, writes) = if let Ok(kept) = kept {
         note_kept(kept.as_deref());
         let (values, shelf) = Settings::read(&folder);
+        let values = values.unwrap_or(in_force);
         let edited = act(&folder.join("Themes"), &shelf, &values);
         let problem = edited
             .error

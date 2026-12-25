@@ -407,8 +407,12 @@ pub fn primary_area() -> card::ScreenRect {
 
 /// Writes where the widget now is into the settings file. A failed write leaves the widget as it
 /// is: it only opens at the corner next time.
-pub fn save_place(file: Option<&std::path::Path>, top_left: (i32, i32)) {
+pub fn save_place(
+    file: Option<&std::path::Path>,
+    top_left: (i32, i32),
+    in_force: &std::collections::BTreeMap<String, agent_watch_core::JsonValue>,
+) {
     if let Some(file) = file {
-        save_settings(file, &place::moved_to(top_left));
+        save_settings(file, &place::moved_to(top_left), in_force);
     }
 }

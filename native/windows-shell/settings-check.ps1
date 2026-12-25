@@ -1642,11 +1642,18 @@ try {
         [math]::Abs(($r.R - $r.L) - $standard[0]) -le 1 -and [math]::Abs(($r.B - $r.T) - $standard[1]) -le 1)
     Open-Page 'General'
 
-    # A file that does not read is moved aside under a name of its moment, as Swift does, and
-    # a new one is written; the window says where the old one went.
+    # A file that does not read is moved aside under a name of its moment, and a new one is
+    # written from the settings in force, as Swift does; the window says where the old one went.
     $junk = 'not a settings file'
     $keptName = '^settings\.json\.unreadable-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$'
     function Get-Kept { @(Get-ChildItem $appFolder -Filter 'settings.json.unreadable-*' | Sort-Object Name) }
+    # Every setting but the one switched below, as one text.
+    function Get-Others {
+        $values = Read-Settings
+        ($values.PSObject.Properties | Where-Object Name -ne 'lockWidgetPosition' | Sort-Object Name |
+            ForEach-Object { "$($_.Name)=$($_.Value | ConvertTo-Json -Compress -Depth 5)" }) -join ';'
+    }
+    $others = Get-Others
     [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
     $wasLocked = Get-Switch 'Lock position'
     Switch-Over 'Lock position'
@@ -1657,22 +1664,24 @@ try {
         (Get-Content -Raw $kept[0].FullName) -eq $junk -and $wasLocked -and
         (Read-Settings).lockWidgetPosition -eq $false -and (Get-Switch 'Lock position') -eq $false -and
         $note -ne $null -and $note.Contains($kept[0].Name))
+    Test-That "and every other setting is in the new file as it was: $((Get-Others).Length) characters, theme $((Read-Settings).theme)" (
+        $others.Length -gt 200 -and (Get-Others) -eq $others -and (Read-Settings).theme -eq 'Default copy')
     # The note under the page title, for a person to see how the long name wraps.
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-kept.png'))
-    # The theme in use is named in that file: a change to the theme moves it aside first, and
-    # starts from what a new file says, the built-in theme, as Swift does.
+    # Coming to a page that reads the file again is enough: the file is moved aside, the settings
+    # in force are written, and the theme in use is still the person's own.
     [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
     Open-Page 'Waiting Beacon'
+    Test-That "with an unreadable file a page opened moves it aside and keeps every setting: kept $((Get-Kept).Count), theme $((Read-Settings).theme)" (
+        (Get-Kept).Count -eq 2 -and (Get-Others) -eq $others)
+    # A change to the theme does the same by itself, and goes into the theme in use.
+    [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
     $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
     if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(26) }
     Start-Sleep -Milliseconds 800
-    $second = Join-Path $themes 'Default copy 2.json'
-    $secondRing = if (Test-Path $second) { (Get-Content -Raw $second | ConvertFrom-Json).timing.dot.ringDiameter }
-    Test-That "with an unreadable file a change to the theme moves it aside and copies the built-in theme: kept $((Get-Kept).Count), files $(Get-Themes), theme $((Read-Settings).theme), ring $secondRing" (
-        (Get-Kept).Count -eq 2 -and (Get-Themes) -eq 'Default copy 2.json,Default copy.json' -and
-        (Read-Settings).theme -eq 'Default copy 2' -and $secondRing -eq 26 -and
-        # The first copy as Timing's Restore Default Timing left it.
-        (Read-Theme).timing.dot.ringDiameter -eq 24)
+    Test-That "with an unreadable file a change to the theme moves it aside and changes the theme in use: kept $((Get-Kept).Count), files $(Get-Themes), theme $((Read-Settings).theme), ring $((Read-Theme).timing.dot.ringDiameter)" (
+        (Get-Kept).Count -eq 3 -and (Get-Themes) -eq 'Default copy.json' -and
+        (Get-Others) -eq $others -and (Read-Theme).timing.dot.ringDiameter -eq 26)
     # A file that cannot be moved, held open by another program, is left as it is: nothing is
     # written over it, a switch goes back, and a change to the theme says why.
     [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
@@ -1681,19 +1690,28 @@ try {
         $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
         if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(30) }
         Start-Sleep -Milliseconds 800
-        $secondRing = if (Test-Path $second) { (Get-Content -Raw $second | ConvertFrom-Json).timing.dot.ringDiameter }
-        Test-That "with a file that cannot be moved a change to the theme writes nothing and says why: kept $((Get-Kept).Count), files $(Get-Themes), ring $secondRing, said $((Get-Text 'The settings file is not') -ne $null)" (
-            (Get-Kept).Count -eq 2 -and (Get-Themes) -eq 'Default copy 2.json,Default copy.json' -and
-            $secondRing -eq 26 -and (Get-Text 'The settings file is not') -ne $null)
+        $ringNow = (Read-Theme).timing.dot.ringDiameter
+        Test-That "with a file that cannot be moved a change to the theme writes nothing and says why: kept $((Get-Kept).Count), files $(Get-Themes), ring $ringNow, said $((Get-Text 'The settings file is not') -ne $null)" (
+            (Get-Kept).Count -eq 3 -and (Get-Themes) -eq 'Default copy.json' -and
+            $ringNow -eq 26 -and (Get-Text 'The settings file is not') -ne $null)
         Open-Page 'General'
         $wasLocked = Get-Switch 'Lock position'
         Switch-Over 'Lock position'
         Test-That "with a file that cannot be moved a switch writes nothing and goes back: kept $((Get-Kept).Count), switch $wasLocked -> $(Get-Switch 'Lock position')" (
-            (Get-Kept).Count -eq 2 -and (Get-Switch 'Lock position') -eq $wasLocked)
+            (Get-Kept).Count -eq 3 -and (Get-Switch 'Lock position') -eq $wasLocked)
+        Test-That 'and the window says that changes are not kept' (
+            (Get-Text 'The settings file cannot be opened or written, so changes are not kept.') -ne $null)
     }
     finally { $held.Close() }
     Test-That "the file held open is still the one written by hand: $((Get-Content -Raw $file).Trim())" (
         (Get-Content -Raw $file).Trim() -eq $junk)
+    # Closed by the other program, the file can be moved: the settings come back into it, and the
+    # window stops saying that changes are not kept.
+    Open-Page 'Waiting Beacon'
+    Open-Page 'General'
+    Test-That "once it can be moved the settings in force are written: kept $((Get-Kept).Count), theme $((Read-Settings).theme)" (
+        (Get-Kept).Count -eq 4 -and (Get-Others) -eq $others -and
+        (Get-Text 'The settings file cannot be opened or written') -eq $null)
 
     # The shortcut. A debug build has none until one is recorded; the recorder takes the keys
     # the keyboard says are down, writes them, and the combination then shows and hides the

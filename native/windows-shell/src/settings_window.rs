@@ -271,10 +271,6 @@ pub fn appearance_note(settings: &Settings, problem: &str) -> String {
 pub const UNREADABLE_SETTINGS: &str = "The settings file is not one Agent Watch can read, and it \
 could not be moved aside, so the theme is left as it is.";
 
-/// What the window says while the last change did not reach the settings file.
-pub const NOT_SAVED: &str = "The settings file could not be written, so the last change is not \
-kept.";
-
 /// The interval chosen at `index` of the offered ones.
 pub fn transcript_write(index: i32) -> Option<SettingWrite> {
     let interval = OFFERED_TRANSCRIPT_POLL_INTERVALS.get(usize::try_from(index).ok()?)?;

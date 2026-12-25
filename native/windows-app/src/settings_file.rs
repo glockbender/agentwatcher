@@ -5,8 +5,9 @@
 //! again at every write, so a value written by another copy or by hand since the app started is
 //! kept, and changes only the keys it is given. A file that is there and does not read as one is
 //! moved aside first, as the Swift app's `PreferenceFile` does: kept beside it under the name the
-//! core gives (`unreadable_file_name`), and the new file starts from nothing. A file that cannot
-//! be moved is left as it is, and nothing is written over it.
+//! core gives (`unreadable_file_name`), and the new file starts from the settings in force, the
+//! values the app read last: a slip in an edit by hand must not reset everything else. So does a
+//! file that is gone. A file that cannot be moved is left as it is, and nothing is written over it.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
@@ -30,15 +31,20 @@ pub enum SaveError {
 }
 
 /// Puts `writes` into the settings file at `path`, creating it and its folder when they are
-/// missing. Whole or not at all: a reader sees the old file or the new one. Returns where a file
-/// that did not read was moved, when one was.
+/// missing. `in_force` stands in for a file that is missing or does not read. Whole or not at all:
+/// a reader sees the old file or the new one. Returns where a file that did not read was moved,
+/// when one was.
 ///
 /// # Errors
 ///
 /// `Unreadable` when the file there is not a settings file and stays, `Disk` when reading or
 /// writing fails.
-pub fn save(path: &Path, writes: &[SettingWrite]) -> Result<Option<PathBuf>, SaveError> {
-    let (mut values, kept) = current_values(path)?;
+pub fn save(
+    path: &Path,
+    writes: &[SettingWrite],
+    in_force: &BTreeMap<String, JsonValue>,
+) -> Result<Option<PathBuf>, SaveError> {
+    let (mut values, kept) = current_values(path, in_force)?;
     for write in writes {
         values.insert(write.key.to_owned(), write.value.clone());
     }
@@ -63,28 +69,39 @@ pub fn seed(
     path: &Path,
     defaults: &BTreeMap<String, JsonValue>,
 ) -> Result<Option<PathBuf>, SaveError> {
-    let (mut values, kept) = current_values(path)?;
+    // At a launch nothing is in force yet.
+    let (mut values, kept) = current_values(path, &BTreeMap::new())?;
     if agent_watch_core::settings_file::seed(&mut values, defaults) {
         write(path, values)?;
     }
     Ok(kept)
 }
 
-/// Moves a file at `path` that does not read as settings aside, and writes nothing else: for a
-/// caller that writes other files on what the settings say, and must not write them over a file
-/// it could not read. Returns where the file was moved, when it was.
+/// Moves a file at `path` that does not read as settings aside and writes the settings `in_force`
+/// in its place; any other file, and a missing one, is left alone. For a person who comes to the
+/// settings after an edit by hand, and for a caller that writes other files on what the settings
+/// say. Returns where the file was moved, when it was.
 ///
 /// # Errors
 ///
 /// As `save`.
-pub fn keep_aside_if_unreadable(path: &Path) -> Result<Option<PathBuf>, SaveError> {
-    current_values(path).map(|(_, kept)| kept)
+pub fn keep_aside_if_unreadable(
+    path: &Path,
+    in_force: &BTreeMap<String, JsonValue>,
+) -> Result<Option<PathBuf>, SaveError> {
+    let (values, kept) = current_values(path, in_force)?;
+    if kept.is_some() {
+        write(path, values)?;
+    }
+    Ok(kept)
 }
 
-/// The values the file holds now, after moving it aside when it does not read. A file moved is
-/// read for again: another copy of the app may have written a good one in its place since.
+/// The values the file holds now, after moving it aside when it does not read, or those `in_force`
+/// when there is no file. A file moved is read for again: another copy of the app may have written
+/// a good one in its place since.
 fn current_values(
     path: &Path,
+    in_force: &BTreeMap<String, JsonValue>,
 ) -> Result<(BTreeMap<String, JsonValue>, Option<PathBuf>), SaveError> {
     let mut kept = None;
     // Three looks: one, one after moving a file aside, and one more for a file that went away
@@ -96,7 +113,7 @@ fn current_values(
                 None => kept = keep_aside(path)?.or(kept),
             },
             Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Ok((BTreeMap::new(), kept));
+                return Ok((in_force.clone(), kept));
             }
             Err(error) => return Err(SaveError::Disk(error.kind())),
         }
@@ -159,6 +176,70 @@ mod tests {
         read_settings(&std::fs::read(path).unwrap()).unwrap()
     }
 
+    fn nothing() -> BTreeMap<String, JsonValue> {
+        BTreeMap::new()
+    }
+
+    /// What the app runs on: a choice of the person's and a key it does not know.
+    fn chosen() -> BTreeMap<String, JsonValue> {
+        BTreeMap::from([
+            ("showsWidget".to_owned(), JsonValue::Bool(false)),
+            ("fromALaterVersion".to_owned(), JsonValue::Number(7.0)),
+        ])
+    }
+
+    /// An edit by hand that no longer parses costs the person that edit, not the other settings.
+    #[test]
+    fn a_broken_edit_leaves_the_settings_in_force() {
+        let scratch = Scratch::new("in-force");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        let theirs = b"{\"showsWidget\": true,";
+        std::fs::write(scratch.file(), theirs).unwrap();
+        let kept = save(
+            &scratch.file(),
+            &save_origin(Point::new(1.0, 2.0)),
+            &chosen(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(std::fs::read(kept).unwrap(), theirs);
+        let mut expected = chosen();
+        expected.insert(key::ORIGIN_X.to_owned(), JsonValue::Number(1.0));
+        expected.insert(key::ORIGIN_Y.to_owned(), JsonValue::Number(2.0));
+        assert_eq!(values(&scratch.file()), expected);
+
+        // A person who only comes to look finds them in the file too.
+        std::fs::write(scratch.file(), theirs).unwrap();
+        let kept = keep_aside_if_unreadable(&scratch.file(), &chosen()).unwrap();
+        assert_eq!(std::fs::read(kept.unwrap()).unwrap(), theirs);
+        assert_eq!(values(&scratch.file()), chosen());
+    }
+
+    /// A good edit by hand still wins over what the app runs on, and a deleted file is written
+    /// again from it.
+    #[test]
+    fn the_settings_in_force_stand_in_only_for_a_file_that_is_not_there() {
+        let scratch = Scratch::new("stand-in");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        std::fs::write(scratch.file(), br#"{"showsWidget": true}"#).unwrap();
+        let at = save_origin(Point::new(1.0, 2.0));
+        assert_eq!(save(&scratch.file(), &at, &chosen()), Ok(None));
+        let saved = values(&scratch.file());
+        assert_eq!(saved.get("showsWidget"), Some(&JsonValue::Bool(true)));
+        assert_eq!(saved.len(), 3);
+
+        std::fs::remove_file(scratch.file()).unwrap();
+        assert_eq!(
+            keep_aside_if_unreadable(&scratch.file(), &chosen()),
+            Ok(None)
+        );
+        assert!(!scratch.file().exists());
+        assert_eq!(save(&scratch.file(), &at, &chosen()), Ok(None));
+        let saved = values(&scratch.file());
+        assert_eq!(saved.get("showsWidget"), Some(&JsonValue::Bool(false)));
+        assert_eq!(saved.len(), 4);
+    }
+
     #[test]
     fn a_save_changes_its_keys_and_keeps_every_other() {
         let scratch = Scratch::new("keeps");
@@ -169,7 +250,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            save(&scratch.file(), &save_origin(Point::new(1540.0, 30.0))),
+            save(
+                &scratch.file(),
+                &save_origin(Point::new(1540.0, 30.0)),
+                &nothing()
+            ),
             Ok(None)
         );
         let saved = values(&scratch.file());
@@ -209,7 +294,11 @@ mod tests {
     fn a_missing_file_is_created_with_its_folder() {
         let scratch = Scratch::new("missing");
         assert_eq!(
-            save(&scratch.file(), &save_origin(Point::new(-1200.0, 8.0))),
+            save(
+                &scratch.file(),
+                &save_origin(Point::new(-1200.0, 8.0)),
+                &nothing()
+            ),
             Ok(None)
         );
         let saved = values(&scratch.file());
@@ -226,9 +315,13 @@ mod tests {
         std::fs::create_dir_all(&scratch.0).unwrap();
         let theirs = b"{\"showsWidget\": false,";
         std::fs::write(scratch.file(), theirs).unwrap();
-        let kept = save(&scratch.file(), &save_origin(Point::new(1.0, 2.0)))
-            .unwrap()
-            .unwrap();
+        let kept = save(
+            &scratch.file(),
+            &save_origin(Point::new(1.0, 2.0)),
+            &nothing(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(kept.parent(), Some(scratch.0.as_path()));
         let name = kept.file_name().unwrap().to_str().unwrap();
         // `settings.json.unreadable-` and a moment and an id, which the core's cases pin.
@@ -243,7 +336,11 @@ mod tests {
         assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 2);
         // The next write finds a good file and moves nothing.
         assert_eq!(
-            save(&scratch.file(), &save_origin(Point::new(3.0, 4.0))),
+            save(
+                &scratch.file(),
+                &save_origin(Point::new(3.0, 4.0)),
+                &nothing()
+            ),
             Ok(None)
         );
         assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 2);
@@ -264,11 +361,15 @@ mod tests {
             .open(scratch.file())
             .unwrap();
         assert_eq!(
-            save(&scratch.file(), &save_origin(Point::new(1.0, 2.0))),
+            save(
+                &scratch.file(),
+                &save_origin(Point::new(1.0, 2.0)),
+                &nothing()
+            ),
             Err(SaveError::Unreadable)
         );
         assert_eq!(
-            keep_aside_if_unreadable(&scratch.file()),
+            keep_aside_if_unreadable(&scratch.file(), &nothing()),
             Err(SaveError::Unreadable)
         );
         drop(held);
@@ -279,10 +380,16 @@ mod tests {
     #[test]
     fn a_good_file_or_none_is_not_moved() {
         let scratch = Scratch::new("good");
-        assert_eq!(keep_aside_if_unreadable(&scratch.file()), Ok(None));
+        assert_eq!(
+            keep_aside_if_unreadable(&scratch.file(), &nothing()),
+            Ok(None)
+        );
         std::fs::create_dir_all(&scratch.0).unwrap();
         std::fs::write(scratch.file(), b"{}").unwrap();
-        assert_eq!(keep_aside_if_unreadable(&scratch.file()), Ok(None));
+        assert_eq!(
+            keep_aside_if_unreadable(&scratch.file(), &nothing()),
+            Ok(None)
+        );
         assert_eq!(std::fs::read(scratch.file()).unwrap(), b"{}");
     }
 

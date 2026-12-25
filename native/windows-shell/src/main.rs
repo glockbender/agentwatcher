@@ -427,14 +427,25 @@ fn hide_widget() {
     )]);
 }
 
-/// `writes` put into the settings file `file`. A failed write leaves the app as it is: the next
-/// one tries again.
-fn save_settings(file: &std::path::Path, writes: &[SettingWrite]) {
-    note_written(agent_watch_windows::settings_file::save(file, writes));
+/// `writes` put into the settings file `file`, which starts again from the settings `in_force` when
+/// it does not read. A failed write leaves the app as it is: the next one tries again. With nothing
+/// to write only a file that does not read is dealt with.
+fn save_settings(
+    file: &std::path::Path,
+    writes: &[SettingWrite],
+    in_force: &std::collections::BTreeMap<String, agent_watch_core::JsonValue>,
+) {
+    use agent_watch_windows::settings_file::{keep_aside_if_unreadable, save};
+    note_written(if writes.is_empty() {
+        keep_aside_if_unreadable(file, in_force)
+    } else {
+        save(file, writes, in_force)
+    });
 }
 
 /// What a write of the settings file came to, for the settings window: a file that did not read
-/// and was moved aside, or a write that failed, until one goes through.
+/// and was moved aside, or a write that failed, until one goes through or the person comes to the
+/// settings and the file opens.
 fn note_written(written: Result<Option<std::path::PathBuf>, SaveError>) {
     match written {
         Ok(kept) => {
@@ -493,17 +504,15 @@ fn start_updates() {
     update::schedule(checks.unwrap_or(false));
 }
 
-/// `writes` put into the settings file, when there are any, and the app read again from the
+/// `writes` put into the settings file, and the app read again from the
 /// support folder: the settings file and the themes.
 fn write_settings(writes: &[SettingWrite]) {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let app = app.as_mut()?;
         let folder = app.support.clone()?;
-        if !writes.is_empty() {
-            save_settings(&folder.join("settings.json"), writes);
-        }
-        let settings = Settings::load(&folder);
+        save_settings(&folder.join("settings.json"), writes, app.settings.values());
+        let settings = app.settings.reloaded(&folder);
         app.widget.set_locks_size(settings.locks_size);
         app.widget.set_locks_position(settings.locks_position);
         let poll = settings.transcript_poll;
@@ -594,7 +603,7 @@ fn connect_and_leave(source: AgentSource) -> i32 {
     let support = support_folder(DEBUG);
     let values = support
         .as_deref()
-        .map(|folder| Settings::read(folder).0)
+        .and_then(|folder| Settings::read(folder).0)
         .unwrap_or_default();
     let mut tooling = tooling::Tooling::new(home_folder(DEBUG), support.as_deref());
     let (lines, _) = tooling.press(
@@ -620,7 +629,7 @@ fn leave_on_uninstall() {
     let support = support_folder(DEBUG);
     let values = support
         .as_deref()
-        .map(|folder| Settings::read(folder).0)
+        .and_then(|folder| Settings::read(folder).0)
         .unwrap_or_default();
     let tooling = tooling::Tooling::new(home, support.as_deref());
     tooling.remove_everything(&values);
@@ -673,7 +682,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Swift's first placement too: the file then says where the widget is rather than leaving it
     // to an absence only the source explains. Only the copy holding the channel gets this far.
     if settings.saved_place().is_none() {
-        widget_frame::save_place(settings_file.as_deref(), opened_at);
+        widget_frame::save_place(settings_file.as_deref(), opened_at, settings.values());
     }
     widget_frame::keep_dragged_place(&widget);
 

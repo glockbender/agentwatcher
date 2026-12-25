@@ -198,7 +198,7 @@ pub fn fill_settings_window(app: &mut App) {
                 dark_on_screen: app.settings.is_dark(system::taskbar_is_dark()),
             },
             settings_note: &if NOT_WRITTEN.get() {
-                crate::settings_window::NOT_SAVED.to_owned()
+                agent_watch_core::settings_pages::general::NOT_SAVED.to_owned()
             } else {
                 SETTINGS_NOTE.with(|note| note.borrow().clone())
             },

@@ -85,16 +85,22 @@ impl Settings {
     /// none, so the app starts as a fresh install would.
     pub fn load(folder: &Path) -> Self {
         let (values, shelf) = Self::read(folder);
-        Self::from_values(values, &shelf)
+        Self::from_values(values.unwrap_or_default(), &shelf)
     }
 
-    /// The settings file's values and the themes on offer, as the support folder `folder` holds
-    /// them now: what a change to the theme starts from.
-    pub fn read(folder: &Path) -> (BTreeMap<String, JsonValue>, ThemeShelf) {
+    /// These settings read again from `folder`. A settings file that is missing or unreadable now
+    /// leaves the values as they are, as on macOS: it says nothing about what the person chose.
+    pub fn reloaded(&self, folder: &Path) -> Self {
+        let (values, themes) = Self::read(folder);
+        Self::from_values(values.unwrap_or_else(|| self.values.clone()), &themes)
+    }
+
+    /// The settings file's values, or `None` when it is missing or unreadable, and the themes on
+    /// offer, as the support folder `folder` holds them now.
+    pub fn read(folder: &Path) -> (Option<BTreeMap<String, JsonValue>>, ThemeShelf) {
         let values = std::fs::read(folder.join("settings.json"))
             .ok()
-            .and_then(|bytes| read_settings(&bytes))
-            .unwrap_or_default();
+            .and_then(|bytes| read_settings(&bytes));
         let themes: Vec<(String, Vec<u8>)> = std::fs::read_dir(folder.join("Themes"))
             .map(|entries| {
                 entries
@@ -400,5 +406,22 @@ mod tests {
         let settings = Settings::load(&scratch.0);
         assert!(settings.shows_widget);
         assert_eq!(std::fs::read(&file).unwrap(), b"not json");
+    }
+
+    #[test]
+    fn a_file_that_stops_reading_leaves_the_settings_as_they_are() {
+        let scratch = Scratch::new("reloaded");
+        let file = scratch.0.join("settings.json");
+        std::fs::write(&file, br#"{"showsWidget": false, "fromALaterVersion": 7}"#).unwrap();
+        let settings = Settings::load(&scratch.0);
+        std::fs::write(&file, b"not json").unwrap();
+        let broken = settings.reloaded(&scratch.0);
+        assert!(!broken.shows_widget);
+        assert_eq!(broken.values(), settings.values());
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(settings.reloaded(&scratch.0).values(), settings.values());
+        // A good edit is taken whole: a key it leaves out is the default again.
+        std::fs::write(&file, b"{}").unwrap();
+        assert!(settings.reloaded(&scratch.0).shows_widget);
     }
 }
