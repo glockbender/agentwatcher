@@ -70,6 +70,9 @@ pub(crate) enum Rule {
         at: f64,
         id: [u8; 16],
     },
+    /// What the settings window says of a file kept under that name.
+    #[serde(rename_all = "camelCase")]
+    KeptAsideText { file_name: String },
 }
 
 /// How deep a settings file may nest, itself counted. The file is read bare, but its values come
@@ -134,6 +137,9 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             crate::engine_bridge::moment(at)?,
             id
         )?)),
+        Rule::KeptAsideText { file_name } => Some(json!(
+            crate::settings_pages::general::kept_aside(&file_name)
+        )),
     }
 }
 
@@ -454,6 +460,18 @@ mod tests {
             name,
             Some(json!(
                 "settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF"
+            ))
+        );
+    }
+
+    #[test]
+    fn the_window_names_the_file_that_was_kept_aside() {
+        let text = ask(&json!({ "op": "widgetSettingRule",
+            "rule": { "rule": "keptAsideText", "fileName": "settings.json.unreadable-1" } }));
+        assert_eq!(
+            text,
+            Some(json!(
+                "The settings file could not be read, so Agent Watch kept it as “settings.json.unreadable-1” and started a new one."
             ))
         );
     }

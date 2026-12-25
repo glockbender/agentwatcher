@@ -189,6 +189,11 @@ public enum WidgetSettingsCore {
             answering: String.self)
     }
 
+    /// What the settings window says once such a file was kept as `name`.
+    public static func keptAsideText(_ name: String) -> String? {
+        RustCore.ask(Envelope(Rule(rule: "keptAsideText", fileName: name)), answering: String.self)
+    }
+
     // MARK: - The widget's place and size
 
     /// Where the widget was left and how large it is.

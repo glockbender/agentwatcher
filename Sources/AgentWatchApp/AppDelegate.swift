@@ -262,12 +262,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rowLayouts.onChange = { [weak self] setting in
             self?.settingChanged(setting)
         }
+        // Both once the run loop is free and nothing is being dragged: the write that found the
+        // file changed is one step of somebody's own work.
+        preferences.onEditedByHand = { [weak self] in
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated { self?.applySettingsFile() }
+            }
+        }
+        preferences.onKeptAside = { [weak self] kept in
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated { self?.fileWasKeptAside(kept) }
+            }
+        }
         // Before anything reads a setting.
         seedDefaults()
         ThemeInUse.look = themes.look
         ThemeInUse.timing = themes.theme.timing.clamped
-        // The seeding above is the write that moves the old file aside.
-        logTheFileKeptAside()
         if !preferences.isSaved {
             recordDebug("Settings · \(SettingsWords.general.notSaved)")
         }
@@ -509,11 +519,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         worktreeFolderRead?.cancel()
     }
 
-    /// Said out loud, because the alternative is a person's settings apparently reset for no reason.
-    private func logTheFileKeptAside() {
-        if let kept = preferences.unreadableFileKeptAt {
-            SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
-        }
+    /// Said out loud, because the alternative is a person's settings apparently reset for no
+    /// reason. The settings window says it too (`settingsFileNote`).
+    private func fileWasKeptAside(_ kept: URL) {
+        SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
+        settingsWindow.refresh()
     }
 
     /// A fresh install gets the whole configuration written out, and a version that adds a
@@ -530,13 +540,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openSettingsFileAgain() {
-        if preferences.openAgain() { settingsFileOpened() }
+        if preferences.openAgain() { applySettingsFile() }
     }
 
-    /// The settings file could not be opened at launch, and now it was.
-    private func settingsFileOpened() {
+    /// The settings came from the file and not from a control: it would not open earlier and now
+    /// did, or a person edited it while the app ran.
+    private func applySettingsFile() {
         seedDefaults()
-        logTheFileKeptAside()
         // The themes lie beside the file, and may have been as much out of reach.
         themes.reload()
         updater.followSetting()
@@ -725,7 +735,12 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         supervisor.usageLimits
     }
 
-    var isSettingsFileSaved: Bool { preferences.isSaved }
+    var settingsFileNote: String? {
+        guard preferences.isSaved else { return SettingsWords.general.notSaved }
+        return preferences.unreadableFileKeptAt.flatMap {
+            WidgetSettingsCore.keptAsideText($0.lastPathComponent)
+        }
+    }
 
     var isWidgetVisible: Bool {
         hudController.window?.isVisible == true

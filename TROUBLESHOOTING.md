@@ -241,6 +241,19 @@ in **File → Get Info**. Then go back to the settings window: your settings are
 
 **Checked on:** not recorded.
 
+## Settings says "The settings file could not be read, so Agent Watch kept it as …"
+
+**Why:** `settings.json` was edited by hand and is no longer valid JSON; one extra comma is enough.
+The app cannot tell what the edit meant, so it copies the file under the name in the message and
+writes a new one.
+
+**What to do:** In Finder choose **Go → Go to Folder…**, open
+`~/Library/Application Support/AgentWatch` and open the copy in a text editor. Quit Agent Watch,
+put the values you want from the copy into `settings.json`, and start the app again. The message
+goes away at that launch.
+
+**Checked on:** not recorded.
+
 ## Claude still runs the Agent Watch status-line relay
 
 **Why:** A previous version of Agent Watch set `statusLine.command` to run `statusline-relay.sh`.

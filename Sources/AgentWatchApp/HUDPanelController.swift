@@ -269,9 +269,10 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     }
 
     /// Puts the widget where the settings file says, at the size it says, as a launch does: the
-    /// file has just been opened, and the widget stood somewhere else until then.
+    /// file has just been opened or was edited by hand, and the widget stood somewhere else until
+    /// then. A widget that is there already is not touched.
     func returnToSavedFrame(scale: CGFloat) {
-        guard let panel = window as? HUDPanel else {
+        guard let panel = window as? HUDPanel, !isAtSavedFrame(panel, scale: scale) else {
             return
         }
         // The scale and its floor before the size, and the place read before the window changes:
@@ -283,6 +284,14 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         panel.setContentSize(frameStore.size)
         position(panel, preferredOrigin: origin)
         redrawAtScale()
+    }
+
+    /// The height counts only when a hand chose it: otherwise it is the sessions'.
+    private func isAtSavedFrame(_ panel: NSPanel, scale: CGFloat) -> Bool {
+        let saved = frameStore.size
+        return style.scale == WidgetStyle(scale: scale).scale && panel.frame.origin == frameStore.savedOrigin
+            && panel.frame.width == saved.width
+            && (frameStore.sizeFollowsSessions || panel.frame.height == saved.height)
     }
 
     /// Keeps the window at least as large as the current size needs.

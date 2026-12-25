@@ -28,6 +28,14 @@ final class PreferenceFile {
     /// The file is there and could not be opened: no permission, or a disk that is away. It may
     /// hold a person's settings, so nothing is written until `openAgain` opens it.
     private var didNotOpen = false
+    /// The file's bytes as this app last read or wrote them. Other bytes there before a write are
+    /// an edit made by hand meanwhile.
+    private var lastSeen: Data?
+    /// The write under way found settings edited by hand and took them in. Whoever applies them
+    /// waits for the caller to finish: it is in the middle of a change of its own.
+    var onEditedByHand: (() -> Void)?
+    /// A file that did not parse was just kept as `unreadableFileKeptAt`.
+    var onKeptAside: ((URL) -> Void)?
     /// Whether the settings are in the file: it opened, and took the last write.
     private(set) var isSaved = true
     /// Where a file this app could not read was put, once it has been put there.
@@ -48,13 +56,15 @@ final class PreferenceFile {
             ?? AgentWatchPaths.supportDirectory(fileManager: fileManager)
         fileURL = directory?.appendingPathComponent("settings.json")
         switch Self.read(fileURL) {
-        case .none:
+        case .none, .seen:
             values = [:]
-        case let .values(stored):
+        case let .values(stored, data):
             values = stored
-        case .unreadable:
+            lastSeen = data
+        case let .unreadable(data):
             values = [:]
             hasUnreadableFile = true
+            lastSeen = data
         case .unopened:
             values = [:]
             didNotOpen = true
@@ -124,6 +134,7 @@ final class PreferenceFile {
     /// unless the caller says that one no file holds must not count.
     @discardableResult
     func set(_ value: JSONValue, forKey key: String, countsUnsaved: Bool = true) -> Bool {
+        takeEditsByHand()
         let before = values[key]
         values[key] = value
         let saved = flush()
@@ -140,6 +151,7 @@ final class PreferenceFile {
     }
 
     func removeValue(forKey key: String) {
+        takeEditsByHand()
         values.removeValue(forKey: key)
         flush()
     }
@@ -151,6 +163,7 @@ final class PreferenceFile {
     /// somewhere in the source, and a version that adds a setting fills in that one key
     /// without touching anything a person has chosen.
     func seed(_ defaults: [String: JSONValue]) {
+        takeEditsByHand()
         let missing = defaults.filter { values[$0.key] == nil }
         guard !missing.isEmpty else {
             return
@@ -161,11 +174,13 @@ final class PreferenceFile {
 
     /// Puts these values back whatever they are now, in one write. For a reset.
     func replace(_ values: [String: JSONValue]) {
+        takeEditsByHand()
         self.values.merge(values) { _, replacement in replacement }
         flush()
     }
 
     private func write(_ value: JSONValue, forKey key: String) {
+        takeEditsByHand()
         values[key] = value
         flush()
     }
@@ -178,13 +193,50 @@ final class PreferenceFile {
         guard didNotOpen else { return false }
         switch Self.read(fileURL) {
         case .unopened: return false
-        case .none: break
-        case .unreadable: hasUnreadableFile = true
-        case let .values(stored): values = stored
+        case .none, .seen: break
+        case let .unreadable(data):
+            hasUnreadableFile = true
+            lastSeen = data
+        case let .values(stored, data):
+            values = stored
+            lastSeen = data
         }
         didNotOpen = false
         flush()
         return true
+    }
+
+    /// Looks at the file again before a change, and takes in what a person has edited in it since:
+    /// written from memory alone, the change would undo the edit in silence. Only the edited keys,
+    /// so a change the disk refused earlier still waits to be written. The change comes after, so
+    /// on its own key it wins.
+    ///
+    /// A file that no longer parses leaves the values as they are and is kept aside by the write;
+    /// one that no longer opens is left alone, as at a launch.
+    private func takeEditsByHand() {
+        guard !didNotOpen else { return }
+        switch Self.read(fileURL, unlessSeen: lastSeen) {
+        case .none, .seen:
+            break
+        case .unopened:
+            didNotOpen = true
+        case let .unreadable(data):
+            hasUnreadableFile = true
+            lastSeen = data
+        case let .values(stored, data):
+            let before = lastSeen.flatMap(WidgetSettingsCore.values(inFile:)) ?? [:]
+            hasUnreadableFile = false
+            lastSeen = data
+            let edited = Set(stored.keys).union(before.keys).filter {
+                stored[$0] != before[$0] && stored[$0] != values[$0]
+            }
+            guard !edited.isEmpty else { return }
+            for key in edited {
+                values[key] = stored[key]
+            }
+            revision += 1
+            onEditedByHand?()
+        }
     }
 
     /// The whole file on every write. It holds a couple of dozen short values and every write
@@ -216,7 +268,9 @@ final class PreferenceFile {
         // Written where a link leads: an atomic write to a link puts a plain file in its place.
         let target = fileURL.resolvingSymlinksInPath()
         guard keepAside(target) else { return false }
-        return (try? data.write(to: target, options: .atomic)) != nil
+        guard (try? data.write(to: target, options: .atomic)) != nil else { return false }
+        lastSeen = data
+        return true
     }
 
     /// Keeps a copy of a file this app could not read, beside itself, before writing over it. A
@@ -240,6 +294,7 @@ final class PreferenceFile {
         do {
             try fileManager.copyItem(at: file, to: kept)
             unreadableFileKeptAt = kept
+            onKeptAside?(kept)
         } catch {
             // The owner may have removed the bad file after the first failed write.
             do {
@@ -259,18 +314,21 @@ final class PreferenceFile {
     private enum StoredValues {
         /// No file — a first launch, and nothing to keep.
         case none
-        case values([String: JSONValue])
+        case values([String: JSONValue], Data)
+        /// The very bytes the caller has seen already.
+        case seen
         /// A file that is there and is not this file: kept, never overwritten in silence.
-        case unreadable
+        case unreadable(Data)
         /// A file that is there and could not be opened, so nobody knows what it holds.
         case unopened
     }
 
-    private static func read(_ fileURL: URL?) -> StoredValues {
+    private static func read(_ fileURL: URL?, unlessSeen seen: Data? = nil) -> StoredValues {
         guard let fileURL else { return .none }
         do {
             let data = try Data(contentsOf: fileURL)
-            return WidgetSettingsCore.values(inFile: data).map(StoredValues.values) ?? .unreadable
+            guard data != seen else { return .seen }
+            return WidgetSettingsCore.values(inFile: data).map { .values($0, data) } ?? .unreadable(data)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return ToolingInstaller.isBehindALostLink(fileURL) ? .unopened : .none
         } catch {

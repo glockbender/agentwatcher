@@ -666,7 +666,7 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
     var attentionCounts = SessionAttentionCounts.empty
     var agentsResources: ResourceReport.AgentsText?
     var usageLimits: [AgentUsageLimits] = []
-    var isSettingsFileSaved = true
+    var settingsFileNote: String?
     var isWidgetVisible = false
     var isEventDebugVisible = false
     var checksForUpdatesOnLaunch = true
