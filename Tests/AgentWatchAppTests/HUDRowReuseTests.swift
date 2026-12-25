@@ -248,6 +248,17 @@ final class HUDRowReuseTests: XCTestCase {
         XCTAssertTrue(controller.visibleRows.first === row)
         XCTAssertEqual(line(), "Codex 5h 22%")
         XCTAssertEqual(try XCTUnwrap(row.enclosingList).limitsChangeAt, now + 7_200)
+
+        // Wide enough for the long form, which has no moment of its own.
+        controller.window?.setContentSize(NSSize(width: 480, height: 200))
+        render(23, resetsAt: now + 7_200)
+        let wide = try XCTUnwrap(controller.visibleRows.first)
+        let first = try XCTUnwrap(line())
+        XCTAssertTrue(first.contains("23% till"), first)
+        render(24, resetsAt: now + 7_200)
+        XCTAssertTrue(controller.visibleRows.first === wide)
+        XCTAssertTrue(try XCTUnwrap(line()).contains("24% till"))
+        XCTAssertNil(try XCTUnwrap(wide.enclosingList).limitsChangeAt)
     }
 
     /// The limits in their short form change with the clock alone, and nothing ticks while nobody

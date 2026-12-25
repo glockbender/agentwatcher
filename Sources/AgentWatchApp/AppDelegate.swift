@@ -262,20 +262,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rowLayouts.onChange = { [weak self] setting in
             self?.settingChanged(setting)
         }
-        // Before anything reads a setting: a fresh install gets the whole configuration
-        // written out, and a version that adds one fills in that key alone.
-        let owners: [PreferenceDefaults] = [
-            settings, frameStore, themes, rowLayouts, updater, resourceSettings,
-        ]
-        var everyDefault: [String: JSONValue] = [:]
-        for owner in owners {
-            everyDefault.merge(owner.defaultValues) { existing, _ in existing }
-        }
-        preferences.seed(everyDefault)
-        preferences.onOpened = { [weak self] in
-            // On the next turn: the store whose write opened the file is still in the middle of it.
-            Task { @MainActor in self?.settingsFileOpened() }
-        }
+        // Before anything reads a setting.
+        seedDefaults()
         ThemeInUse.look = themes.look
         ThemeInUse.timing = themes.theme.timing.clamped
         // The seeding above is the write that moves the old file aside.
@@ -528,12 +516,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A fresh install gets the whole configuration written out, and a version that adds a
+    /// setting fills in that key alone.
+    private func seedDefaults() {
+        let owners: [PreferenceDefaults] = [
+            settings, frameStore, themes, rowLayouts, updater, resourceSettings,
+        ]
+        var everyDefault: [String: JSONValue] = [:]
+        for owner in owners {
+            everyDefault.merge(owner.defaultValues) { existing, _ in existing }
+        }
+        preferences.seed(everyDefault)
+    }
+
     private func openSettingsFileAgain() {
         if preferences.openAgain() { settingsFileOpened() }
     }
 
     /// The settings file could not be opened at launch, and now it was.
     private func settingsFileOpened() {
+        seedDefaults()
         logTheFileKeptAside()
         // First, before anything makes the widget save the place and size it has meanwhile.
         hudController.returnToSavedFrame(scale: settings.scale)
@@ -850,7 +852,6 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     /// shortcut both come here, and the settings window's switch follows either.
     func toggleWidget() {
         let shows = !isWidgetVisible
-        // Before the press, or a file that opens on its write would undo it.
         openSettingsFileAgain()
         if isWidgetVisible != shows { hudController.toggle() }
         if isWidgetVisible {
@@ -920,6 +921,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     private func presentSettings() {
         openSettingsFileAgain()
+        settingsWindow.onBecameKey = { [weak self] in self?.openSettingsFileAgain() }
         willShow(settingsWindow.window)
         settingsWindow.present()
     }

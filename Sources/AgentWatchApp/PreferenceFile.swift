@@ -23,14 +23,12 @@ final class PreferenceFile {
     private let fileManager: FileManager
     private var values: [String: JSONValue]
     /// A file that was there and could not be read, waiting to be kept aside before the first
-    /// write replaces it. `nil` once it has been, or when there was nothing wrong.
-    private var unreadableFile: URL?
+    /// write replaces it. Not once it has been, or when there was nothing wrong.
+    private var hasUnreadableFile = false
     /// The file is there and could not be opened: no permission, or a disk that is away. It may
-    /// hold a person's settings, so it is left as it is and every write tries it again first.
+    /// hold a person's settings, so nothing is written until `openAgain` opens it.
     private var didNotOpen = false
-    /// Told once a write has opened such a file, with its values in place.
-    var onOpened: () -> Void = {}
-    /// Whether the file took the last write.
+    /// Whether the settings are in the file: it opened, and took the last write.
     private(set) var isSaved = true
     /// Where a file this app could not read was put, once it has been put there.
     ///
@@ -56,10 +54,11 @@ final class PreferenceFile {
             values = stored
         case .unreadable:
             values = [:]
-            unreadableFile = fileURL
+            hasUnreadableFile = true
         case .unopened:
             values = [:]
             didNotOpen = true
+            isSaved = false
         }
     }
 
@@ -128,7 +127,7 @@ final class PreferenceFile {
         let before = values[key]
         values[key] = value
         let saved = flush()
-        if !isSaved, !countsUnsaved, values[key] == value {
+        if !saved, !countsUnsaved {
             values[key] = before
             revision += 1
         }
@@ -171,27 +170,20 @@ final class PreferenceFile {
         flush()
     }
 
-    /// Tries once more a file that could not be opened, and answers whether it opened now, which
-    /// `onOpened` is not told. Nothing to do for any other file.
+    /// Tries once more a file that could not be opened, and answers whether it opened now. Its
+    /// values then replace the ones used meanwhile, as at a launch, and the caller has every
+    /// setting to apply. Only the caller opens it: a write that did would leave whoever wrote
+    /// halfway between two sets of settings. Nothing to do for any other file.
     func openAgain() -> Bool {
         guard didNotOpen else { return false }
-        save()
-        return !didNotOpen
-    }
-
-    /// Takes the values of a file that opens at last. They win over the ones used meanwhile, the
-    /// change being written now included: it was made to what was on the screen, and a list with a
-    /// line added there would replace the person's own.
-    private func takeInTheFile() -> Bool {
-        guard didNotOpen else { return true }
         switch Self.read(fileURL) {
         case .unopened: return false
         case .none: break
-        case .unreadable: unreadableFile = fileURL
-        case let .values(stored):
-            values.merge(stored) { _, stored in stored }
+        case .unreadable: hasUnreadableFile = true
+        case let .values(stored): values = stored
         }
         didNotOpen = false
+        flush()
         return true
     }
 
@@ -200,18 +192,9 @@ final class PreferenceFile {
     /// complete document cannot leave the file half updated.
     @discardableResult
     private func flush() -> Bool {
-        let wasShut = didNotOpen
-        let saved = save()
-        if wasShut, !didNotOpen { onOpened() }
-        return saved
-    }
-
-    @discardableResult
-    private func save() -> Bool {
-        let asked = values
-        isSaved = takeInTheFile() && writeOut()
+        isSaved = !didNotOpen && writeOut()
         revision += 1
-        return isSaved && values == asked
+        return isSaved
     }
 
     private func writeOut() -> Bool {
@@ -229,12 +212,15 @@ final class PreferenceFile {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        guard keepAsideAFileThatCouldNotBeRead(), !ToolingInstaller.isBehindALostLink(fileURL) else { return false }
+        guard !ToolingInstaller.isBehindALostLink(fileURL) else { return false }
         // Written where a link leads: an atomic write to a link puts a plain file in its place.
-        return (try? data.write(to: fileURL.resolvingSymlinksInPath(), options: .atomic)) != nil
+        let target = fileURL.resolvingSymlinksInPath()
+        guard keepAside(target) else { return false }
+        return (try? data.write(to: target, options: .atomic)) != nil
     }
 
-    /// Moves a file this app could not read out of the way of the one it is about to write.
+    /// Moves a file this app could not read out of the way of the one it is about to write, beside
+    /// itself: a link that leads to it goes on leading to the new one.
     ///
     /// `docs/guide/customizing.md` says this file is a person's to edit, and an edit can be wrong: one
     /// trailing comma read as nothing at all, and the next write — the defaults, at launch —
@@ -244,20 +230,20 @@ final class PreferenceFile {
     /// Fail-open like every other write here: if the file cannot be moved it is left alone
     /// and nothing is written over it, which loses a setting rather than a file. The same when
     /// the core gives it no name.
-    private func keepAsideAFileThatCouldNotBeRead() -> Bool {
-        guard let unreadableFile else { return true }
+    private func keepAside(_ file: URL) -> Bool {
+        guard hasUnreadableFile else { return true }
         guard
             let name = WidgetSettingsCore.unreadableFileName(
-                unreadableFile.lastPathComponent, at: Date(), id: UUID())
+                file.lastPathComponent, at: Date(), id: UUID())
         else { return false }
-        let kept = unreadableFile.deletingLastPathComponent().appendingPathComponent(name)
+        let kept = file.deletingLastPathComponent().appendingPathComponent(name)
         do {
-            try fileManager.moveItem(at: unreadableFile, to: kept)
+            try fileManager.moveItem(at: file, to: kept)
             unreadableFileKeptAt = kept
         } catch {
             // The owner may have removed the bad file after the first failed write.
             do {
-                _ = try fileManager.attributesOfItem(atPath: unreadableFile.path)
+                _ = try fileManager.attributesOfItem(atPath: file.path)
                 return false
             } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
                 // There is no file left to preserve.
@@ -265,7 +251,7 @@ final class PreferenceFile {
                 return false
             }
         }
-        self.unreadableFile = nil
+        hasUnreadableFile = false
         return true
     }
 

@@ -14,6 +14,8 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     let model: SettingsModel
+    /// The person came to the window: perhaps from giving the settings file its permission back.
+    var onBecameKey: () -> Void = {}
 
     init(
         themes: ThemeStore,
@@ -69,6 +71,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         showWindow(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
         model.isShown = true
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        onBecameKey()
     }
 
     /// Something outside the window changed a setting it shows.

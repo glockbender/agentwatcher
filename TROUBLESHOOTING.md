@@ -237,7 +237,7 @@ ones.
 
 **What to do:** In Finder choose **Go → Go to Folder…**, open
 `~/Library/Application Support/AgentWatch` and give yourself **Read & Write** for `settings.json`
-in **File → Get Info**. Then open **Settings…** again: your settings are back.
+in **File → Get Info**. Then go back to the settings window: your settings are back.
 
 **Checked on:** not recorded.
 
