@@ -58,10 +58,15 @@ final class AppUpdater: NSObject, PreferenceDefaults {
         set {
             guard reading.apply(.checksForUpdatesOnLaunch(isOn: newValue, isDevelopmentBuild: development)).written
             else { return }
-            controller?.updater.automaticallyChecksForUpdates = newValue
-            if !newValue {
-                launchCheck?.cancel()
-            }
+            followSetting()
+        }
+    }
+
+    /// Tells Sparkle what the setting says now: it is asked once, when it starts.
+    func followSetting() {
+        controller?.updater.automaticallyChecksForUpdates = checksOnLaunch
+        if !checksOnLaunch {
+            launchCheck?.cancel()
         }
     }
 

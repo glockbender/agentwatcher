@@ -537,6 +537,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func settingsFileOpened() {
         seedDefaults()
         logTheFileKeptAside()
+        // The themes lie beside the file, and may have been as much out of reach.
+        themes.reload()
+        updater.followSetting()
         // First, before anything makes the widget save the place and size it has meanwhile.
         hudController.returnToSavedFrame(scale: settings.scale)
         if settings.showsWidget != isWidgetVisible {
