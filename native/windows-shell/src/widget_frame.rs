@@ -10,19 +10,26 @@ use slint::ComponentHandle;
 
 use crate::settings::Settings;
 use crate::ui::Widget;
-use crate::{APP, App, card, edges, place, save_settings, style, system, write_settings};
+use crate::{
+    APP, App, card, edges, place, reveal_if_off, save_settings, style, system, write_settings,
+};
 
 /// `Reset Position`: the widget to the middle of the main screen's work area, where a lost
-/// widget is easiest to find, as on macOS, and the place written down.
+/// widget is easiest to find, as on macOS, and the place written down. One switched off is shown.
 pub fn reset_position() {
     let at = APP.with(|app| {
         let app = app.borrow();
         let app = app.as_ref()?;
         let window = app.widget.window();
-        let size = window.size();
+        let size = if window.is_visible() {
+            let size = window.size();
+            Size::new(f64::from(size.width), f64::from(size.height))
+        } else {
+            size_to_open(app)
+        };
         let area = primary_area();
         let origin = centered_origin(
-            Size::new(f64::from(size.width), f64::from(size.height)),
+            size,
             Rect::new(area.left, area.top, area.width, area.height),
         );
         #[expect(
@@ -36,6 +43,21 @@ pub fn reset_position() {
     if let Some(at) = at {
         write_settings(&place::moved_to(at));
     }
+    reveal_if_off();
+}
+
+/// How big a widget off the screen will open, in physical pixels. Its window does not tell:
+/// before its first show it has no size.
+fn size_to_open(app: &App) -> Size {
+    let style = widget_style(&app.widget);
+    let (size, follows) = app.settings.widget_size(app.settings.style());
+    let height = if follows {
+        style.followed_height(app.ids.len()) + f64::from(app.widget.get_usage_height())
+    } else {
+        size.height
+    };
+    let scale = f64::from(system::system_scale().max(1.0));
+    Size::new(size.width * scale, height * scale)
 }
 
 /// Wires the drag's start and its steps; `keep_dragged_place` wires its end.

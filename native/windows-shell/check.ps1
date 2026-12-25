@@ -352,6 +352,18 @@ function Invoke-Spoken($part) {
     $press.Invoke()
     $true
 }
+# Whether the widget is on the screen with no rows, saying that there are no sessions.
+function Test-Empty($id) {
+    [bool](Get-Spoken $id ([System.Windows.Automation.ControlType]::Text) 'No active sessions') -and (Get-RowNames $id).Count -eq 0
+}
+# The widget's line of the icon's menu, the fifth from its end: hides the widget or shows it.
+function Switch-Widget($id) {
+    [WidgetCheck]::PressIcon($id)
+    Start-Sleep -Milliseconds 900
+    for ($up = 0; $up -lt 5; $up++) { [WidgetCheck]::MenuKey($id, 0x26) }
+    [WidgetCheck]::MenuKey($id, 0x0D)
+    Start-Sleep -Milliseconds 1200
+}
 # Whose window is in front, by the program's name and the window's class: what a case about the
 # foreground needs said when it fails.
 function Get-Front {
@@ -432,7 +444,7 @@ $start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
 # With no agent connected the empty widget is shown and says what to do, as macOS's does. Then
 # Claude is connected by the app's own writer (`--connect`, a debug copy's), as the guide does it,
 # and remembered as heard from, as after a person's first session: every case after this runs
-# with an agent that reports, and an empty widget hides.
+# with an agent that reports, and an empty widget says there are no sessions.
 $process = [System.Diagnostics.Process]::Start($start)
 Start-Sleep -Milliseconds 1500
 $asking = [WidgetCheck]::Widest($process.Id, 300)
@@ -480,7 +492,7 @@ $heardAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 1500
-    Test-That 'no widget while there are no sessions' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    Test-That 'with no sessions the widget stands empty and says so' (Test-Empty $process.Id)
 
     $a = '11111111-1111-4111-8111-111111111111'
     $b = '22222222-2222-4222-8222-222222222222'
@@ -514,7 +526,7 @@ try {
         ($names -match 'Fix the flaky login test').Count -eq 1 -and ($names -match 'Migrate billing to v2').Count -eq 1)
 
     $widget = [WidgetCheck]::Widest($process.Id, 300)
-    Test-That 'the widget appears with the first session' ($widget -ne [IntPtr]::Zero)
+    Test-That 'the widget shows the first sessions' ($widget -ne [IntPtr]::Zero)
     if ($widget -eq [IntPtr]::Zero) { exit 1 }
     $r = New-Object WidgetCheck+RECT
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
@@ -636,7 +648,7 @@ try {
 
     # An agent that dies without a SessionEnd. It sends one hook and lives three seconds more.
     # Its row is closed by the app watching its process, and only so: no hook ends it, and the
-    # widget below hides only once every row has gone.
+    # widget below is empty only once every row has gone.
     $agentHook = Join-Path $support 'agent-hook.json'
     [IO.File]::WriteAllText($agentHook, "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Die`"}", (New-Object System.Text.UTF8Encoding $false))
     $agentStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
@@ -804,17 +816,21 @@ try {
     Start-Sleep -Seconds 125
     "the clock moved by {0:N1} s meanwhile" -f ([DateTime]::UtcNow - $wall).TotalSeconds
     "visible windows: $([WidgetCheck]::Visible($process.Id)); rows: $((Get-RowNames $process.Id) -join ' | ')"
-    Test-That 'the widget hides once the closed rows are gone, the dead agent''s too' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    Test-That 'the widget stands empty once the closed rows are gone, the dead agent''s too' (Test-Empty $process.Id)
+    Switch-Widget $process.Id
+    Test-That 'Hide Widget hides the empty widget' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
     $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"44444444-4444-4444-8444-444444444444`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Again`"}"
     Start-Sleep -Milliseconds 2000
+    Test-That 'hidden by hand, it stays hidden when a session comes' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    Switch-Widget $process.Id
     $widget = [WidgetCheck]::Widest($process.Id, 300)
-    Test-That 'the widget comes back with a new session' ($widget -ne [IntPtr]::Zero)
+    Test-That 'Show Widget brings it back with the session' ($widget -ne [IntPtr]::Zero)
     Test-That 'showing it again left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     Test-Style $widget 'after it was hidden and shown again'
 
     # A second copy of the same app asks the first to show its widget and leaves (ADR-0047). A
-    # fresh first copy with no sessions then shows it empty, saying so, where the last drag left
+    # fresh first copy with no sessions shows it empty, saying so, where the last drag left
     # the widget. A second session first, so the widget is left two rows high and opens one: had
     # the file kept its lower corner, the top would move.
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`",`"cwd`":`"C:\\work\\place`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Two rows`"}"
@@ -828,13 +844,13 @@ try {
     $process.Kill(); $process.WaitForExit()
     $process = [System.Diagnostics.Process]::Start($start)
     Start-Sleep -Milliseconds 1500
-    Test-That 'a fresh copy with no sessions shows no widget' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    Test-That 'a fresh copy with no sessions shows its empty widget' (Test-Empty $process.Id)
     $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
     $second = [System.Diagnostics.Process]::Start($start)
     Test-That 'a second copy leaves within five seconds' ($second.WaitForExit(5000))
     Start-Sleep -Milliseconds 1000
     $widget = [WidgetCheck]::Widest($process.Id, 300)
-    Test-That 'the first copy shows its widget when a second one starts' ($widget -ne [IntPtr]::Zero)
+    Test-That 'the first copy keeps its widget on the screen when a second one starts' ($widget -ne [IntPtr]::Zero)
     if ($widget -eq [IntPtr]::Zero) { exit 1 }
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $high = [int][Math]::Round(72 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
@@ -1143,6 +1159,7 @@ $form.Add_Shown({
     }
     Test-That 'the edges'' copy shows its widget' ($widget -ne [IntPtr]::Zero)
     if ($widget -ne [IntPtr]::Zero) {
+        $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
         $f0 = Get-Frame
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
         $middle = [int]($f0[0] + $f0[2] / 2)
@@ -1850,6 +1867,15 @@ $form.Add_Shown({
     Send-Click ($r.L + [int](150 * $scale)) $rowY
     $question = Get-Question $process.Id
     Test-That 'a second click asks again' ([bool]$question.End)
+    # Hidden with the question open, the widget comes back without it.
+    Switch-Widget $process.Id
+    $hidden = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -eq [IntPtr]::Zero
+    Switch-Widget $process.Id
+    $question = Get-Question $process.Id
+    Test-That "hiding the widget closes the question: hidden $hidden, asks again $([bool]$question.End)" (
+        $hidden -and [WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -ne [IntPtr]::Zero -and -not $question.End -and -not $run2.HasExited)
+    Send-Click ($r.L + [int](150 * $scale)) $rowY
+    $question = Get-Question $process.Id
     $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($run2.Id) AND Name='PING.EXE'"
     Send-Click $question.End[0] $question.End[1]
     Start-Sleep -Milliseconds 1500
@@ -1857,9 +1883,8 @@ $form.Add_Shown({
     Test-That "End terminates the run's process: ended $($run2.HasExited), exit code $(if ($run2.HasExited) { $run2.ExitCode })" (
         $run2.HasExited -and $run2.ExitCode -eq 1)
     $names = Get-RowNames $process.Id
-    $shown = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -ne [IntPtr]::Zero
-    Test-That "its row goes with its end, not after the retention, and the empty widget hides: $($names.Count) rows, widget shown $shown" (
-        $names.Count -eq 0 -and -not $shown)
+    Test-That "its row goes with its end, not after the retention, and leaves the widget empty: $($names.Count) rows" (
+        Test-Empty $process.Id)
     $orphan = if ($child) { Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue }
     Test-That "the run's own child is left running: $(if ($orphan) { 'running' } else { 'gone' })" ([bool]$orphan)
     if ($orphan) { $orphan.Kill() }
