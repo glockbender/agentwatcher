@@ -3,11 +3,25 @@
 What changed in each release of Agent Watch, for the person updating it. An installed copy shows
 the versions newer than itself in its update window.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-26
 
 ### Changed
 
 - After updating, press Remove and then Install beside the Claude Code hooks in Settings → Tooling, also for each Claude folder you added, and start a new session. The hooks then get 10 seconds to answer instead of 3, so a busy computer loses fewer events.
+- On a Mac, you can edit `settings.json` by hand while Agent Watch runs. The edit takes effect when you open Settings, show or hide the widget, or change a setting.
+- On a Mac, the settings window says when your changes cannot be kept, and under which name it kept a settings file it could not read.
+- On a Mac, the widget shows Codex limits read from your chats under its rows, not only in the menu.
+- On Windows, a widget with no sessions stays on the screen and says that there are none.
+- On Windows, Reset Position and Reset Size also show a hidden widget.
+- On Windows, the menu of the Agent Watch icon is dark when your apps are dark.
+
+### Fixed
+
+- On Windows, the update window will show the notes of later versions as formatted text, without Markdown marks.
+- On Windows, a mistake in a `settings.json` edited by hand no longer resets your other settings.
+- On a Mac, a settings file that cannot be opened is left as it is. Your settings come back when it opens again.
+- On a Mac, a press on the widget's edge that does not resize it no longer stops the height from following the sessions.
+- On a Mac, Git Protection rules for a repository under `/tmp` take effect.
 
 ## [0.8.0] - 2026-12-24
 
