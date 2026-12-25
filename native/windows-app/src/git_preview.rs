@@ -1,24 +1,19 @@
 //! What Git Protection's page asks Git about a repository: the key its rules are written under,
-//! and what the repository itself says about a branch before the remote is asked. The twins of
-//! Swift's `GitProtectionRepository` and `GitDeletionPreview`; which level follows is the core's
-//! (`git_rules`).
+//! and what the repository itself says about a branch before the remote is asked. Which questions
+//! those are, what the answers mean and how a rule is changed are the core's
+//! (`git_preview`); this runs Git.
 
 use std::path::Path;
 use std::time::Duration;
 
-use agent_watch_core::git_rules::{
-    DeletionPreview, INVALID_BRANCH, NOT_A_REPOSITORY, PROJECT_RULE_NOT_SAVED,
-    UNREADABLE_REPOSITORY,
-};
+use agent_watch_core::git_preview::{Answer, Problem, Reading, questions};
+use agent_watch_core::git_rules::{DeletionPreview, NOT_A_REPOSITORY};
 
 use crate::disk_usage::plain_canonical;
-use crate::git_command::{CommandOutput, git};
+use crate::git_command::git;
 
 /// As long as Swift gives `GitCommand`.
 const TIMEOUT: Duration = Duration::from_secs(20);
-
-/// The configuration key in which a repository names the branches it protects.
-const PROTECTED_BRANCH: &str = "mothership.protectedBranch";
 
 /// The key the rules of the repository `folder` belongs to: its common Git folder, resolved, as
 /// the executor finds it for a command run anywhere in the repository or in one of its linked
@@ -52,34 +47,10 @@ pub fn repository_key(folder: &Path) -> Result<String, String> {
 /// The page's sentence for a name Git would not take as a branch, or a repository Git cannot
 /// read.
 pub fn read(folder: &Path, branch: &str) -> Result<DeletionPreview, String> {
-    if branch.is_empty() || branch.chars().any(char::is_control) {
-        return Err(INVALID_BRANCH.to_owned());
-    }
-    if asked(&["rev-parse", "--show-toplevel"], folder)?.status != 0 {
-        return Err(UNREADABLE_REPOSITORY.to_owned());
-    }
-    let reference = format!("refs/heads/{branch}");
-    match asked(&["check-ref-format", &reference], folder)?.status {
-        0 => {}
-        1 => return Err(INVALID_BRANCH.to_owned()),
-        _ => return Err(UNREADABLE_REPOSITORY.to_owned()),
-    }
-    if is_same(branch, "main") || is_same(branch, "master") {
-        return Ok(DeletionPreview::BuiltIn);
-    }
-    if !spellings(branch, folder, false)?.is_empty() {
-        return Ok(DeletionPreview::ProjectRule);
-    }
-    if !spellings(branch, folder, true)?.is_empty() {
-        return Ok(DeletionPreview::IncludedRule);
-    }
-    Ok(DeletionPreview::DependsOnRemote)
+    reading(folder, branch).map(|reading| reading.preview)
 }
 
-/// Adds the repository's own protection for `branch`, or takes it away, and reads again. Git
-/// locks the configuration for each write, and only the branch's own values are touched, in
-/// whatever case they are written, so other branches stay, and so does what a second working copy
-/// writes meanwhile.
+/// Adds the repository's own protection for `branch`, or takes it away, and reads again.
 ///
 /// # Errors
 ///
@@ -89,90 +60,37 @@ pub fn set_project_rule(
     branch: &str,
     protected: bool,
 ) -> Result<DeletionPreview, String> {
-    let current = read(folder, branch)?;
-    match (protected, current) {
-        (true, DeletionPreview::DependsOnRemote) => {
-            let answer = asked(
-                &[
-                    "config",
-                    "--local",
-                    "--fixed-value",
-                    "--replace-all",
-                    "--",
-                    PROTECTED_BRANCH,
-                    branch,
-                    branch,
-                ],
-                folder,
-            )?;
-            if answer.status != 0 {
-                return Err(PROJECT_RULE_NOT_SAVED.to_owned());
-            }
+    let current = reading(folder, branch)?;
+    let changes = current.changes(branch, protected);
+    if changes.is_empty() {
+        return Ok(current.preview);
+    }
+    for change in changes {
+        let answer = asked(&change.arguments, folder)?;
+        if !change.accepted.contains(&answer.status) {
+            return Err(Problem::NotSaved.text().to_owned());
         }
-        (false, DeletionPreview::ProjectRule) => {
-            for spelling in spellings(branch, folder, false)? {
-                let answer = asked(
-                    &[
-                        "config",
-                        "--local",
-                        "--fixed-value",
-                        "--unset-all",
-                        "--",
-                        PROTECTED_BRANCH,
-                        &spelling,
-                    ],
-                    folder,
-                )?;
-                // Another writer may have taken it away already: what counts is the reading below.
-                if answer.status != 0 && answer.status != 5 {
-                    return Err(PROJECT_RULE_NOT_SAVED.to_owned());
-                }
-            }
-        }
-        _ => return Ok(current),
     }
     read(folder, branch)
 }
 
-/// How the repository's configuration spells `branch` where it names it as protected, each
-/// spelling once: its own file alone, or with the files it includes.
-fn spellings(branch: &str, folder: &Path, includes: bool) -> Result<Vec<String>, String> {
-    let answer = asked(
-        &[
-            "config",
-            "--local",
-            if includes {
-                "--includes"
-            } else {
-                "--no-includes"
-            },
-            "--null",
-            "--get-all",
-            PROTECTED_BRANCH,
-        ],
-        folder,
-    )?;
-    if answer.status != 0 && answer.status != 1 {
-        return Err(UNREADABLE_REPOSITORY.to_owned());
-    }
-    let mut found: Vec<String> = answer
-        .output
-        .split(|&byte| byte == 0)
-        .filter_map(|value| std::str::from_utf8(value).ok())
-        .filter(|value| is_same(value, branch))
-        .map(str::to_owned)
-        .collect();
-    found.sort_unstable();
-    found.dedup();
-    Ok(found)
+fn reading(folder: &Path, branch: &str) -> Result<Reading, String> {
+    let words = |problem: Problem| problem.text().to_owned();
+    let [root, name, own, included] = questions(branch).map_err(words)?;
+    let answers = [
+        asked(&root, folder)?,
+        asked(&name, folder)?,
+        asked(&own, folder)?,
+        asked(&included, folder)?,
+    ];
+    Reading::of(branch, &answers).map_err(words)
 }
 
-/// The executor's comparison (`protected_branch` in `native/git-protection/src/git.rs`): letter case
-/// aside, since a server on a file system that ignores case takes `Main` for `main`.
-fn is_same(one: &str, other: &str) -> bool {
-    one.to_lowercase() == other.to_lowercase()
-}
-
-fn asked(arguments: &[&str], folder: &Path) -> Result<CommandOutput, String> {
-    git(arguments, folder, TIMEOUT).map_err(|failure| failure.text().to_owned())
+fn asked(arguments: &[String], folder: &Path) -> Result<Answer, String> {
+    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let said = git(&words, folder, TIMEOUT).map_err(|failure| failure.text().to_owned())?;
+    Ok(Answer {
+        status: said.status,
+        output: String::from_utf8_lossy(&said.output).into_owned(),
+    })
 }

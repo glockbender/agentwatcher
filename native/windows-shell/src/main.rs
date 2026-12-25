@@ -73,6 +73,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use agent_watch_core::end_agent_question;
 use agent_watch_core::event::normalize_request;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
@@ -82,6 +83,7 @@ use agent_watch_core::session;
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::settings_pages::SettingsHistory;
 use agent_watch_core::settings_window::{OrderDemo, listed_parts};
+use agent_watch_core::setup_guide;
 use agent_watch_core::theme::Look;
 use agent_watch_core::theme_editor::ThemeScope;
 use agent_watch_core::theme_look::IconCell;
@@ -446,7 +448,7 @@ fn note_kept(kept: Option<&std::path::Path>) {
     let text = settings_window::kept_aside_text(&name);
     SETTINGS_NOTE.with(|note| *note.borrow_mut() = text);
     // Said once the app is free: a write runs with the app borrowed, or before it is made.
-    let line = format!("Settings · the settings file could not be read; kept as {name}");
+    let line = supervisor_log::settings_kept_note(&name);
     Timer::single_shot(Duration::ZERO, move || log_event(&line));
 }
 
@@ -846,15 +848,10 @@ fn restore_remembered_sessions() {
         let app = app.as_mut()?;
         let waits = app.engine.remembered_waits_awaiting_evidence().clone();
         let (asked, steps) = app.transcripts.catch_up(&restored, &waits, now());
-        for id in waits.keys().filter(|id| !asked.contains(*id)) {
-            app.engine.confirm_remembered_wait(id, None);
-        }
+        app.engine.give_up_unread_waits(&asked);
         Some(steps)
     });
-    log_event(&format!(
-        "restored {} of {remembered} session(s) from the last launch",
-        restored.len()
-    ));
+    log_event(&supervisor_log::restored_note(restored.len(), remembered));
     if let Some(steps) = steps {
         reads::run_transcript_steps(steps);
     }
@@ -922,6 +919,11 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     let widget = Widget::new();
     CREATING_WIDGET.with(|creating| creating.set(false));
     let widget = widget?;
+
+    widget.set_connect_text(setup_guide::CONNECT_AGENT.into());
+    widget.set_connect_spoken(setup_guide::CONNECT_AGENT_SPOKEN.into());
+    widget.set_question_cancel(end_agent_question::CANCEL.into());
+    widget.set_question_end(end_agent_question::END.into());
 
     widget.on_edge_at(|x, y, width, height| {
         edges::number(edges::edge_at(
@@ -1215,7 +1217,7 @@ impl App {
     /// application, whose one process holds every chat, is watched itself (`desktop_app`). The
     /// watch changes only when the process does.
     fn watch_agent(&mut self, row: &SessionSnapshot) {
-        if desktop_app::holds(row) {
+        if session_reach::lives_in_its_app(row) {
             // A thread taken up from a terminal does not end with the terminal's `codex`.
             self.exits.unwatch(row.id());
             desktop_app::watch(self);

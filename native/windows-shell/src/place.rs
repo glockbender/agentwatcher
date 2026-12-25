@@ -14,9 +14,6 @@ use agent_watch_core::widget_settings::SettingWrite;
 
 use crate::card::ScreenRect;
 
-/// The space kept between the widget and a screen's edge, in logical pixels: Swift's.
-pub const MARGIN: f64 = 16.0;
-
 /// The top-left corner the widget opens at: `saved` on whichever work area still holds it,
 /// pulled inside by `margin`; without one, or with a place no screen holds any more, the top
 /// right of the primary work area. Physical pixels throughout, `y` growing down.

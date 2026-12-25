@@ -2,20 +2,20 @@
 //!
 //! `/bg` leaves the terminal it was typed in showing the session, and Claude Code's records of its
 //! processes say which one it is; a session shown nowhere is opened with `claude attach`. The rules
-//! are the core's (`background_session`, `session_reach::viewer_worth_asking`), the records and
-//! processes `background_sessions`' of `native/windows-app`. Here are when to ask, the watch over
-//! the terminal found, and the click, as Swift's `refreshViewer` and `attachInTerminal`.
+//! are the core's (`background_session`, `session_reach::viewer_question`), the records and
+//! processes `background_sessions`' of `native/windows-app`. Here are the thread that asks, the
+//! watch over the terminal found, and the click, as Swift's `refreshViewer` and
+//! `attachInTerminal`.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use agent_watch_core::session_reach::{self, FocusOutcome, TabFocusAttempt};
 use agent_watch_core::wire::{AgentSource, SessionClientKind};
-use agent_watch_core::{EventEnvelope, EventKind, SessionPhase, SessionSnapshot, supervisor_log};
+use agent_watch_core::{EventEnvelope, SessionSnapshot, supervisor_log};
 use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
 use agent_watch_windows::agent_programs::{Places, find};
 use agent_watch_windows::background_sessions::{
-    self, attached_process, job_of_process, open_viewer,
+    self, attached_process, job_of_process, job_to_attach, open_viewer,
 };
 use agent_watch_windows::console_window::console_window;
 
@@ -40,10 +40,9 @@ pub fn unwatch(exits: &ExitWatcher, session_id: &str) {
     exits.unwatch(&watch_name(session_id));
 }
 
-/// Asks for the row an event has just changed. Not on a start that names no original: the copy's
-/// process first runs a two-second session `--resume` leaves behind, and any later hook asks again.
+/// Asks for the row an event has just changed, when the core says such an event is worth it.
 pub fn look_after_event(app: &App, row: &SessionSnapshot, event: &EventEnvelope) {
-    if event.kind != EventKind::SessionStarted || event.forked_from_session_id.is_some() {
+    if session_reach::event_asks_for_viewer(event) {
         look_for_viewer(app, row, false);
     }
 }
@@ -51,35 +50,19 @@ pub fn look_after_event(app: &App, row: &SessionSnapshot, event: &EventEnvelope)
 /// Asks which terminal shows `row`, when that is worth asking, on a thread of its own: every live
 /// process is listed. `even_if_known` is for a restored row, whose answer is another launch's.
 pub fn look_for_viewer(app: &App, row: &SessionSnapshot, even_if_known: bool) {
-    let Some(process_id) = row.agent_process_id else {
+    let id = row.id().to_owned();
+    let Some(question) = session_reach::viewer_question(app.engine.snapshots(), &id, even_if_known)
+    else {
         return;
     };
-    if !session_reach::viewer_worth_asking(row, even_if_known) {
-        return;
-    }
     let folders = claude_folders(app);
-    let id = row.id().to_owned();
-    let other_rows = processes_of_other_rows(app, &id);
     std::thread::spawn(move || {
-        let viewer = job_of_process(&folders, process_id)
-            .and_then(|job| background_sessions::viewer_of(&job, &other_rows));
-        let _ = slint::invoke_from_event_loop(move || viewer_answered(&id, process_id, viewer));
+        let viewer = job_of_process(&folders, question.process_id)
+            .and_then(|job| background_sessions::viewer_of(&job, &question.running_other_rows));
+        let _ = slint::invoke_from_event_loop(move || {
+            viewer_answered(&id, question.process_id, viewer);
+        });
     });
-}
-
-/// The processes other rows' sessions run in: none of them is this one's viewer. A row built from
-/// a process is no conversation the app knows of, and its terminal may well be the viewer.
-fn processes_of_other_rows(app: &App, session_id: &str) -> BTreeSet<i32> {
-    app.engine
-        .snapshots()
-        .values()
-        .filter(|row| {
-            row.id() != session_id
-                && row.phase != SessionPhase::SessionClosed
-                && row.discovered_process.is_none()
-        })
-        .filter_map(|row| row.agent_process_id)
-        .collect()
 }
 
 /// The answer of `look_for_viewer`, dropped when the row has gone, closed or changed its process
@@ -145,12 +128,7 @@ pub fn attach(session: &SessionSnapshot, claude_folders: &[PathBuf]) -> FocusOut
 }
 
 fn attached(session: &SessionSnapshot, claude_folders: &[PathBuf]) -> Result<(), String> {
-    let process_id = session
-        .agent_process_id
-        .ok_or("no agent process to look the job up by")?;
-    let job = job_of_process(claude_folders, process_id).ok_or_else(|| {
-        format!("Claude Code's record of process {process_id} names no job to attach to")
-    })?;
+    let job = job_to_attach(claude_folders, session.agent_process_id)?;
     if let Some(viewer) = attached_process(&job) {
         let raised = u32::try_from(viewer)
             .ok()
@@ -163,7 +141,9 @@ fn attached(session: &SessionSnapshot, claude_folders: &[PathBuf]) -> Result<(),
     let default_folder = claude_folders
         .first()
         .map_or(Path::new(""), PathBuf::as_path);
-    let program = background_sessions::program_of(process_id)
+    let program = session
+        .agent_process_id
+        .and_then(background_sessions::program_of)
         .or_else(|| {
             let home = default_folder.parent().map(Path::to_owned);
             find(AgentSource::Claude, &Places::of_this_account(home))
@@ -213,7 +193,7 @@ mod tests {
         session.agent_process_id = Some(4);
         assert_eq!(
             missing(&session),
-            "Claude Code's record of process 4 names no job to attach to"
+            "Claude Code keeps no record of process 4"
         );
         session.viewer_process_id = Some(5);
         assert!(

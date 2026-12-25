@@ -46,7 +46,7 @@ export global Tooling {
     in property <string> setup-title;
     in property <string> setup-button;
     in property <string> setup-footnote;
-    // The guide: its heading and steps, 0 choose, 1 connect, 2 try it, 3 heard from.
+    // The guide: its heading and steps, 0 choose, 1 connect, 2 try it.
     in property <int> step;
     in property <string> guide-heading;
     in property <string> guide-title;
@@ -199,8 +199,8 @@ export component ToolingPage inherits VerticalLayout {
                 alignment: start;
                 for title[index] in Tooling.step-titles: Text {
                     text: title;
-                    font-weight: index == min(Tooling.step, 2) ? 700 : 400;
-                    color: index == min(Tooling.step, 2) ? Palette.accent-background : Palette.foreground.with-alpha(0.65);
+                    font-weight: index == Tooling.step ? 700 : 400;
+                    color: index == Tooling.step ? Palette.accent-background : Palette.foreground.with-alpha(0.65);
                 }
             }
         }

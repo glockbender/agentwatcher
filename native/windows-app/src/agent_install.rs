@@ -14,10 +14,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::agent_folders::default_folder_name;
 use agent_watch_core::agent_install::{
-    CLAUDE_PLUGIN_NAME, HookCommandForm, HookDelivery, HooksFileChange, InstallationState,
-    adding_our_hooks_written_as, backup_name, change_codex_hooks, claude_hooks_document_written_as,
-    claude_plugin_manifest, configuration_file, hooks, installation_state, is_our_plugin_manifest,
-    read_codex_hooks_file, read_hooks_file, removing_our_hooks, sender_paths,
+    CLAUDE_PLUGIN_FOLDER, CLAUDE_PLUGIN_HOOKS, CLAUDE_PLUGIN_MANIFEST, CODEX_HOOKS_FILE,
+    HookCommandForm, HookDelivery, HooksFileChange, InstallationState, adding_our_hooks_written_as,
+    backup_name, change_codex_hooks, claude_hooks_document_written_as, claude_plugin_manifest,
+    configuration_file, hooks, installation_state, is_our_plugin_manifest, read_codex_hooks_file,
+    read_hooks_file, removing_our_hooks, sender_paths,
 };
 use agent_watch_core::{AgentSource, JsonValue, Moment};
 
@@ -192,22 +193,20 @@ impl Installer {
 /// The folder Claude Code loads a personal plugin from: `skills/` in whichever folder it was
 /// started with.
 fn claude_plugin_path(folder: &Path) -> PathBuf {
-    folder.join("skills").join(CLAUDE_PLUGIN_NAME)
+    folder.join(PathBuf::from_iter(CLAUDE_PLUGIN_FOLDER))
 }
 
 fn claude_manifest_path(folder: &Path) -> PathBuf {
-    claude_plugin_path(folder)
-        .join(".claude-plugin")
-        .join("plugin.json")
+    claude_plugin_path(folder).join(PathBuf::from_iter(CLAUDE_PLUGIN_MANIFEST))
 }
 
 fn claude_hooks_path(folder: &Path) -> PathBuf {
-    claude_plugin_path(folder).join("hooks").join("hooks.json")
+    claude_plugin_path(folder).join(PathBuf::from_iter(CLAUDE_PLUGIN_HOOKS))
 }
 
-/// `hooks.json` in whichever folder Codex was started with.
+/// Codex's hooks file in whichever folder it was started with.
 fn codex_hooks_path(folder: &Path) -> PathBuf {
-    folder.join("hooks.json")
+    folder.join(CODEX_HOOKS_FILE)
 }
 
 /// Refuses unless the plugin folder is absent, carries our own manifest — the installer is the

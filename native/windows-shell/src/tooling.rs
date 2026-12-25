@@ -5,8 +5,9 @@
 //! reached the app (`agent_watch_core::agents_heard`).
 //!
 //! Which rows the page has and what they say is the core's (`tooling_page`, `tooling_text`);
-//! what a configuration means and how it is written is the core's and `agent_install`'s. The
-//! guide's own sentences are Swift's `SetupGuide`'s, word for word.
+//! what a configuration means and how it is written is the core's and `agent_install`'s. What a
+//! press on a folder's hooks does and what is said of it is the core's too (`tooling_changes`), and
+//! so are the guide's words (`setup_guide`).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,16 +16,18 @@ use std::path::{Path, PathBuf};
 use agent_watch_core::agent_folders::{AgentFolders, Folder, folder_label};
 use agent_watch_core::agent_install::{InstallationState, SetupStep, hooks};
 use agent_watch_core::agents_heard::{AgentsHeard, HeardFolder};
-use agent_watch_core::codex_trust::{Purpose, TRUST_TITLE, TRUSTED, TrustOffer};
+use agent_watch_core::codex_trust::{Purpose, TRUST_TITLE, TrustOffer};
+use agent_watch_core::listed_folders::is_listed;
 use agent_watch_core::session_reach::heard_folder;
 use agent_watch_core::settings_pages::IconHome;
+use agent_watch_core::setup_guide;
+use agent_watch_core::tooling_changes::{self, Failure, Line, Step};
 use agent_watch_core::tooling_page::{
     FolderReading, Press, Section, ToolingModel, ToolingReading, agent_sections,
     offering_codex_trust, sender_note,
 };
 use agent_watch_core::tooling_text::{
-    agent_installation_text, complaint, hook_action_title, hook_next_step, hooks_installed_message,
-    setup_connection_text, setup_widget_toggle_text,
+    agent_installation_text, complaint, hooks_installed_message, setup_connection_text,
 };
 use agent_watch_core::widget_settings::{SettingWrite, extra_agent_folders, set_extra_folders};
 use agent_watch_core::{AgentSource, HookIngressRequest, JsonValue, Moment};
@@ -37,38 +40,6 @@ const HEARD_FILE: &str = "agents-heard.json";
 /// The sender's file beside the app's own: Velopack's `current` folder in an installed copy
 /// (ADR-0056), the build's folder in a development one.
 pub const SENDER_FILE: &str = "agent-watch-send.exe";
-
-pub const SETUP_TITLE: &str = "Step-by-step setup";
-pub const SETUP_BUTTON: &str = "Set Up Again…";
-pub const SETUP_FOOTNOTE: &str = "Nothing is removed or reinstalled until you press a button.";
-pub const GUIDE_HEADING: &str = "Connect your agents";
-pub const GUIDE_TITLE: &str = "One place to see who needs you";
-pub const GUIDE_TEXT: &str =
-    "Choose an agent, connect it, then see its first signal. You can add the other agent later.";
-pub const STEP_TITLES: [&str; 3] = ["1  Choose", "2  Connect", "3  Try it"];
-pub const BACK: &str = "Back";
-pub const FINISH_LATER: &str = "Finish Later";
-pub const DONE: &str = "Done";
-pub const CONTINUE: &str = "Continue →";
-const HOOKS_EXPLAINED: &str = "Hooks send small local signals when your agent starts work, needs \
-                               an answer or finishes. This is what makes the widget useful.";
-const TRY_CLAUDE: &str = "Open Claude Code. In an existing session, run /reload-plugins, or start \
-                          a new session. Then send a short request.";
-const TRY_CODEX: &str = "Open Codex and accept its trust prompts for the new hooks. Then start a \
-                         session and send a short request. Until you trust the hooks, no signals \
-                         arrive.";
-const THEN_SEND: &str = "Then send a short request.";
-const HEARD: &str = "A signal has been received from this agent. Send a new request to confirm \
-                     your current session in the widget.";
-const WAITING: &str = "Waiting for a signal… This page updates when an event arrives. You can \
-                       leave it open while you try the agent.";
-const NEEDS_ATTENTION: &str = "The connection needs attention. Go Back to repair it.";
-const READY_HEADING: &str = "✓ Your agent has reported to Agent Watch";
-const TRY_HEADING: &str = "Try your first session";
-const READ_THE_WIDGET: &str = "Read the widget";
-const WIDGET_EXPLAINED: &str =
-    "Working → Needs you → Done\nClick a session to return to it. Hover for details. ";
-const FAILED: &str = "Could not change the integration: ";
 
 /// One reading of everything the page shows, taken in one go so every row describes the same
 /// moment (Swift's `ToolingFacts`).
@@ -89,8 +60,8 @@ pub struct Drawing {
 
 /// The guide's step, in words.
 pub struct Guide {
-    /// 0 choose, 1 connect, 2 try it, 3 heard from.
-    pub step: i32,
+    /// Which of the core's `STEP_TITLES` is the current one.
+    pub step: usize,
     pub choices: Vec<Choice>,
     pub heading: String,
     pub lines: Vec<String>,
@@ -320,19 +291,20 @@ impl Tooling {
     ) -> (String, Option<SettingWrite>) {
         let shown = chosen.to_string_lossy().into_owned();
         let canonical = canonical_path(chosen);
-        let folders = self.folders(settings);
-        let name = source.shown_name();
-        if folders
+        let known: Vec<String> = self
+            .folders(settings)
             .folders(source)
-            .any(|folder| canonical_path(folder) == canonical)
-        {
-            return (format!("{shown} is already one of {name}'s folders"), None);
+            .map(|folder| canonical_path(folder))
+            .collect();
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        if is_listed(&canonical, &known) {
+            return (Line::AlreadyListed { folder: &shown }.text(source), None);
         }
         let mut listed = extra_agent_folders(settings, source);
         listed.push(shown.clone());
         let paths: Vec<&str> = listed.iter().map(String::as_str).collect();
         (
-            format!("Listed {shown} as a {name} folder"),
+            Line::Listed { folder: &shown }.text(source),
             Some(set_extra_folders(source, &paths)),
         )
     }
@@ -421,23 +393,14 @@ impl Tooling {
         let journey = self.model.journey()?;
         let state_of = |source| facts.reading.hook_state(source);
         let mut guide = Guide {
-            step: match journey.step() {
-                SetupStep::Choose => 0,
-                SetupStep::Connect => 1,
-                SetupStep::Verify => 2,
-                SetupStep::Ready => 3,
-            },
+            step: setup_guide::step_index(journey.step()),
             choices: Vec::new(),
             heading: String::new(),
             lines: Vec::new(),
             detail: String::new(),
             button: String::new(),
             notes: Vec::new(),
-            finish: if journey.step() == SetupStep::Ready {
-                DONE
-            } else {
-                FINISH_LATER
-            },
+            finish: setup_guide::finish_title(journey.step()),
             can_continue: self.model.can_continue(),
         };
         match (journey.step(), journey.source()) {
@@ -451,7 +414,7 @@ impl Tooling {
                             installed: agent_installation_text(path.as_deref(), IconHome::Tray),
                             path: path.unwrap_or_default(),
                             connection: setup_connection_text(&state_of(source)),
-                            button: format!("Set Up {}", source.shown_name()),
+                            button: setup_guide::choose_title(source),
                         }
                     })
                     .collect();
@@ -459,58 +422,33 @@ impl Tooling {
             (SetupStep::Connect, Some(source)) => {
                 let state = state_of(source);
                 let path = facts.hooks_paths.get(&source).cloned().unwrap_or_default();
-                guide.heading = format!("Connect {}", source.shown_name());
+                let words = setup_guide::connecting(source, &state, &path);
+                guide.heading = words.heading;
                 guide.lines = vec![
-                    HOOKS_EXPLAINED.to_owned(),
-                    setup_connection_text(&state).to_owned(),
+                    setup_guide::HOOKS_EXPLAINED.to_owned(),
+                    words.connection.to_owned(),
                 ];
-                guide.detail = format!("Writes {path}");
-                if state.wants_installing()
-                    && let Some(title) = hook_action_title(&state)
-                {
-                    guide.button = format!("{title} Connection");
-                }
-                if state == InstallationState::Unreadable
-                    && let Some(next) = hook_next_step(&state, source, &path, None)
-                {
-                    guide.lines.push(next);
-                }
+                guide.lines.extend(words.next_step);
+                guide.detail = words.writes;
+                guide.button = words.button.unwrap_or_default();
             }
             (SetupStep::Verify | SetupStep::Ready, Some(source)) => {
-                let ready = journey.step() == SetupStep::Ready;
-                let state = state_of(source);
-                (if ready { READY_HEADING } else { TRY_HEADING }).clone_into(&mut guide.heading);
-                let trust = match source {
-                    AgentSource::Claude => TrustOffer::Unavailable,
-                    AgentSource::Codex => {
-                        Self::trust_offer(facts, &self.installer.default_folder(source))
-                    }
-                };
-                if !ready && matches!(trust, TrustOffer::Ask | TrustOffer::Asking) {
+                let trust = Self::trust_offer(facts, &self.installer.default_folder(source));
+                let words = setup_guide::trying(
+                    source,
+                    &state_of(source),
+                    journey.step() == SetupStep::Ready,
+                    trust,
+                );
+                words.heading.clone_into(&mut guide.heading);
+                if words.trust_button.is_some() {
                     TRUST_TITLE.clone_into(&mut guide.button);
                 }
-                guide.lines = vec![
-                    match source {
-                        AgentSource::Claude => TRY_CLAUDE.to_owned(),
-                        AgentSource::Codex if trust == TrustOffer::Trusted => {
-                            format!("{TRUSTED} {THEN_SEND}")
-                        }
-                        AgentSource::Codex => TRY_CODEX.to_owned(),
-                    },
-                    (if ready { HEARD } else { WAITING }).to_owned(),
-                ];
-                if !matches!(
-                    state,
-                    InstallationState::Installed | InstallationState::Unheard
-                ) {
-                    guide.lines.push(NEEDS_ATTENTION.to_owned());
-                }
+                guide.lines = vec![words.what_to_do, words.signal.to_owned()];
+                guide.lines.extend(words.problem.map(str::to_owned));
                 guide.notes.push((
-                    READ_THE_WIDGET.to_owned(),
-                    format!(
-                        "{WIDGET_EXPLAINED}{}",
-                        setup_widget_toggle_text(shortcut, IconHome::Tray)
-                    ),
+                    setup_guide::READ_THE_WIDGET.to_owned(),
+                    setup_guide::widget_explained(shortcut, IconHome::Tray),
                 ));
             }
             _ => {}
@@ -643,48 +581,41 @@ impl Tooling {
         let key = Self::heard_key(&folder, is_default);
         let listed = (!is_default).then(|| folder.to_string_lossy().into_owned());
         let state = self.state(source, &folder, is_default);
-        if state == InstallationState::Unreadable {
-            return Err(format!(
-                "{} cannot be read",
-                self.installer.hooks_path(source, Some(&folder)).display()
-            ));
-        }
-        if state.wants_installing() {
-            // A listed folder that is not there is a mistyped or removed path. The default
-            // folder may simply not exist yet, and installing into it is what it always did.
-            if listed.is_some() && !folder.is_dir() {
-                return Err(format!("{} does not exist", folder.display()));
+        match tooling_changes::step(&state, listed.is_some(), folder.is_dir(), allow_removal) {
+            Step::Install => {
+                if !self.sender.is_file() {
+                    return Err(format!(
+                        "the hook sender is missing: {}",
+                        self.sender.display()
+                    ));
+                }
+                self.installer
+                    .install_hooks(source, Some(&folder), &self.sender_path(), &hooks(source))
+                    .map_err(|error| described(&error))?;
+                // After the write, so a failed install claims nothing.
+                if self.heard.record_install(source, &key) {
+                    self.write_heard();
+                }
+                Ok(vec![hooks_installed_message(source, listed.as_deref())])
             }
-            if !self.sender.is_file() {
-                return Err(format!(
-                    "the hook sender is missing: {}",
-                    self.sender.display()
-                ));
+            Step::Remove => {
+                self.installer
+                    .remove_hooks(source, Some(&folder))
+                    .map_err(|error| described(&error))?;
+                if self.heard.forget_install(source, &key) {
+                    self.write_heard();
+                }
+                let folder = listed.as_deref();
+                Ok(vec![Line::HooksRemoved { folder }.text(source)])
             }
-            self.installer
-                .install_hooks(source, Some(&folder), &self.sender_path(), &hooks(source))
-                .map_err(|error| described(&error))?;
-            // After the write, so a failed install claims nothing.
-            if self.heard.record_install(source, &key) {
-                self.write_heard();
+            Step::Nothing => Ok(Vec::new()),
+            Step::Refuse(failure) => {
+                let named = match failure {
+                    Failure::Unreadable => self.installer.hooks_path(source, Some(&folder)),
+                    _ => folder,
+                };
+                Err(failure.text(&named.to_string_lossy()))
             }
-            Ok(vec![hooks_installed_message(source, listed.as_deref())])
-        } else if allow_removal {
-            self.installer
-                .remove_hooks(source, Some(&folder))
-                .map_err(|error| described(&error))?;
-            if self.heard.forget_install(source, &key) {
-                self.write_heard();
-            }
-            Ok(vec![format!(
-                "{} hooks removed{}",
-                source.shown_name(),
-                listed
-                    .map(|folder| format!(" from {folder}"))
-                    .unwrap_or_default()
-            )])
-        } else {
-            Ok(Vec::new())
         }
     }
 
@@ -723,10 +654,7 @@ impl Tooling {
             .filter(|listed| canonical_path(Path::new(listed)) != canonical)
             .collect();
         let paths: Vec<&str> = kept.iter().map(String::as_str).collect();
-        lines.push(format!(
-            "{folder} is no longer a {} folder",
-            source.shown_name()
-        ));
+        lines.push(Line::NoLongerListed { folder }.text(source));
         (lines, Some(set_extra_folders(source, &paths)))
     }
 
@@ -742,7 +670,7 @@ impl Tooling {
         let ours = |folder: &Path| self.installer.removed_path(source, folder);
         let state = self.state(source, path, false);
         if let Some(other) = also_used_by(path, others, ours) {
-            lines.push(left_for(&ours(path), other));
+            lines.push(left_for(source, &ours(path), other));
         } else if source == AgentSource::Claude || state != InstallationState::Absent {
             match self.installer.remove_hooks(source, Some(path)) {
                 Ok(()) => {}
@@ -754,15 +682,13 @@ impl Tooling {
                         InstallationState::Absent | InstallationState::Unreadable
                     ) =>
                 {
-                    lines.push(format!(
-                        "{} was not written by Agent Watch — left as it is",
-                        plugin.display()
-                    ));
+                    let file = &plugin.to_string_lossy();
+                    lines.push(Line::LeftNotOurs { file }.text(source));
                 }
                 // Git protection's hook lives in the same file, and its removal below decides
                 // whether the folder may go with the file as it is.
                 Err(InstallError::Unreadable(file)) if source == AgentSource::Codex => {
-                    lines.push(left_unread(&file));
+                    lines.push(left_unread(source, &file));
                 }
                 Err(error) => return Err(described(&error)),
             }
@@ -786,8 +712,8 @@ impl Tooling {
         match outcome {
             Ok(lines) => lines,
             Err(error) => {
-                self.last_error = Some(format!("{FAILED}{error}"));
-                vec![format!("Tooling change failed: {error}")]
+                self.last_error = Some(tooling_changes::failed_on_the_page(&error));
+                vec![tooling_changes::failed_in_the_log(&error)]
             }
         }
     }
@@ -815,37 +741,26 @@ fn is_about_codex(press: &Press) -> bool {
 }
 
 /// The log's line for a file another of the agent's folders uses too.
-pub fn left_for(file: &Path, other: &Path) -> String {
-    format!(
-        "{} is also used by {} — left as it is",
-        file.display(),
-        other.display()
-    )
+pub fn left_for(source: AgentSource, file: &Path, other: &Path) -> String {
+    let (file, other) = (&file.to_string_lossy(), &other.to_string_lossy());
+    Line::SharedWith { file, other }.text(source)
 }
 
 /// The log's line for a file that does not parse.
-pub fn left_unread(file: &Path) -> String {
-    format!("{} cannot be read — left as it is", file.display())
+pub fn left_unread(source: AgentSource, file: &Path) -> String {
+    let file = &file.to_string_lossy();
+    Line::LeftUnread { file }.text(source)
 }
 
 fn described(error: &InstallError) -> String {
-    match error {
-        InstallError::NotOurs(path) => {
-            format!("{} was not written by Agent Watch", path.display())
-        }
-        InstallError::Unreadable(path) => format!("{} cannot be read", path.display()),
-        InstallError::Busy(path) => format!(
-            "{} is being changed by another Agent Watch; try again",
-            path.display()
-        ),
-        InstallError::Changed(path) => {
-            format!(
-                "{} changed while it was being edited; try again",
-                path.display()
-            )
-        }
-        InstallError::Disk(path, kind) => format!("{}: {kind}", path.display()),
-    }
+    let (failure, path) = match error {
+        InstallError::NotOurs(path) => (Failure::NotOurs, path),
+        InstallError::Unreadable(path) => (Failure::Unreadable, path),
+        InstallError::Busy(path) => (Failure::Busy, path),
+        InstallError::Changed(path) => (Failure::ChangedMeanwhile, path),
+        InstallError::Disk(path, kind) => return format!("{}: {kind}", path.display()),
+    };
+    failure.text(&path.to_string_lossy())
 }
 
 #[cfg(test)]
@@ -1034,7 +949,7 @@ mod tests {
                 let (lines, write) = tooling.press(&press, &settings);
                 assert!(write.is_some(), "{lines:?}");
                 assert!(
-                    lines[0].contains("was not written by Agent Watch"),
+                    lines[0].contains("holds files Agent Watch did not write"),
                     "{lines:?}"
                 );
                 assert_eq!(std::fs::read_to_string(&manifest).unwrap(), theirs);

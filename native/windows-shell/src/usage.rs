@@ -13,19 +13,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
 use agent_watch_core::claude_usage::{
-    ClaudeUsageProbePolicy, ClaudeUsageReply, limits_in_config_file,
+    ClaudeUsageProbePolicy, ClaudeUsageReply, PROBE_TIMEOUT, read_config_file,
 };
 use agent_watch_core::menu;
 use agent_watch_core::session_reach::MAINTENANCE_INTERVAL;
 use agent_watch_core::usage::AgentUsageLimits;
-use agent_watch_core::widget_card::ordered_usage_limits;
+use agent_watch_core::widget_card::widget_usage_places;
 use agent_watch_core::widget_text::{ClockText, usage_text};
 use agent_watch_core::{AgentSource, Moment};
 use agent_watch_windows::agent_programs::{self, Places};
-use agent_watch_windows::claude_usage_probe::{self, TIMEOUT};
-
-/// The most accounts the widget shows under its rows, as Swift's `makeUsageStack`.
-const MOST_LINES: usize = 2;
+use agent_watch_windows::claude_usage_probe;
 
 pub struct UsageFeed {
     /// `None` when there is no home to find the snapshot in: nothing is read or asked then.
@@ -130,15 +127,9 @@ impl UsageFeed {
         self.is_probing = false;
         match outcome {
             ProbeOutcome::Said(Some(ClaudeUsageReply::Limits(limits))) => return Some(*limits),
-            ProbeOutcome::NoProgram
-            | ProbeOutcome::Said(Some(
-                ClaudeUsageReply::NoPlanLimits
-                | ClaudeUsageReply::Refused
-                | ClaudeUsageReply::UnknownShape,
-            )) => self.policy.stop(),
-            ProbeOutcome::Said(
-                None | Some(ClaudeUsageReply::UnavailableNow | ClaudeUsageReply::Unrecognised),
-            ) => {}
+            ProbeOutcome::NoProgram => self.policy.stop(),
+            ProbeOutcome::Said(Some(reply)) if reply.ends_asking() => self.policy.stop(),
+            ProbeOutcome::Said(_) => {}
         }
         None
     }
@@ -164,10 +155,14 @@ impl ReadJob {
         let bytes = std::fs::read(&self.file).unwrap_or_default();
         // A file caught in the middle of a write is read again on the next sweep; a whole one
         // that holds nothing usable is not, until it changes.
-        let is_whole = serde_json::from_slice::<serde_json::Value>(&bytes).is_ok();
+        let read = read_config_file(&bytes, self.now);
         ReadOutcome {
-            limits: limits_in_config_file(&bytes, self.now),
-            modified: if is_whole { modified } else { self.last_read },
+            limits: read.limits,
+            modified: if read.is_whole {
+                modified
+            } else {
+                self.last_read
+            },
         }
     }
 }
@@ -187,7 +182,7 @@ impl ProbeJob {
                     &program,
                     &self.home,
                     &std::env::temp_dir(),
-                    TIMEOUT,
+                    PROBE_TIMEOUT,
                     now,
                 ))
             },
@@ -202,9 +197,10 @@ pub fn widget_lines(
     now: Moment,
     clock: &dyn Fn(Moment, ClockText) -> String,
 ) -> Vec<(String, String)> {
-    ordered_usage_limits(limits)
+    let sources: Vec<AgentSource> = limits.iter().map(|limits| limits.source).collect();
+    widget_usage_places(&sources)
         .into_iter()
-        .take(MOST_LINES)
+        .filter_map(|place| limits.get(place))
         .map(|limits| {
             (
                 usage_text(limits, None, clock),

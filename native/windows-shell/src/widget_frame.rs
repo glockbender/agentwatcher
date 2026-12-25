@@ -5,7 +5,7 @@
 use std::cell::Cell;
 
 use agent_watch_core::geometry::{Rect, Size};
-use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
+use agent_watch_core::widget_frame::{Edge, SCREEN_MARGIN, centered_origin, save_size};
 use slint::ComponentHandle;
 
 use crate::settings::Settings;
@@ -300,7 +300,7 @@ pub fn place_widget(
     let scale = f64::from(system::system_scale().max(1.0));
     let areas: Vec<_> = system::work_areas().into_iter().map(screen_area).collect();
     let size = (size.width * scale, height * scale);
-    let margin = place::MARGIN * scale;
+    let margin = SCREEN_MARGIN * scale;
     let at = place::opening_top_left(saved, size, &areas, primary_area(), margin);
     put_at(widget, at)
 }
@@ -337,7 +337,7 @@ pub fn keep_on_screen(app: &mut App) {
     });
     let areas: Vec<_> = system::work_areas().into_iter().map(screen_area).collect();
     if let Some((left, top)) =
-        place.and_then(|at| place::raised(at, height * scale, &areas, place::MARGIN * scale))
+        place.and_then(|at| place::raised(at, height * scale, &areas, SCREEN_MARGIN * scale))
     {
         put_at(widget, (left, top));
     }

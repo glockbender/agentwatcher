@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use agent_watch_core::freshness::DEFAULT_DISCONNECT_AFTER;
+use agent_watch_core::session_reach;
 use agent_watch_core::{Moment, SessionSnapshot, SessionStateEngine};
 use agent_watch_lookup::exit_watcher::ExitWatcher;
 
@@ -37,7 +38,8 @@ pub fn mark_silent(
         .snapshots()
         .iter()
         .filter(|(id, row)| {
-            exits.watched_process(id).is_some() || (app_is_watched && desktop_app::holds(row))
+            exits.watched_process(id).is_some()
+                || (app_is_watched && session_reach::lives_in_its_app(row))
         })
         .map(|(id, _)| id.clone())
         .collect();

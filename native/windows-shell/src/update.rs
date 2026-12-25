@@ -22,7 +22,8 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use agent_watch_core::JsonValue;
-use agent_watch_core::changelog::{logical_lines, unseen};
+use agent_watch_core::changelog::{self, NoteKind, unseen};
+use agent_watch_core::release_version::FIRST_CHECK;
 use agent_watch_core::widget_settings::SettingWrite;
 use agent_watch_windows::update_feed::{FeedRefusal, SIGNATURE_SUFFIX, verify};
 use slint::{ComponentHandle, ModelRc, StyledText, Timer, VecModel};
@@ -68,9 +69,6 @@ const USER_AGENT: &str = "AgentWatch";
 /// How long the feed may take; a package may take as long as it takes.
 const FEED_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// How long after the start the first check waits, so it does not compete with what the person
-/// started the app for, and how often it looks again while the app runs.
-const FIRST_CHECK: Duration = Duration::from_secs(5);
 const CHECK_INTERVAL: Duration = Duration::from_hours(24);
 
 // The words, as Sparkle's window says them on macOS.
@@ -473,21 +471,16 @@ fn offer(info: UpdateInfo, running: &str, asked: bool) {
 /// a version with its date and a section's name in bold, a bullet as `•`, and inside a line code,
 /// emphasis and links as Markdown has them.
 fn note_lines(text: &str) -> Vec<NoteLine> {
-    logical_lines(text)
+    changelog::note_lines(text)
         .into_iter()
-        .filter(|line| !line.is_empty())
         .enumerate()
         .map(|(index, line)| {
-            let (text, heading, space) = if let Some(version) = line.strip_prefix("## ") {
-                let version = version.replace(['[', ']'], "").replace(" - ", " — ");
-                (version, true, 14.0)
-            } else if let Some(section) = line.strip_prefix("### ") {
-                (section.to_owned(), true, 6.0)
-            } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
-                (format!("• {item}"), false, 3.0)
-            } else {
-                (line, false, 3.0)
+            let (heading, space) = match line.kind {
+                NoteKind::Version => (true, 14.0),
+                NoteKind::Section => (true, 6.0),
+                NoteKind::Bullet | NoteKind::Text => (false, 3.0),
             };
+            let text = line.text;
             // A line Slint's Markdown does not take is shown as it is written.
             let styled = StyledText::from_markdown(&text)
                 .unwrap_or_else(|_| StyledText::from_plain_text(&text));
@@ -704,7 +697,7 @@ mod tests {
     /// Every line of the file the feed carries, so that none falls back to its raw marks.
     #[test]
     fn the_whole_changelog_is_markdown_the_window_can_set() {
-        for line in logical_lines(include_str!("../../../CHANGELOG.md")) {
+        for line in changelog::logical_lines(include_str!("../../../CHANGELOG.md")) {
             let line = line.trim_start_matches(['#', '-', ' ']);
             assert!(StyledText::from_markdown(line).is_ok(), "{line}");
             if line.starts_with(|first: char| first.is_ascii_uppercase()) {

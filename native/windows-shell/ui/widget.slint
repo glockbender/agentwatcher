@@ -288,6 +288,10 @@ export component Widget inherits Window {
     in property <string> question-heading;
     in property <string> question-text;
     in property <string> question-short;
+    in property <string> question-cancel;
+    in property <string> question-end;
+    in property <string> connect-text;
+    in property <string> connect-spoken;
     callback answered(bool);
     // A press on an edge strip, at this point of the window, began a resize; each move and the
     // release follow. Rust sizes and moves the window from where the pointer is on the screen, as
@@ -352,12 +356,12 @@ export component Widget inherits Window {
                     border-radius: 5px;
                     background: root.text.with-alpha(0.16);
                     accessible-role: button;
-                    accessible-label: "Connect an agent. Open guided setup";
+                    accessible-label: root.connect-spoken;
                     accessible-action-default => {
                         root.connect-clicked();
                     }
                     connect := Text {
-                        text: "Connect Agent →";
+                        text: root.connect-text;
                         font-size: pt(13px);
                         font-weight: 600;
                         color: root.text;
@@ -718,7 +722,7 @@ export component Widget inherits Window {
                     spacing: pt(6px);
                     QuestionButton {
                         scale: root.scale;
-                        label: "Cancel";
+                        label: root.question-cancel;
                         fill: #FFFFFF2E;
                         pressed => {
                             root.answered(false);
@@ -726,7 +730,7 @@ export component Widget inherits Window {
                     }
                     QuestionButton {
                         scale: root.scale;
-                        label: "End";
+                        label: root.question-end;
                         fill: #FF453A;
                         pressed => {
                             root.answered(true);
@@ -774,7 +778,7 @@ export component Widget inherits Window {
                     spacing: pt(6px);
                     QuestionButton {
                         scale: root.scale;
-                        label: "Cancel";
+                        label: root.question-cancel;
                         fill: #FFFFFF2E;
                         pressed => {
                             root.answered(false);
@@ -782,7 +786,7 @@ export component Widget inherits Window {
                     }
                     QuestionButton {
                         scale: root.scale;
-                        label: "End";
+                        label: root.question-end;
                         fill: #FF453A;
                         pressed => {
                             root.answered(true);

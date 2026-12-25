@@ -17,6 +17,7 @@ use agent_watch_core::Moment;
 use agent_watch_core::codex_quota::CodexProfileUsage;
 use agent_watch_core::project_catalog::{
     self as catalog, CatalogChoice, CatalogEntry, CatalogFilter, CatalogScope, GitWorkingCopy,
+    MissedChat,
 };
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::usage::{AgentUsageLimits, UsageWindow};
@@ -165,6 +166,8 @@ impl CatalogRead {
 /// chat, or a process number used again, makes the link found before wrong.
 pub struct OpenChat {
     opened: u64,
+    /// The latest read of the disk when the chat was asked about.
+    read: u64,
     session: SessionSnapshot,
     source: Source,
 }
@@ -283,6 +286,7 @@ impl Projects {
         let session = self.candidates.iter().find(|session| session.id() == id)?;
         Some(OpenChat {
             opened: self.opened,
+            read: self.read.number,
             session: session.clone(),
             source: self.source.clone()?,
         })
@@ -294,24 +298,29 @@ impl Projects {
     }
 
     /// What the click came to: a chat no longer where it was leaves the list. `was_opened` says
-    /// whether Windows took the link, and is `None` when there was none. A chat whose process has
-    /// changed since the click was asked about under the old one: the answer is then the question
-    /// to ask again, and the row stays meanwhile.
+    /// whether Windows took the link, and is `None` when there was none; the core then says what
+    /// that means (`project_catalog::missed`), and the answer is the question to ask again, if any.
     pub fn finish_open(&mut self, chat: &OpenChat, was_opened: Option<bool>) -> Option<OpenChat> {
         match was_opened {
             Some(true) => {}
             Some(false) => self.choice.message = Some(NOT_OPENED.to_owned()),
             None => {
-                let moved = self
-                    .open(chat.session.id())
-                    .filter(|now| now.session.agent_process_id != chat.session.agent_process_id);
-                if moved.is_some() {
-                    return moved;
+                let now = self.open(chat.session.id());
+                let read_may_be_older = self.is_reading || self.read.number != chat.read;
+                match catalog::missed(
+                    &chat.session,
+                    now.as_ref().map(|now| &now.session),
+                    read_may_be_older,
+                ) {
+                    MissedChat::AskAgain => return now,
+                    MissedChat::Gone { reread } => {
+                        self.entries.retain(|entry| entry.id() != chat.session.id());
+                        self.choice.message = Some(catalog::CHAT_GONE.to_owned());
+                        if reread {
+                            self.ask_refresh();
+                        }
+                    }
                 }
-                self.entries.retain(|entry| entry.id() != chat.session.id());
-                self.choice.message = Some(catalog::CHAT_GONE.to_owned());
-                // A read started before the click may still name the chat, and would bring it back.
-                self.ask_refresh();
             }
         }
         None
@@ -624,7 +633,7 @@ impl Profiles {
 }
 
 fn put_reading(line: &mut ProfileLine, limits: &AgentUsageLimits) {
-    line.observed = format!("Observed {}", date_and_time_text(limits.observed_at)).into();
+    line.observed = profile_words::observed_text(&date_and_time_text(limits.observed_at)).into();
     line.five_hours = window_text(profile_words::FIVE_HOURS, limits.five_hour.as_ref()).into();
     line.seven_days = window_text(profile_words::SEVEN_DAYS, limits.seven_day.as_ref()).into();
 }
@@ -633,18 +642,10 @@ fn window_text(name: &str, window: Option<&UsageWindow>) -> String {
     let Some(window) = window else {
         return String::new();
     };
-    let remaining = percent(profile_words::remaining_percent(window.used_percentage));
-    let renewal = window.resets_at.map_or_else(
-        || profile_words::RENEWAL_UNKNOWN.to_owned(),
-        |at| format!("Renewal {}", date_and_time_text(at)),
-    );
-    format!("{name}  ·  {remaining}% remaining at reading  ·  {renewal}")
-}
-
-/// At most one decimal place, and none where it would be a zero.
-fn percent(value: f64) -> String {
-    let text = format!("{value:.1}");
-    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
+    let remaining = profile_words::remaining_text(window.used_percentage);
+    let renews_at = window.resets_at.map(date_and_time_text);
+    let renewal = profile_words::renewal_text(renews_at.as_deref());
+    format!("{name}  ·  {remaining}  ·  {renewal}")
 }
 
 /// The chat's own total beside its name, while the chat is still open.
@@ -653,24 +654,7 @@ fn tokens_text(usage: &CodexProfileUsage, sessions: &[SessionSnapshot]) -> Optio
     let session = sessions.iter().find(|session| {
         session.source() == AgentSource::Codex && session.transcript_label() == usage.session_label
     })?;
-    let name = session.title.as_deref().unwrap_or("the observed chat");
-    Some(format!(
-        "Tokens in {name} at this reading: {}",
-        grouped(count)
-    ))
-}
-
-/// A count with a comma between its thousands.
-fn grouped(count: i64) -> String {
-    let digits = count.to_string();
-    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
+    Some(profile_words::tokens_text(session.title.as_deref(), count))
 }
 
 fn position(index: Option<usize>) -> i32 {
@@ -808,6 +792,12 @@ mod tests {
         assert_eq!(projects.choice.message.as_deref(), Some(catalog::CHAT_GONE));
         assert_eq!(projects.entries.len(), 1);
         assert_eq!(projects.entries[0].id(), chat("two").id());
+        assert!(
+            projects
+                .update(&[chat("one"), chat("two")], source())
+                .is_none(),
+            "no read is under way that could bring it back"
+        );
     }
 
     #[test]
@@ -900,12 +890,21 @@ mod tests {
         );
     }
 
+    /// The core's sentences reach the page with the figures written its way.
     #[test]
-    fn figures_are_written_short_and_grouped() {
-        assert_eq!(percent(57.5), "57.5");
-        assert_eq!(percent(100.0), "100");
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(1_234_567), "1,234,567");
+    fn a_window_is_written_in_the_cores_words() {
+        assert_eq!(window_text("5h", None), "");
+        let window = UsageWindow {
+            used_percentage: 42.5,
+            resets_at: None,
+        };
+        assert_eq!(
+            window_text("5h", Some(&window)),
+            format!(
+                "5h  ·  {}  ·  {}",
+                profile_words::remaining_text(42.5),
+                profile_words::renewal_text(None)
+            )
+        );
     }
 }

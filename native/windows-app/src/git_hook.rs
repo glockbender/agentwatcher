@@ -17,6 +17,7 @@ use agent_watch_core::git_hook_profile::{
     GitHookRefusal, GitHookState, codex_rules_bytes, codex_rules_state, edit_git_hook_written_as,
     profile_bytes, profile_file_name,
 };
+use agent_watch_core::tooling_changes::Failure;
 
 use crate::agent_install::{link_is_lost, read_bytes, replace_file};
 use crate::disk_usage::plain;
@@ -44,8 +45,8 @@ impl GitHookError {
     pub fn text(&self) -> String {
         match self {
             Self::Refused(refusal, path) => refusal.text(&path.display().to_string()),
-            Self::Busy(_) => "Another update is editing this profile. Try again.".to_owned(),
-            Self::Changed(_) => "The profile changed during editing. Try again.".to_owned(),
+            Self::Busy(path) => Failure::Busy.text(&path.display().to_string()),
+            Self::Changed(path) => Failure::ChangedMeanwhile.text(&path.display().to_string()),
             Self::LinkIsLost(path) => format!(
                 "{} cannot be read: it is behind a link that leads nowhere.",
                 path.display()

@@ -112,18 +112,11 @@ fn found(live: &[DiscoveredAgentProcess]) {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let app = app.as_mut()?;
-        let mut recognised: Vec<SessionSnapshot> = app
-            .engine
-            .snapshots()
-            .values()
-            .filter(|row| {
-                row.discovered_process
-                    .as_ref()
-                    .is_some_and(|process| process.known_session_label.is_some())
-            })
-            .cloned()
-            .collect();
-        recognised.sort_by_key(|row| row.arrival_index);
+        let recognised: Vec<SessionSnapshot> =
+            session_reach::recognised_rows(app.engine.snapshots())
+                .into_iter()
+                .cloned()
+                .collect();
         (!recognised.is_empty()).then(|| {
             app.transcripts
                 .catch_up(&recognised, &std::collections::BTreeMap::new(), now())

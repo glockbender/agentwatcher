@@ -1,6 +1,6 @@
 //! The Codex quota of one agent folder, from the transcripts of the chats observed in it: the
-//! twin of Swift's `CodexTranscriptIndex` and of `CodexProfileUsage.latest(in:)`. What a
-//! transcript's tail says is the core's (`codex_quota`), and which file is a chat's is too
+//! twin of Swift's `CodexTranscriptIndex`. What a transcript's tail says and which reading is the
+//! newest are the core's (`codex_quota`), and which file is a chat's is too
 //! (`transcript_locator::unique_matches`); this walks the folder and reads the tails.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use agent_watch_core::agent_folders::transcript_root_name;
-use agent_watch_core::codex_quota::{CodexProfileUsage, latest_in_tail};
+use agent_watch_core::codex_quota::{CodexProfileUsage, latest_in_tail, newest_reading};
 use agent_watch_core::wire::AgentSource;
 
 use crate::transcript_files::{find_each, is_regular, tail};
@@ -45,27 +45,15 @@ impl CodexTranscriptIndex {
         labels: &BTreeSet<String>,
         cancelled: &AtomicBool,
     ) -> Option<CodexProfileUsage> {
-        let mut newest: Option<CodexProfileUsage> = None;
-        for label in labels {
-            if cancelled.load(Ordering::Relaxed) {
-                break;
-            }
-            let reading = self
-                .files
-                .get(label)
-                .filter(|file| is_regular(file))
-                .and_then(|file| tail(file))
-                .and_then(|bytes| latest_in_tail(&bytes, label));
-            let Some(reading) = reading else {
-                continue;
-            };
-            if newest
-                .as_ref()
-                .is_none_or(|held| held.limits.observed_at < reading.limits.observed_at)
-            {
-                newest = Some(reading);
-            }
-        }
-        newest
+        let readings: Vec<CodexProfileUsage> = labels
+            .iter()
+            .take_while(|_| !cancelled.load(Ordering::Relaxed))
+            .filter_map(|label| {
+                let file = self.files.get(label).filter(|file| is_regular(file))?;
+                latest_in_tail(&tail(file)?, label)
+            })
+            .collect();
+        let newest = newest_reading(readings.iter().map(|usage| usage.limits.observed_at))?;
+        readings.into_iter().nth(newest)
     }
 }
