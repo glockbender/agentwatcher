@@ -88,6 +88,7 @@ public enum CatalogCore {
         public let projects: String
         public let unknownProject: String
         public let searchPrompt: String
+        public let refresh: String
         public let reading: String
         public let note: String
         public let chatGone: String
@@ -111,6 +112,32 @@ public enum CatalogCore {
                 rule: UpdateRule(
                     previous: previous, sessions: sessions, sourceChanged: sourceChanged, refresh: refresh)),
             answering: Update.self)
+    }
+
+    /// Whether the window shows the waiting chats' own list rather than its catalog. `scope` is
+    /// `nil` while the sidebar has nothing selected.
+    public static func showsWaitingChats(scope: Scope?, filter: String) -> Bool? {
+        RustCore.ask(Asked(rule: WaitingRule(scope: scope, filter: filter)), answering: Bool.self)
+    }
+
+    /// What a click on a chat no longer found on disk comes to.
+    public enum MissedChat: String, Decodable, Sendable {
+        /// The chat came back under another process: the same click is asked about again.
+        case askAgain
+        /// The chat leaves the list.
+        case gone
+        /// It leaves the list, and the chats are found on disk again.
+        case goneAndReread
+    }
+
+    /// `now` is the chat as the window has it by now. `readMayBeOlder` says that a reading of the
+    /// disk is under way or was made since the click.
+    public static func missed(
+        clicked: SessionSnapshot, now: SessionSnapshot?, readMayBeOlder: Bool
+    ) -> MissedChat? {
+        RustCore.ask(
+            Asked(rule: MissedRule(clicked: clicked, now: now, readMayBeOlder: readMayBeOlder)),
+            answering: MissedChat.self)
     }
 
     /// The sidebar for the listed chats' working copies, `nil` for a chat of none.
@@ -152,6 +179,19 @@ public enum CatalogCore {
         let sessions: [SessionSnapshot]
         let sourceChanged: Bool
         let refresh: Bool
+    }
+
+    private struct WaitingRule: Encodable {
+        let rule = "showsWaitingChats"
+        let scope: Scope?
+        let filter: String
+    }
+
+    private struct MissedRule: Encodable {
+        let rule = "missed"
+        let clicked: SessionSnapshot
+        let now: SessionSnapshot?
+        let readMayBeOlder: Bool
     }
 
     private struct SidebarRule: Encodable {

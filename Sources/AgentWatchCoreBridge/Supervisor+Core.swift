@@ -31,10 +31,15 @@ public enum SupervisorCore {
         }
     }
 
-    /// How often the sweep runs, and how long a session nothing vouches for may be silent.
+    /// How often the sweep runs, how long a session nothing vouches for may be silent, how often a
+    /// waiting session's record and the machine's resources are read, and how long after its start
+    /// the app looks for an update.
     public struct Timings: Decodable, Sendable {
         public let maintenanceInterval: TimeInterval
         public let disconnectAfter: TimeInterval
+        public let recordReadInterval: TimeInterval
+        public let resourceInterval: TimeInterval
+        public let firstUpdateCheck: TimeInterval
     }
 
     /// What a click does with the application a session is in.

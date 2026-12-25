@@ -3,6 +3,11 @@
 //! place and newer in the other.
 
 use std::cmp::Ordering;
+use std::time::Duration;
+
+/// How long after its start the app waits before it looks for an update, so that the check does
+/// not compete with what the person started it for.
+pub const FIRST_CHECK: Duration = Duration::from_secs(5);
 
 /// Whether `version` names a later release than `other`.
 ///

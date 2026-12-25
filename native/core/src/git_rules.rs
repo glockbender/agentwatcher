@@ -7,6 +7,7 @@
 //! (ADR-0030).
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -538,6 +539,9 @@ impl GitRules {
         (level, reason)
     }
 }
+
+/// How long the page waits after a key before it asks Git about the branch typed so far.
+pub const PREVIEW_PAUSE: Duration = Duration::from_millis(250);
 
 /// The configuration key in which a repository names the branches it protects.
 pub const PROTECTED_BRANCH_KEY: &str = "mothership.protectedBranch";

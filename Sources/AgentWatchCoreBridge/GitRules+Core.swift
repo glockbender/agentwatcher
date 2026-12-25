@@ -140,14 +140,16 @@ public enum GitRulesCore {
         public let text: String
         public var errorDescription: String? { text }
 
+        public init(text: String) { self.text = text }
+
         static let unanswered = Self(text: "Agent Watch could not work with this file.")
     }
 
     public static let texts = words.texts
     public static let fileName = words.fileName
     public static let maxBytes = words.maxBytes
-    /// The configuration key in which a repository names the branches it protects.
-    public static let protectedBranchKey = words.protectedBranchKey
+    /// How many seconds the page waits after a key before it asks Git about the branch.
+    public static let previewPause = words.previewPause
     /// What a missing file says: the rules nobody changed.
     public static let original = Data(
         RustCore.require(Asked(rule: Rule(rule: "original")), answering: Document.self).document.utf8)
@@ -205,25 +207,6 @@ public enum GitRulesCore {
             answering: DefaultQuestion.self)
     }
 
-    /// Whether a typed name is worth asking Git about.
-    public static func canNameABranch(_ typed: String) -> Bool {
-        RustCore.ask(Asked(rule: Rule(rule: "canNameABranch", typed: typed)), answering: Bool.self) ?? false
-    }
-
-    /// What a repository says about a branch: `own` are the values of its protected-branch key,
-    /// `included` those with the files its configuration includes.
-    public static func evidence(branch: String, own: [String], included: [String]) -> Evidence? {
-        RustCore.ask(
-            Asked(rule: Rule(rule: "evidence", branch: branch, own: own, included: included)),
-            answering: Evidence.self)
-    }
-
-    /// Which of the key's values name the branch, each spelling once.
-    public static func protectedSpellings(of branch: String, in values: [String]) -> [String]? {
-        RustCore.ask(
-            Asked(rule: Rule(rule: "protectedSpellings", branch: branch, values: values)), answering: [String].self)
-    }
-
     /// `hook` is `registered`, `needsRepair`, `absent`, `checking` or `unavailable`.
     public static func profile(_ source: AgentSource, hook: String) -> Profile {
         RustCore.require(Asked(rule: Rule(rule: "profile", agent: source, hook: hook)), answering: Profile.self)
@@ -235,7 +218,7 @@ public enum GitRulesCore {
     private struct Words: Decodable {
         let fileName: String
         let maxBytes: Int
-        let protectedBranchKey: String
+        let previewPause: TimeInterval
         let operations: [OperationWords]
         let texts: Texts
     }

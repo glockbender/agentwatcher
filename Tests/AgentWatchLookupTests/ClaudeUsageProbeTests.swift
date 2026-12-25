@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -102,7 +103,7 @@ final class ClaudeUsageProbeTests: XCTestCase {
         _ = ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30)
 
         let words = try String(contentsOf: URL(fileURLWithPath: record.path + ".args"), encoding: .utf8)
-        XCTAssertEqual(words, ClaudeUsageProbe.arguments.map { "[\($0)]\n" }.joined())
+        XCTAssertEqual(words, ClaudeUsageCore.probe.arguments.map { "[\($0)]\n" }.joined())
         let names = try String(contentsOf: URL(fileURLWithPath: record.path + ".env"), encoding: .utf8)
             .split(separator: "\n").map(String.init)
         let allowed: Set<String> = ["HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "PWD", "SHLVL", "_", "OLDPWD"]

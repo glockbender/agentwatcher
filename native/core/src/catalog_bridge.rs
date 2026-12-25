@@ -5,9 +5,12 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::project_catalog::{self, CatalogFilter, CatalogScope, GitWorkingCopy, WatchDestination};
+use crate::project_catalog::{
+    self, CatalogChoice, CatalogFilter, CatalogScope, GitWorkingCopy, MissedChat, WatchDestination,
+};
 use crate::session::SessionSnapshot;
 use crate::time::Moment;
+use crate::usage_profiles;
 use crate::waiting_beacon;
 use crate::waiting_bridge::{Copy, Entry, catalog_entries, sessions};
 use crate::waiting_chats;
@@ -51,6 +54,20 @@ pub(crate) enum Rule {
         source_changed: bool,
         refresh: bool,
     },
+    /// Whether the window shows the waiting chats' own list rather than its catalog. `scope` is
+    /// `null` while the sidebar has nothing selected.
+    ShowsWaitingChats {
+        scope: Option<Scope>,
+        filter: String,
+    },
+    /// What a click on `clicked`, no longer found on disk, comes to: `askAgain`, `gone` or
+    /// `goneAndReread`. `now` is the chat as the window has it by then, `null` when it has none.
+    #[serde(rename_all = "camelCase")]
+    Missed {
+        clicked: Value,
+        now: Option<Value>,
+        read_may_be_older: bool,
+    },
     /// The sidebar for the listed chats' working copies, `null` for a chat of none: `{projects,
     /// hasUnknown}`, a project by its shared Git folder.
     Sidebar { copies: Vec<Option<Copy>> },
@@ -74,6 +91,29 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 "reread": project_catalog::wants_reread(
                     &previous, &candidates, source_changed, refresh),
             })
+        }
+        Rule::ShowsWaitingChats { scope, filter } => json!(
+            CatalogChoice {
+                scope: scope.map(Into::into),
+                filter: CatalogFilter::named(&filter)?,
+                ..CatalogChoice::default()
+            }
+            .shows_waiting_chats()
+        ),
+        Rule::Missed {
+            clicked,
+            now,
+            read_may_be_older,
+        } => {
+            let clicked = sessions(&[clicked])?;
+            let now = sessions(&now.into_iter().collect::<Vec<_>>())?;
+            json!(
+                match project_catalog::missed(clicked.first()?, now.first(), read_may_be_older) {
+                    MissedChat::AskAgain => "askAgain",
+                    MissedChat::Gone { reread: false } => "gone",
+                    MissedChat::Gone { reread: true } => "goneAndReread",
+                }
+            )
         }
         Rule::Sidebar { copies } => {
             let has_unknown = copies.iter().any(Option::is_none);
@@ -103,6 +143,7 @@ fn words() -> Value {
         "projects": project_catalog::PROJECTS,
         "unknownProject": project_catalog::UNKNOWN_PROJECT,
         "searchPrompt": project_catalog::SEARCH_PROMPT,
+        "refresh": usage_profiles::REFRESH,
         "reading": project_catalog::READING,
         "note": project_catalog::note(),
         "chatGone": project_catalog::CHAT_GONE,
@@ -143,4 +184,28 @@ pub(crate) fn visible(
 /// `{"destination": name}`, with `null` when the link names no page for this kind of copy.
 pub(crate) fn destination(link: &str, development: bool) -> Value {
     json!({ "destination": WatchDestination::from_link(link, development).map(WatchDestination::name) })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    fn ask(rule: &Value) -> Value {
+        let question = json!({ "op": "catalogRule", "rule": rule });
+        let answer = crate::engine_bridge::query(question.to_string().as_bytes()).expect("a rule");
+        serde_json::from_slice::<Value>(&answer).unwrap()["result"].clone()
+    }
+
+    #[test]
+    fn only_recent_filtered_to_the_waiting_is_their_own_list() {
+        for (scope, filter, shown) in [
+            (Value::Null, "Waiting for you", true),
+            (json!({ "kind": "recent" }), "Waiting for you", true),
+            (json!({ "kind": "recent" }), "All", false),
+            (json!({ "kind": "unknown" }), "Waiting for you", false),
+        ] {
+            let rule = json!({ "rule": "showsWaitingChats", "scope": scope, "filter": filter });
+            assert_eq!(ask(&rule), json!(shown), "{rule}");
+        }
+    }
 }

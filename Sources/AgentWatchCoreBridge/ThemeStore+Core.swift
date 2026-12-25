@@ -106,7 +106,8 @@ public enum ThemeStoreCore {
         ask(Rule(rule: "editable", settings: settings, shelf: shelf), answering: Outcome.self)
     }
 
-    public static func newName<Theme: Encodable>(_ name: String, shelf: [Shelved<Theme>]) -> String? {
+    /// The name a new theme gets from `name`, or from the core's own word for one.
+    public static func newName<Theme: Encodable>(_ name: String?, shelf: [Shelved<Theme>]) -> String? {
         ask(Rule(rule: "newName", shelf: shelf, name: name), answering: String.self)
     }
 

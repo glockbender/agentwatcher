@@ -3,7 +3,7 @@
 
 mod support;
 
-use agent_watch_core::codex_quota::latest_in_tail;
+use agent_watch_core::codex_quota::{latest_in_tail, newest_reading};
 use serde_json::Value;
 
 #[test]
@@ -25,4 +25,12 @@ fn every_record_is_kept_or_dropped_as_in_swift() {
             case["note"]
         );
     }
+}
+
+#[test]
+fn of_several_chats_readings_the_newest_is_taken_and_the_first_of_equals() {
+    let newest = |seconds: &[i64]| newest_reading(seconds.iter().copied().map(support::moment));
+    assert_eq!(newest(&[]), None);
+    assert_eq!(newest(&[5, 9, 7]), Some(1));
+    assert_eq!(newest(&[9, 5, 9]), Some(0));
 }

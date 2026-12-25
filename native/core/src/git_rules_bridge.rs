@@ -191,17 +191,6 @@ pub(crate) enum Rule {
         current: CheckLevel,
         level: CheckLevel,
     },
-    /// Whether a typed name is worth asking Git about.
-    CanNameABranch { typed: String },
-    /// What a repository says about a branch, from the values of its protected-branch key: in its
-    /// own configuration, and with the files it includes.
-    Evidence {
-        branch: String,
-        own: Vec<String>,
-        included: Vec<String>,
-    },
-    /// Which of those values name the branch, each spelling once.
-    ProtectedSpellings { branch: String, values: Vec<String> },
     /// What a profile's row says of its Git hook: `registered`, `needsRepair`, `absent`,
     /// `checking` or `unavailable`.
     Profile { agent: String, hook: String },
@@ -300,17 +289,6 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 "message": git_rules::default_change_message(current, level, operation),
                 "weakens": level < current,
             })
-        }
-        Rule::CanNameABranch { typed } => json!(git_rules::can_name_a_branch(&typed)),
-        Rule::Evidence {
-            branch,
-            own,
-            included,
-        } => json!(Evidence::from(DeletionPreview::of(
-            &branch, &own, &included
-        ))),
-        Rule::ProtectedSpellings { branch, values } => {
-            json!(git_rules::protected_spellings(&branch, &values))
         }
         Rule::Profile { agent, hook } => {
             let source = AgentSource::named(&agent)?;
@@ -446,7 +424,7 @@ fn words() -> Value {
     let mut words = json!({
         "fileName": git_rules::FILE_NAME,
         "maxBytes": git_rules::MAX_BYTES,
-        "protectedBranchKey": git_rules::PROTECTED_BRANCH_KEY,
+        "previewPause": git_rules::PREVIEW_PAUSE.as_secs_f64(),
         "operations": Operation::ALL.iter().map(|operation| json!({
             "operation": OperationName::from(*operation),
             "title": operation.title(),
@@ -684,35 +662,6 @@ mod tests {
             ask(&json!({ "rule": "hasPatterns", "text": " \n" })),
             Some(json!(false))
         );
-    }
-
-    #[test]
-    fn a_branch_is_named_whatever_its_letter_case() {
-        let evidence = |branch: &str, own: &[&str], included: &[&str]| {
-            ask(&json!({ "rule": "evidence", "branch": branch, "own": own, "included": included }))
-                .unwrap()
-        };
-        assert_eq!(evidence("MASTER", &[], &[]), "builtIn");
-        assert_eq!(
-            evidence("release", &["Release"], &["Release"]),
-            "projectRule"
-        );
-        assert_eq!(evidence("release", &[], &["RELEASE"]), "includedRule");
-        assert_eq!(
-            evidence("release/next", &["release"], &[]),
-            "dependsOnRemote"
-        );
-        assert_eq!(
-            ask(&json!({ "rule": "protectedSpellings", "branch": "release",
-                "values": ["Release", "other", "release", "Release"] })),
-            Some(json!(["Release", "release"]))
-        );
-        for (typed, can) in [("", false), ("a\u{85}b", false), ("bad..name", true)] {
-            assert_eq!(
-                ask(&json!({ "rule": "canNameABranch", "typed": typed })),
-                Some(json!(can))
-            );
-        }
     }
 
     #[test]

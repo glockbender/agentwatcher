@@ -867,11 +867,12 @@ final class SessionSupervisor {
         // `discoverAgentProcesses` for the triggers that do.
         discoverAgentProcesses()
         tickClaudeUsage()
-        let disconnected = engine.markUnwatchedSessionsDisconnected(
-            now: moment,
-            after: SupervisorCore.timings.disconnectAfter,
-            watchedSessionIDs: externallyWatchedSessionIDs()
-        )
+        // Without an answer nobody is called silent: the next sweep asks again.
+        let disconnected =
+            externallyWatchedSessionIDs().map { watched in
+                engine.markUnwatchedSessionsDisconnected(
+                    now: moment, after: SupervisorCore.timings.disconnectAfter, watchedSessionIDs: watched)
+            } ?? []
         let retired: [String] =
             switch settings.closedSessionRetention {
             case .manual: []
@@ -927,14 +928,18 @@ final class SessionSupervisor {
     /// Sessions whose death some watcher will report on its own: a live process-exit watch,
     /// or a desktop application that is running now and will announce its own termination.
     /// A desktop session whose application is already gone is deliberately not counted —
-    /// nothing is left to send that notification.
+    /// nothing is left to send that notification. `nil` when the core did not say which
+    /// sessions an application vouches for.
     ///
     /// One lookup per bundle identifier, not one per session: the answer is the same for
     /// every session of a source, and this runs on the maintenance sweep.
-    private func externallyWatchedSessionIDs() -> Set<String> {
+    private func externallyWatchedSessionIDs() -> Set<String>? {
         var identifiers = hostRegistry.watchedSessionIDs
         var isRunning: [String: Bool] = [:]
-        for snapshot in engine.snapshots.values where snapshot.clientKind == .desktop {
+        let sessions = Array(engine.snapshots.values)
+        let facts = sessions.facts
+        guard facts.count == sessions.count else { return nil }
+        for (snapshot, facts) in zip(sessions, facts) where facts.isAppsOwn {
             guard let bundleIdentifier = snapshot.source.desktopBundleIdentifier else {
                 continue
             }

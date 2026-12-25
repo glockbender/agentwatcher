@@ -68,7 +68,9 @@ final class AppUpdater: NSObject, PreferenceDefaults {
     /// Starts Sparkle a few seconds after launch, so the check does not compete with what the
     /// person opened the app for, and looks for an update right away if the setting is on.
     @discardableResult
-    func checkAfterLaunch(after delay: Duration = .seconds(5)) -> Task<Void, Never>? {
+    func checkAfterLaunch(
+        after delay: Duration = .seconds(SupervisorCore.timings.firstUpdateCheck)
+    ) -> Task<Void, Never>? {
         launchCheck?.cancel()
         guard !development, ownVersion != nil else {
             return nil

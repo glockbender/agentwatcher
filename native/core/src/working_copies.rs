@@ -632,6 +632,26 @@ pub fn shares_its_process(session: &SessionSnapshot) -> bool {
     session.host_kind() == Some(SessionClientKind::Desktop) || session.runs_in_a_shared_server()
 }
 
+/// Where an open session's folder is read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderSource {
+    /// The chat's own files: many chats have one process, so its folder says nothing of one of them.
+    Chat,
+    /// The session's own agent process.
+    Process,
+}
+
+/// Where the session's folder is read from, or `None` for a closed one, which uses no folder.
+pub fn folder_source(session: &SessionSnapshot) -> Option<FolderSource> {
+    if is_closed(session) {
+        None
+    } else if shares_its_process(session) {
+        Some(FolderSource::Chat)
+    } else {
+        Some(FolderSource::Process)
+    }
+}
+
 /// The folders the open sessions work in, or `None` when one of them is not known: a cleanup
 /// decided without it could take a folder a chat is using. A chat that shares its process has its
 /// folder from its own files (`chat_folder`); any other session has its own process's
@@ -643,13 +663,11 @@ pub fn open_working_folders<T: Ord>(
 ) -> Option<BTreeSet<T>> {
     sessions
         .iter()
-        .filter(|session| !is_closed(session))
-        .map(|session| {
-            if shares_its_process(session) {
-                chat_folder(session)
-            } else {
-                process_folder(session)
-            }
+        .filter_map(|session| {
+            Some(match folder_source(session)? {
+                FolderSource::Chat => chat_folder(session),
+                FolderSource::Process => process_folder(session),
+            })
         })
         .collect()
 }

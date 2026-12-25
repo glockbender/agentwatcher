@@ -136,7 +136,9 @@ final class ProjectBrowserModel: ObservableObject {
     @Published var filter = ProjectBrowserFilter.all
     @Published var search = ""
 
-    var showsWaitingChats: Bool { (scope ?? .recent) == .recent && filter == .waiting }
+    var showsWaitingChats: Bool {
+        CatalogCore.showsWaitingChats(scope: scope?.core, filter: filter.rawValue) ?? false
+    }
 
     private var visibleAnswer = VisibleCatalogAnswer()
 
@@ -301,18 +303,20 @@ final class ProjectBrowserModel: ObservableObject {
             let location = await Task.detached(priority: .userInitiated) { locate(snapshot, folders) }.value
             guard openGeneration == expected else { return }
             guard let location else {
-                // The chat came back under a new process while the old one was looked for.
-                if let current = snapshots.first(where: { $0.id == entry.id }),
-                    current.facts.livingProcessID != snapshot.facts.livingProcessID
-                {
+                let missed = CatalogCore.missed(
+                    clicked: snapshot, now: snapshots.first { $0.id == entry.id },
+                    readMayBeOlder: reading || generation != clicked)
+                switch missed {
+                case .askAgain?:
                     open(entry)
                     return
+                case .gone?: entries.removeAll { $0.id == entry.id }
+                case .goneAndReread?:
+                    entries.removeAll { $0.id == entry.id }
+                    readAgain()
+                case nil: break
                 }
-                entries.removeAll { $0.id == entry.id }
                 message = CatalogCore.words.chatGone
-                // A lookup under way may have found the chat before it went, and would list it
-                // again. One begun after the click may know better than the click's answer.
-                if reading || generation != clicked { readAgain() }
                 return
             }
             if !openLink(location.link) { message = "macOS could not open this chat." }
@@ -430,7 +434,7 @@ private struct ProjectBrowserView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 TextField(words.searchPrompt, text: $model.search)
-                Button(action: refresh) { Label("Refresh", systemImage: "arrow.clockwise") }
+                Button(action: refresh) { Label(words.refresh, systemImage: "arrow.clockwise") }
                     .keyboardShortcut("r", modifiers: .command)
             }
             Picker("Filter", selection: $model.filter) {

@@ -22,6 +22,9 @@ use crate::engine_bridge::{moment, optional};
 use crate::freshness::DEFAULT_DISCONNECT_AFTER;
 use crate::memory_files::SessionRecord;
 use crate::process::ClaudeSessionRecord;
+use crate::record_watch;
+use crate::release_version;
+use crate::resource_monitor;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::session_reach::{
     EndAgentReason, FocusPlan, MAINTENANCE_INTERVAL, TabRoute, asks_to_end_agent,
@@ -79,7 +82,9 @@ pub(crate) enum Rule {
         #[serde(rename = "desktopAppRunning")]
         desktop_app_running: Option<bool>,
     },
-    /// How often the sweep runs, and how long a session nothing vouches for may be silent.
+    /// How often the sweep runs, how long a session nothing vouches for may be silent, how often
+    /// a waiting session's record and the machine's resources are read, and how long after its
+    /// start the app looks for an update.
     #[serde(rename = "timings")]
     Timings,
     /// The process whose exit ends the session, or `null` when it is watched another way.
@@ -220,6 +225,9 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::Timings => json!({
             "maintenanceInterval": MAINTENANCE_INTERVAL.as_secs_f64(),
             "disconnectAfter": DEFAULT_DISCONNECT_AFTER.as_secs_f64(),
+            "recordReadInterval": record_watch::READ_INTERVAL.as_secs_f64(),
+            "resourceInterval": resource_monitor::DEFAULT_INTERVAL.as_secs_f64(),
+            "firstUpdateCheck": release_version::FIRST_CHECK.as_secs_f64(),
         }),
         Rule::WatchedProcess { session } => json!(watched_process(&session_of(&session)?)),
         Rule::IsStillTheAgent {

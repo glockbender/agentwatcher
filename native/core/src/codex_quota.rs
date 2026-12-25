@@ -11,6 +11,7 @@
 
 use serde::Deserialize;
 
+use crate::time::Moment;
 use crate::transcript_reader::timestamp;
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::wire::AgentSource;
@@ -50,6 +51,18 @@ pub fn latest_in_tail(tail: &[u8], session_label: &str) -> Option<CodexProfileUs
         }
     }
     newest
+}
+
+/// Which of several chats' readings of one account is taken, by its place: the newest, and the
+/// first of those with the same moment.
+pub fn newest_reading(observed_at: impl IntoIterator<Item = Moment>) -> Option<usize> {
+    let mut newest: Option<(usize, Moment)> = None;
+    for (place, moment) in observed_at.into_iter().enumerate() {
+        if newest.is_none_or(|(_, held)| held < moment) {
+            newest = Some((place, moment));
+        }
+    }
+    newest.map(|(place, _)| place)
 }
 
 fn reading(line: &[u8], session_label: &str) -> Option<CodexProfileUsage> {

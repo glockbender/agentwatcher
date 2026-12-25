@@ -16,17 +16,16 @@ extension CodexProfileUsage {
     ) -> Self? {
         guard let transcriptFiles, !Task.isCancelled else { return nil }
         let files = index.files
-        var newest: Self?
+        var readings: [Self] = []
         for label in sessionLabels {
             guard !Task.isCancelled else { break }
             guard let file = files[label], ProjectSessionLookup.isRegularTranscript(file),
                 let tail = transcriptFiles.readTail(file.path, SessionFilesCore.transcriptTailByteCount),
-                let reading = latest(inTail: tail, sessionLabel: label),
-                newest.map({ $0.limits.observedAt < reading.limits.observedAt }) ?? true
+                let reading = latest(inTail: tail, sessionLabel: label)
             else { continue }
-            newest = reading
+            readings.append(reading)
         }
-        return newest
+        return newest(of: readings)
     }
 }
 

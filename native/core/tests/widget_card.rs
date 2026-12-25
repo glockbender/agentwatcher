@@ -14,6 +14,7 @@ use agent_watch_core::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER
 use agent_watch_core::widget_card::{
     LampShape, dismiss_hint, hover_card_text, lamp_shape, lamp_word, monitoring_fault_summary,
     monitoring_fault_text, no_name_text, transcript_interval_title, transcript_reading_summary,
+    widget_usage_places,
 };
 use agent_watch_core::widget_row::{CardResources, NameStyle, RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_text::thread_text;
@@ -648,4 +649,12 @@ fn each_agent_is_named_as_its_picture_names_it() {
     assert_eq!(AgentSource::Claude.shown_name(), "Claude Code");
     assert_eq!(AgentSource::Codex.shown_name(), "Codex");
     assert!(standard_card(&codex_snapshot()).contains("Codex · Desktop · working"));
+}
+
+#[test]
+fn the_widget_writes_two_accounts_by_their_agents_names() {
+    use AgentSource::{Claude, Codex};
+    assert_eq!(widget_usage_places(&[]), Vec::<usize>::new());
+    assert_eq!(widget_usage_places(&[Codex, Claude]), [1, 0]);
+    assert_eq!(widget_usage_places(&[Codex, Claude, Codex, Claude]), [1, 3]);
 }

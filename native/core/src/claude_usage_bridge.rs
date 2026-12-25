@@ -5,7 +5,9 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::claude_usage::{ClaudeUsageProbePolicy, ClaudeUsageReply, reply, request};
+use crate::claude_usage::{
+    ClaudeUsageProbePolicy, ClaudeUsageReply, PROBE_ARGUMENTS, PROBE_TIMEOUT, reply, request,
+};
 use crate::engine_bridge::{Limits, moment, optional};
 
 #[derive(Deserialize)]
@@ -19,6 +21,8 @@ pub(crate) enum Rule {
         last_attempt_at: Option<f64>,
         stopped: bool,
     },
+    /// What Claude Code is started with, and how many seconds a run may take.
+    Probe,
     /// The line that asks for the plan's usage, its line feed included.
     Request { id: String },
 }
@@ -64,6 +68,10 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 claude_is_working
             )))
         }
+        Rule::Probe => Some(json!({
+            "arguments": PROBE_ARGUMENTS,
+            "timeout": PROBE_TIMEOUT.as_secs_f64(),
+        })),
         Rule::Request { id } => Some(json!(String::from_utf8(request(&id)).ok()?)),
     }
 }

@@ -37,6 +37,25 @@ pub fn ordered_usage_limits(limits: &[AgentUsageLimits]) -> Vec<&AgentUsageLimit
     ordered
 }
 
+/// The most accounts the widget writes limits of under its rows.
+pub const MOST_USAGE_LINES: usize = 2;
+
+/// Which accounts' limits the widget writes under its rows, given the agent of each: their places,
+/// in the order of the lines. Two of one agent keep the order they came in.
+pub fn widget_usage_places(sources: &[AgentSource]) -> Vec<usize> {
+    let mut places: Vec<(usize, &str)> = sources
+        .iter()
+        .map(|source| source.name())
+        .enumerate()
+        .collect();
+    places.sort_by_key(|&(_, name)| name);
+    places
+        .into_iter()
+        .take(MOST_USAGE_LINES)
+        .map(|(place, _)| place)
+        .collect()
+}
+
 /// How many sessions are in a state, as the menu's summary line and the widget's counters say
 /// it.
 pub fn attention_summary_phrase(attention: SessionAttention, count: usize) -> String {

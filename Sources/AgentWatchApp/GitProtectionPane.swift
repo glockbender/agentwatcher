@@ -268,7 +268,7 @@ struct GitProtectionPane: View {
         guard let repository = request.repository, !request.branch.isEmpty else { return }
         readingPreview = true
         do {
-            try await Task.sleep(for: .milliseconds(250))
+            try await Task.sleep(for: .seconds(GitRulesCore.previewPause))
         } catch { return }
         let worker = Task.detached(priority: .userInitiated) {
             try GitDeletionPreview.read(in: repository.folder, branch: request.branch)

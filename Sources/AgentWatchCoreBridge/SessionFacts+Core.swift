@@ -22,20 +22,28 @@ public struct SessionFacts: Decodable, Equatable, Sendable {
     public let ownsOnlyCommands: Bool
     /// A thread of ChatGPT.app, which has no process of its own.
     public let isAppThread: Bool
-    /// Nothing of the session is left: its window or its agent is gone.
-    public let isClosed: Bool
+    /// Its agent's desktop application vouches for it, and that application's end is its own.
+    public let isAppsOwn: Bool
     /// A person's own chat in a desktop client that can still be opened there.
     public let isProjectCandidate: Bool
-    /// Many chats share the process it runs in, so its folder is read from its own files.
-    public let sharesItsProcess: Bool
+    /// Where its folder is read from; `nil` for a closed session, which uses none.
+    public let folderSource: FolderSource?
     /// The label the session's transcript is currently written under.
     public let transcriptLabel: String
+
+    /// Where a session's folder is read from.
+    public enum FolderSource: String, Decodable, Sendable {
+        /// The chat's own files: many chats have one process, so its folder says nothing of one.
+        case chat
+        /// The session's own agent process.
+        case process
+    }
 
     /// What is said of a session the core could not read: nothing.
     static let unknown = SessionFacts(
         attention: .quiet, hostKind: nil, hostProcessID: nil, livingProcessID: nil, rootProcessIDs: [],
-        runsInASharedServer: false, ownsOnlyCommands: false, isAppThread: false, isClosed: false,
-        isProjectCandidate: false, sharesItsProcess: false, transcriptLabel: "")
+        runsInASharedServer: false, ownsOnlyCommands: false, isAppThread: false, isAppsOwn: false,
+        isProjectCandidate: false, folderSource: nil, transcriptLabel: "")
 }
 
 extension SessionSnapshot {

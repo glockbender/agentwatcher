@@ -18,10 +18,11 @@ use crate::session::{
     SessionAttention, SessionAttentionCounts, SessionPhase, SessionSnapshot, SessionThreadKind,
     is_shown,
 };
+use crate::session_reach::lives_in_its_app;
 use crate::time::Moment;
 use crate::widget_row::{is_app_thread, owns_only_commands, row_figure};
 use crate::wire::{AgentSource, SessionClientKind};
-use crate::working_copies::{is_closed, is_project_candidate, shares_its_process};
+use crate::working_copies::{FolderSource, folder_source, is_project_candidate};
 
 #[derive(Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
@@ -120,9 +121,12 @@ fn facts(row: &SessionSnapshot) -> Value {
         "runsInASharedServer": row.runs_in_a_shared_server(),
         "ownsOnlyCommands": owns_only_commands(row),
         "isAppThread": is_app_thread(row),
-        "isClosed": is_closed(row),
         "isProjectCandidate": is_project_candidate(row),
-        "sharesItsProcess": shares_its_process(row),
+        "folderSource": folder_source(row).map(|source| match source {
+            FolderSource::Chat => "chat",
+            FolderSource::Process => "process",
+        }),
+        "isAppsOwn": lives_in_its_app(row),
         "transcriptLabel": row.transcript_label(),
     })
 }
@@ -187,14 +191,14 @@ mod tests {
                     "attention": "quiet", "hostKind": "cli", "hostProcessID": 200,
                     "livingProcessID": 100, "rootProcessIDs": [100, 200],
                     "runsInASharedServer": false, "ownsOnlyCommands": false,
-                    "isAppThread": false, "isClosed": false, "isProjectCandidate": false,
-                    "sharesItsProcess": false, "transcriptLabel": "s2",
+                    "isAppThread": false, "isProjectCandidate": false, "isAppsOwn": false,
+                    "folderSource": "process", "transcriptLabel": "s2",
                 },
                 {
                     "attention": "needsPerson", "hostKind": null, "hostProcessID": null,
                     "livingProcessID": 7, "rootProcessIDs": [], "runsInASharedServer": true,
-                    "ownsOnlyCommands": true, "isAppThread": false, "isClosed": false,
-                    "isProjectCandidate": false, "sharesItsProcess": true, "transcriptLabel": "t",
+                    "ownsOnlyCommands": true, "isAppThread": false, "isAppsOwn": false,
+                    "isProjectCandidate": false, "folderSource": "chat", "transcriptLabel": "t",
                 },
             ]))
         );
@@ -203,14 +207,15 @@ mod tests {
     #[test]
     fn a_projects_chat_is_a_persons_own_open_one_in_a_desktop_client() {
         let chat = json!({ "id": "codex:t", "source": "codex", "clientKind": "desktop" });
-        for (change, candidate, closed) in [
-            (json!({}), true, false),
-            (json!({ "threadKind": "user" }), true, false),
-            (json!({ "threadKind": "subagent" }), false, false),
-            (json!({ "threadKind": "review" }), false, false),
-            (json!({ "phase": "sessionClosed" }), false, true),
-            (json!({ "phase": "terminalClosed" }), false, true),
-            (json!({ "clientKind": "cli" }), false, false),
+        let (chat_files, none) = (json!("chat"), Value::Null);
+        for (change, candidate, folder) in [
+            (json!({}), true, &chat_files),
+            (json!({ "threadKind": "user" }), true, &chat_files),
+            (json!({ "threadKind": "subagent" }), false, &chat_files),
+            (json!({ "threadKind": "review" }), false, &chat_files),
+            (json!({ "phase": "sessionClosed" }), false, &none),
+            (json!({ "phase": "terminalClosed" }), false, &none),
+            (json!({ "clientKind": "cli" }), false, &json!("process")),
         ] {
             let mut session = row(&chat);
             for (key, value) in change.as_object().expect("an object") {
@@ -218,7 +223,22 @@ mod tests {
             }
             let facts = ask(json!({ "rule": "facts", "sessions": [session] })).expect("facts");
             assert_eq!(facts[0]["isProjectCandidate"], candidate, "{change}");
-            assert_eq!(facts[0]["isClosed"], closed, "{change}");
+            assert_eq!(facts[0]["folderSource"], *folder, "{change}");
+        }
+    }
+
+    /// Claude.app runs each session as a process of its own and stops it while staying open, so
+    /// only a thread of Codex Desktop is vouched for by its application.
+    #[test]
+    fn only_a_codex_desktop_thread_lives_and_dies_with_its_app() {
+        for (source, kind, held) in [
+            ("codex", "desktop", true),
+            ("codex", "cli", false),
+            ("claude", "desktop", false),
+        ] {
+            let session = row(&json!({ "source": source, "clientKind": kind }));
+            let facts = ask(json!({ "rule": "facts", "sessions": [session] })).expect("facts");
+            assert_eq!(facts[0]["isAppsOwn"], held, "{source} {kind}");
         }
     }
 

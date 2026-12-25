@@ -670,6 +670,15 @@ pub fn claude_is_working(sessions: &[SessionSnapshot]) -> bool {
     })
 }
 
+/// Whether the session is vouched for by its agent's desktop application, whose own end is then
+/// the one fact to trust: Codex Desktop holds all its threads in one process and leaves helper
+/// processes behind when it quits. Not Claude.app, which runs each session as a process of its own
+/// and stops that process while staying open.
+pub fn lives_in_its_app(session: &SessionSnapshot) -> bool {
+    session.source() == AgentSource::Codex
+        && session.client_kind == Some(SessionClientKind::Desktop)
+}
+
 /// The process a row is watched by, for when it exits: the agent's, for every Claude session
 /// and for a Codex thread in a terminal or a headless run. A Codex thread in the desktop app is
 /// watched through the app instead, which hosts many threads in one process. A thread that runs

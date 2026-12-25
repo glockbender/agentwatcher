@@ -198,7 +198,7 @@ final class ThemeStore: PreferenceDefaults {
 
     /// A new theme with these colours, under a name nobody has taken, in use at once.
     @discardableResult
-    func create(from source: WidgetTheme = .standard, named name: String = "New Theme") throws -> WidgetTheme {
+    func create(from source: WidgetTheme = .standard, named name: String? = nil) throws -> WidgetTheme {
         guard let free = ThemeStoreCore.newName(name, shelf: shelf()) else {
             throw Problem.unanswered
         }

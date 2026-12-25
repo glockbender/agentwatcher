@@ -220,8 +220,9 @@ Mac спрашивает у ядра (`TranscriptWatchCore`, `transcript_watch_b
 
 ## Лимиты Claude на Mac
 
-Приложение спрашивает ядро о лимитах в `.claude.json` (`readClaudeUsage`: байты файла идут рядом
-с вопросом), о том, пора ли запускать Claude Code, о строке запроса `get_usage` (`claudeUsageRule`) и
+Приложение спрашивает ядро о лимитах в `.claude.json` и о том, целиком ли файл записан
+(`readClaudeUsage`: байты файла идут рядом с вопросом; недописанный читается снова), с чем
+запускать Claude Code и сколько ждать (`probe`), о том, пора ли запускать Claude Code, о строке запроса `get_usage` (`claudeUsageRule`) и
 об ответе на него (`readClaudeUsageReply`): `ClaudeUsageFeed` и `ClaudeUsageProbe`. Правило запуска
 помнит два факта — когда пробовали в последний раз и остановлено ли оно; их держит приложение и
 шлёт с каждым вопросом. Без ответа ядра лимиты на экране остаются прежними, а Claude Code не

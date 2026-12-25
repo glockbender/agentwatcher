@@ -18,7 +18,8 @@ use crate::json::JsonValue;
 use crate::settings_bridge::written_json;
 use crate::theme::{Theme, ThemeMode, ThemeRefusal, read_theme, theme_file, theme_value};
 use crate::theme_store::{
-    self, Editable, ThemeProblem, ThemeShelf, default_values, select, set_mode, write_target,
+    self, Editable, NEW_NAME, ThemeProblem, ThemeShelf, default_values, select, set_mode,
+    write_target,
 };
 use crate::widget_settings::SettingWrite;
 
@@ -60,9 +61,12 @@ pub(crate) enum Rule {
         settings: Settings,
         shelf: Vec<Shelved>,
     },
-    /// The name a new theme from `name` gets.
+    /// The name a new theme gets from `name`, or from `NEW_NAME` when it is `null`.
     #[serde(rename_all = "camelCase")]
-    NewName { shelf: Vec<Shelved>, name: String },
+    NewName {
+        shelf: Vec<Shelved>,
+        name: Option<String>,
+    },
     /// The name a copy of the theme called `name` gets.
     #[serde(rename_all = "camelCase")]
     DuplicateName { shelf: Vec<Shelved>, name: String },
@@ -206,7 +210,11 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::NewName {
             shelf: shelved,
             name,
-        } => json!(shelf(shelved)?.new_theme(&Theme::standard(), &name).name),
+        } => json!(
+            shelf(shelved)?
+                .new_theme(&Theme::standard(), name.as_deref().unwrap_or(NEW_NAME))
+                .name
+        ),
         Rule::DuplicateName {
             shelf: shelved,
             name,

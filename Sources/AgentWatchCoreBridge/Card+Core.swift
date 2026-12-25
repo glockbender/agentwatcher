@@ -116,6 +116,12 @@ public enum CardCore {
         )?.map { $0?.map(\.piece) }
     }
 
+    /// Which accounts' limits the widget writes under its rows, given the agent of each: their
+    /// places, in the order of the lines.
+    public static func widgetUsage(of sources: [AgentSource]) -> [Int]? {
+        RustCore.ask(WidgetUsage(sources: sources), answering: [Int].self)
+    }
+
     /// The menu's line for every account's limits, in the order the core lists them.
     public struct MenuLine: Equatable, Sendable {
         /// The short forms, for the line itself.
@@ -243,6 +249,11 @@ public enum CardCore {
         let op = "usageLines"
         let limits: [AgentUsageLimits]
         let compactAt: TimeInterval?
+    }
+
+    private struct WidgetUsage: Encodable {
+        let op = "widgetUsage"
+        let sources: [AgentSource]
     }
 
     private struct MenuUsage: Encodable {

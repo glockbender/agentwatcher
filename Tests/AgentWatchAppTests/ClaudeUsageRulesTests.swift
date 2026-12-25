@@ -18,7 +18,7 @@ final class ClaudeUsageRulesTests: XCTestCase {
                 "seven_day": {"utilization": 3.5, "resets_at": null}}}}
             """#.utf8)
         let limits = try XCTUnwrap(
-            ClaudeUsageCore.limits(inConfigFile: file, now: fetchedAt.addingTimeInterval(120)))
+            ClaudeUsageCore.configFile(file, now: fetchedAt.addingTimeInterval(120))?.limits)
         XCTAssertEqual(limits.source, .claude)
         XCTAssertEqual(
             limits.observedAt.timeIntervalSinceReferenceDate, fetchedAt.timeIntervalSinceReferenceDate,
@@ -26,8 +26,8 @@ final class ClaudeUsageRulesTests: XCTestCase {
         XCTAssertEqual(
             limits.fiveHour, UsageWindow(usedPercentage: 18, resetsAt: Date(timeIntervalSince1970: 1_795_213_799)))
         XCTAssertEqual(limits.sevenDay, UsageWindow(usedPercentage: 3.5))
-        XCTAssertNil(ClaudeUsageCore.limits(inConfigFile: file, now: fetchedAt.addingTimeInterval(3_601)))
-        XCTAssertNil(ClaudeUsageCore.limits(inConfigFile: file.dropLast(20), now: fetchedAt))
+        XCTAssertNil(ClaudeUsageCore.configFile(file, now: fetchedAt.addingTimeInterval(3_601))?.limits)
+        XCTAssertNil(ClaudeUsageCore.configFile(file.dropLast(20), now: fetchedAt)?.limits)
     }
 
     func testTheRequestIsOneLineAndEveryReplyIsTold() throws {

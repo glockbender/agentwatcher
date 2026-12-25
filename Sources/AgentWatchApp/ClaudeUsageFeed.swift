@@ -91,12 +91,10 @@ final class ClaudeUsageFeed {
             var limits: AgentUsageLimits?
             var settled = modified
             if let modified, modified != lastRead {
-                let data = readFile(file)
-                limits = data.flatMap { ClaudeUsageCore.limits(inConfigFile: $0, now: moment) }
-                // A file caught mid-write is read again on the next sweep; a whole file that
-                // holds nothing usable is not, until it changes.
-                let isWhole = data.map { (try? JSONSerialization.jsonObject(with: $0)) != nil } ?? false
-                if !isWhole {
+                let read = readFile(file).flatMap { ClaudeUsageCore.configFile($0, now: moment) }
+                limits = read?.limits
+                // Read again on the next sweep, though the file may not change by then.
+                if read?.isWhole != true {
                     settled = lastRead
                 }
             }

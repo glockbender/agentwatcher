@@ -71,27 +71,25 @@ public struct ProjectSessionLookup: Sendable {
         session.facts.isProjectCandidate
     }
 
-    /// A missing location must keep the cleanup decision open. In desktop clients and in the
-    /// server Codex's terminals share, many chats have one process, so its current directory
-    /// cannot stand in for a chat's folder.
+    /// The folders the open sessions work in, or `nil` when one of them is not known: a missing
+    /// location must keep the cleanup decision open.
     public func openWorkingFolders(of snapshots: [SessionSnapshot]) -> Set<URL>? {
         guard !snapshots.isEmpty else { return [] }
         let facts = snapshots.facts
         // Without an answer no folder is known, and a cleanup must not be offered.
         guard facts.count == snapshots.count else { return nil }
-        let open = zip(snapshots, facts).filter { !$0.1.isClosed }
-        let sharing = open.filter(\.1.sharesItsProcess).map(\.0)
-        let directories = sharing.isEmpty ? [:] : locationsByFile(of: sharing)
+        let chats = zip(snapshots, facts).filter { $0.1.folderSource == .chat }.map(\.0)
+        let directories = chats.isEmpty ? [:] : locationsByFile(of: chats)
         var folders: Set<URL> = []
-        for (session, facts) in open {
+        for (session, facts) in zip(snapshots, facts) {
             guard !Task.isCancelled else { return nil }
-            if facts.sharesItsProcess {
+            switch facts.folderSource {
+            case nil: continue
+            case .chat:
                 guard let directory = directories[session.id]?.directory else { return nil }
                 folders.insert(directory.resolvingSymlinksInPath().standardizedFileURL)
-            } else {
-                // Any session that runs in its own agent process has that process's folder:
-                // a terminal, a background session, `claude -p` or an IDE alike. Only a
-                // session with no live process of its own leaves the answer unknown.
+            case .process:
+                // Only a session with no live process of its own leaves the answer unknown.
                 guard let pid = session.agentProcessID, pid > 1,
                     let birth = AgentProcessLocator.startTime(of: pid), birth <= session.lastObservedAt,
                     let path = workingDirectory(pid), let directory = Self.absoluteDirectory(path),

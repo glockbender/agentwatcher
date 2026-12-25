@@ -65,7 +65,7 @@ final class ClaudeSessionRegistryTests: XCTestCase {
                 at: folder.appendingPathComponent("sessions"), withIntermediateDirectories: true)
         }
 
-        XCTAssertEqual(chosen(startedAt: 9_000), files[0].path, "no record yet: where most of them are")
+        XCTAssertNil(chosen(startedAt: 9_000), "no record yet")
         try Data(#"{"pid":7}"#.utf8).write(to: files[1])
         XCTAssertEqual(chosen(startedAt: 9_000), files[1].path, "the only file is read without asking")
 

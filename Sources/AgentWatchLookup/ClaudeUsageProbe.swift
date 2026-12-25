@@ -11,20 +11,8 @@ import Foundation
 /// which is why `ClaudeUsageProbePolicy` decides when it may run (ADR-0026). Measured on Claude
 /// Code 2.1.326: the reply after 0.85–1.1 s, the exit after 1.8 s.
 ///
-/// The words are the ones a third-party menu bar app already runs this with: no tools, no MCP
-/// servers, no settings of the person's and no hooks, so the run pulls nothing of theirs in
-/// and none of the app's own hooks report it as a session.
+/// What it is started with and how long it may take are the core's (`claude_usage`).
 public enum ClaudeUsageProbe {
-    public static let arguments = [
-        "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-        "--no-session-persistence", "--tools", "", "--strict-mcp-config",
-        "--mcp-config", #"{"mcpServers":{}}"#, "--setting-sources", "",
-        "--settings", #"{"disableAllHooks":true}"#,
-    ]
-
-    /// Ten times what one run takes, and well short of the next tick that could start another.
-    public static let defaultTimeout: TimeInterval = 10
-
     /// Starts `executable`, asks, and returns what it said; `nil` when nothing usable came back
     /// in time — it did not start, exited first, or the time ran out.
     ///
@@ -39,12 +27,12 @@ public enum ClaudeUsageProbe {
         executable: String,
         home: URL,
         workingDirectory: URL = FileManager.default.temporaryDirectory,
-        timeout: TimeInterval = defaultTimeout,
+        timeout: TimeInterval = ClaudeUsageCore.probe.timeout,
         now: @escaping @Sendable () -> Date = Date.init
     ) -> ClaudeUsageReply? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
+        process.arguments = ClaudeUsageCore.probe.arguments
         process.currentDirectoryURL = workingDirectory
         process.environment = environment(home: home, executable: executable)
         let input = Pipe()

@@ -299,10 +299,36 @@ impl ClaudeSessionRecord {
     /// The folder, under the one Claude Code was started with, that holds its records.
     pub const FOLDER: &str = "sessions";
 
-    /// The name of the record of process `process_id` in `FOLDER`. A record is read by this name,
-    /// never found by listing the folder.
+    /// The name of the record of process `process_id` in `FOLDER`.
     pub fn file_name(process_id: i32) -> String {
         format!("{process_id}.json")
+    }
+
+    /// The process whose record a file in `FOLDER` is, by its name. Beside every record Claude Code
+    /// keeps a `<pid>.<hash>.key` file, which is nobody's.
+    pub fn process_of_file(name: &str) -> Option<i32> {
+        let process_id = name.strip_suffix(".json")?.parse().ok()?;
+        (Self::file_name(process_id) == name).then_some(process_id)
+    }
+
+    /// Which of the records found for process `process_id` in several of Claude's folders counts,
+    /// by its place; `None` when none was found. A process that died without removing its record
+    /// leaves it, and its number is handed out again: the live process's own record is taken, or
+    /// the first when none is its own. One record alone is not asked about its process, so one
+    /// that names no start still counts.
+    pub fn choose<R: AsRef<[u8]>>(
+        records: &[R],
+        process_id: i32,
+        system_start: impl FnOnce() -> Option<Moment>,
+    ) -> Option<usize> {
+        if records.len() < 2 {
+            return records.len().checked_sub(1);
+        }
+        let started = system_start();
+        records
+            .iter()
+            .position(|record| Self::live(record.as_ref(), process_id, started).is_some())
+            .or(Some(0))
     }
 
     /// The record these bytes spell when it is the one of the live process `process_id`, as

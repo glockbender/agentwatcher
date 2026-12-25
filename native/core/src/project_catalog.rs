@@ -257,6 +257,34 @@ impl CatalogChoice {
 /// What the window says when a chat it listed is no longer where its link pointed.
 pub const CHAT_GONE: &str = "This chat is no longer available in its desktop app.";
 
+/// What a click on a chat that is no longer where its link pointed comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissedChat {
+    /// The chat came back under another process while the old one was looked for: the same click
+    /// is asked about again, and the row stays meanwhile.
+    AskAgain,
+    /// The chat leaves the list and the window says `CHAT_GONE`. `reread` finds the chats on
+    /// disk again.
+    Gone { reread: bool },
+}
+
+/// What a click on `clicked`, not found on disk, comes to when the window has the chat as `now`.
+/// `read_may_be_older` says that a reading of the disk is under way or was made since the click: it
+/// may name the chat from before it went and bring it back.
+pub fn missed(
+    clicked: &SessionSnapshot,
+    now: Option<&SessionSnapshot>,
+    read_may_be_older: bool,
+) -> MissedChat {
+    if now.is_some_and(|now| now.living_process_id() != clicked.living_process_id()) {
+        MissedChat::AskAgain
+    } else {
+        MissedChat::Gone {
+            reread: read_may_be_older,
+        }
+    }
+}
+
 /// The sessions the window may list: chats in a desktop client that are still open and a
 /// person's own (`working_copies::is_project_candidate`), by identifier.
 pub fn candidates(sessions: &[SessionSnapshot]) -> Vec<&SessionSnapshot> {

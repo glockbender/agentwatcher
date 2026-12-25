@@ -633,7 +633,7 @@ class HUDSessionListView: NSView {
 
     /// How much height the usage block needs, including the divider and the gaps around it.
     ///
-    /// Built and measured rather than added up. The row cap, the font and the spacing are
+    /// Built and measured rather than added up. The font and the spacing are
     /// all decided in `makeUsageStack`, and a second copy of those numbers in the sizing
     /// code went stale the moment any of them changed.
     static func usageHeight(
@@ -653,7 +653,10 @@ class HUDSessionListView: NSView {
         background: WidgetBackground,
         style: WidgetStyle
     ) -> (stack: NSStackView, lines: [(label: NSTextField, limits: AgentUsageLimits)])? {
-        let shown = Array(usageLimits.sorted { $0.source.rawValue < $1.source.rawValue }.prefix(2))
+        // Without an answer every account keeps its line.
+        let shown =
+            CardCore.widgetUsage(of: usageLimits.map(\.source))?.filter(usageLimits.indices.contains)
+            .map { usageLimits[$0] } ?? usageLimits
         let usageRows =
             widgetUsageTexts(for: shown)
             .map { text -> NSTextField in

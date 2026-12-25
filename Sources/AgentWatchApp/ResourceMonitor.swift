@@ -48,7 +48,7 @@ final class ResourceSettings: PreferenceDefaults {
     }
 }
 
-/// Samples what the agents cost, every five seconds while it is on and a row is open.
+/// Samples what the agents cost, every few seconds while it is on and a row is open.
 ///
 /// When to sample, which pass to take in and what to log is the Rust core's schedule
 /// (`ResourceMonitorSchedule`); this class keeps what the schedule asks it to: the timer, the
@@ -60,7 +60,7 @@ final class ResourceSettings: PreferenceDefaults {
 /// redraws a row only when it changed.
 @MainActor
 final class ResourceMonitor {
-    static let defaultInterval: TimeInterval = 5
+    static let defaultInterval = SupervisorCore.timings.resourceInterval
 
     private(set) var report: ResourceReport?
     var onReport: ((ResourceReport) -> Void)?

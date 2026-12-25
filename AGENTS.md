@@ -195,7 +195,7 @@ cases that open real windows on Windows are `#[ignore]`d. Run them by hand with
   crate's tests are exempt: they read `Fixtures/`.
 - **A shared rule lives in the core alone, and Swift asks it.** Its case is pinned in the crate, and
   a Swift test checks only what crosses the bridge. What each shell still decides for itself is
-  listed in `docs/rust-core-plan.md`, «Что решает сама оболочка». Without the core's
+  listed in `docs/rust-core-shells.md`, «Что решает сама оболочка». Without the core's
   answer the app does nothing or shows what it was given; never write the rule again in Swift as a
   fallback (ADR-0071).
 - **A rule about what a row says is checked on recordings of real sessions too.**

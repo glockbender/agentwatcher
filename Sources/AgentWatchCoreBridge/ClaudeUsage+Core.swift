@@ -5,10 +5,26 @@ import Foundation
 /// the app may start it to ask, by the core (`claude_usage`). The policy's two facts — when it last tried and
 /// whether it stopped — go with each question: the core keeps nothing between them.
 public enum ClaudeUsageCore {
-    /// The limits in a `.claude.json`, or `nil` when it holds none the app can trust.
-    public static func limits(inConfigFile data: Data, now: Date) -> AgentUsageLimits? {
-        RustCore.ask(Reading(now: now), about: data, answering: AgentUsageLimits?.self) ?? nil
+    /// What one reading of a `.claude.json` brought.
+    public struct ConfigFile: Decodable, Sendable {
+        /// `nil` when the file holds none the app can trust.
+        public let limits: AgentUsageLimits?
+        /// Whether the file is worth reading again only once it changes. One caught in the middle
+        /// of a write is not whole.
+        public let isWhole: Bool
     }
+
+    public static func configFile(_ data: Data, now: Date) -> ConfigFile? {
+        RustCore.ask(Reading(now: now), about: data, answering: ConfigFile.self)
+    }
+
+    /// What Claude Code is started with to be asked, and how many seconds a run may take.
+    public struct Probe: Decodable, Sendable {
+        public let arguments: [String]
+        public let timeout: TimeInterval
+    }
+
+    public static let probe = RustCore.require(Asking(rule: Plain(rule: "probe")), answering: Probe.self)
 
     /// The request for the plan's usage, as the one line written to Claude Code's standard input.
     public static func request(id: String) -> Data {
@@ -29,6 +45,10 @@ public enum ClaudeUsageCore {
     private struct Asking<Rule: Encodable>: Encodable {
         let op = "claudeUsageRule"
         let rule: Rule
+    }
+
+    private struct Plain: Encodable {
+        let rule: String
     }
 
     private struct Request: Encodable {

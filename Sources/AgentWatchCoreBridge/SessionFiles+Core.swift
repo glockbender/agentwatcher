@@ -85,6 +85,37 @@ public enum SessionFilesCore {
         RustCore.ask(Envelope(rule: Rule(rule: "folderLabel", canonicalPath: path)), answering: String.self) ?? ""
     }
 
+    /// The name of Claude Code's record of a process, in `claudeRecordsFolder`.
+    public static func claudeRecordName(ofProcess processID: Int32) -> String? {
+        ask(Rule(rule: "claudeRecordName", processID: processID))
+    }
+
+    /// The process each of these files of the records' folder is about, `nil` for no record; none
+    /// without an answer.
+    public static func claudeRecordProcesses(ofFiles names: [String]) -> [Int32?] {
+        guard !names.isEmpty else { return [] }
+        return ask(Rule(rule: "claudeRecordProcesses", names: names)) ?? []
+    }
+
+    /// Which of the records found for one process counts, by its place; `nil` for none.
+    /// `startedAt` is when the system says the process started.
+    public static func claudeRecord(
+        among records: [Data], ofProcess processID: Int32, startedAt: Date?
+    ) -> Int? {
+        let texts = records.map { String(decoding: $0, as: UTF8.self) }
+        return ask(
+            Rule(rule: "claudeRecordAmong", processID: processID, records: texts, startedAt: startedAt))
+    }
+
+    /// Which of several readings of one account's quota is taken, by the moments they were made.
+    static func newestQuota(observedAt: [Date]) -> Int? {
+        ask(Rule(rule: "newestQuota", observedAt: observedAt))
+    }
+
+    private static func ask<Answer: Decodable>(_ rule: Rule) -> Answer? {
+        RustCore.ask(Envelope(rule: rule), answering: Answer?.self) ?? nil
+    }
+
     /// Which of `added` count beside the default folder, by their place; none without an answer.
     static func listed(besides defaultPath: String, added: [String]) -> [Int] {
         guard !added.isEmpty else { return [] }
@@ -107,6 +138,11 @@ public enum SessionFilesCore {
         var canonicalPath: String?
         var `default`: String?
         var added: [String]?
+        var processID: Int32?
+        var names: [String]?
+        var records: [String]?
+        var startedAt: Date?
+        var observedAt: [Date]?
     }
 
     private struct FileQuestion: Encodable {
@@ -153,5 +189,13 @@ public struct CodexProfileUsage: Decodable, Equatable, Sendable {
     /// The newest reading in the end of one chat's transcript.
     public static func latest(inTail tail: Data, sessionLabel: String) -> Self? {
         SessionFilesCore.codexQuota(inTail: tail, sessionLabel: sessionLabel)
+    }
+
+    /// The one of several chats' readings that speaks for the account now.
+    public static func newest(of readings: [Self]) -> Self? {
+        guard let place = SessionFilesCore.newestQuota(observedAt: readings.map(\.limits.observedAt)),
+            readings.indices.contains(place)
+        else { return nil }
+        return readings[place]
     }
 }

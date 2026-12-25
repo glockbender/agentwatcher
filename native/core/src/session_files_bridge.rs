@@ -38,14 +38,33 @@ pub(crate) enum Rule {
     /// The label a folder is known by, from its canonical path.
     #[serde(rename_all = "camelCase")]
     FolderLabel { canonical_path: String },
+    /// The name of Claude Code's record of a process.
+    ClaudeRecordName {
+        #[serde(rename = "processID")]
+        process_id: i32,
+    },
+    /// The process each of these files of the records' folder is about, `null` for no record.
+    ClaudeRecordProcesses { names: Vec<String> },
+    /// Which of the records found for one process counts (`ClaudeSessionRecord::choose`), by its
+    /// place, `null` for none. `startedAt` is when the system says the process started.
+    #[serde(rename_all = "camelCase")]
+    ClaudeRecordAmong {
+        records: Vec<String>,
+        #[serde(rename = "processID")]
+        process_id: i32,
+        started_at: Option<f64>,
+    },
+    /// Which of these readings of one account's quota is taken, by the moments they were made.
+    #[serde(rename_all = "camelCase")]
+    NewestQuota { observed_at: Vec<f64> },
     /// Which of the folders a person listed for an agent count beside its default one, by their
     /// place in the list. Each is its canonical path.
     Listed { default: String, added: Vec<String> },
 }
 
 /// The rule's answer.
-pub(crate) fn answer(rule: Rule) -> Value {
-    match rule {
+pub(crate) fn answer(rule: Rule) -> Option<Value> {
+    Some(match rule {
         Rule::Vocabulary => json!({
             "agents": AgentSource::ALL.map(|source| json!({
                 "source": source,
@@ -63,8 +82,29 @@ pub(crate) fn answer(rule: Rule) -> Value {
         }),
         Rule::Label { identifier } => json!(label_for_raw_identifier(&identifier)),
         Rule::FolderLabel { canonical_path } => json!(folder_label(&canonical_path)),
+        Rule::ClaudeRecordName { process_id } => json!(ClaudeSessionRecord::file_name(process_id)),
+        Rule::ClaudeRecordProcesses { names } => json!(
+            names
+                .iter()
+                .map(|name| ClaudeSessionRecord::process_of_file(name))
+                .collect::<Vec<_>>()
+        ),
+        Rule::ClaudeRecordAmong {
+            records,
+            process_id,
+            started_at,
+        } => {
+            let started_at = optional(started_at, moment).ok()?;
+            json!(ClaudeSessionRecord::choose(&records, process_id, || {
+                started_at
+            }))
+        }
+        Rule::NewestQuota { observed_at } => {
+            let moments: Option<Vec<_>> = observed_at.into_iter().map(moment).collect();
+            json!(codex_quota::newest_reading(moments?))
+        }
         Rule::Listed { default, added } => json!(listed(default, added)),
-    }
+    })
 }
 
 fn listed(default: String, added: Vec<String>) -> Vec<usize> {

@@ -27,7 +27,7 @@ use crate::agent_install_bridge;
 use crate::background_session_bridge;
 use crate::card_bridge;
 use crate::catalog_bridge;
-use crate::claude_usage::limits_in_config_file;
+use crate::claude_usage::read_config_file;
 use crate::claude_usage_bridge;
 use crate::click_bridge;
 use crate::codex_recovery_bridge;
@@ -35,6 +35,7 @@ use crate::codex_trust_bridge;
 use crate::engine::{DepartureReason, IngestNote, RowChange, SessionStateEngine, Withholding};
 use crate::event::{EventEnvelope, EventKind};
 use crate::event_log_bridge;
+use crate::git_command_bridge;
 use crate::git_hook_bridge;
 use crate::git_rules_bridge;
 use crate::heard_bridge;
@@ -82,6 +83,7 @@ use crate::transcript_watcher_bridge;
 use crate::update_bridge;
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::waiting_bridge;
+use crate::widget_card::widget_usage_places;
 use crate::window_bridge;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
 use crate::working_copies_bridge;
@@ -518,6 +520,9 @@ enum Query {
         #[serde(rename = "compactAt", default)]
         compact_at: Option<f64>,
     },
+    /// Which accounts' limits the widget writes under its rows (`widget_usage_places`).
+    #[serde(rename = "widgetUsage")]
+    WidgetUsage { sources: Vec<AgentSource> },
     /// Everything a theme's look decides for one count of sessions by phase.
     #[serde(rename = "lookDecisions")]
     LookDecisions(Box<theme_bridge::LookQuestion>),
@@ -771,6 +776,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::UsageLines { limits, compact_at } => {
             card_bridge::usage_lines(limits, optional(compact_at, moment).ok()?)
         }
+        Query::WidgetUsage { sources } => json!(widget_usage_places(&sources)),
         Query::SessionTexts { session } => row_bridge::session_texts(*session)?,
         Query::CounterTexts { counts } => row_bridge::counter_texts(&counts)?,
         Query::ElapsedTexts { seconds } => row_bridge::elapsed_texts(&seconds),
@@ -824,6 +830,9 @@ enum RuleQuery {
     TranscriptLocator {
         rule: transcript_locator_bridge::Rule,
     },
+    /// How Git is asked, and what about a branch (`git_command_bridge`).
+    #[serde(rename = "gitCommandRule")]
+    GitCommand { rule: git_command_bridge::Rule },
     /// When the app may start Claude Code for the plan's usage (`claude_usage_bridge`).
     #[serde(rename = "claudeUsageRule")]
     ClaudeUsage { rule: claude_usage_bridge::Rule },
@@ -930,13 +939,14 @@ impl RuleQuery {
             RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
             RuleQuery::BackgroundSession { rule } => background_session_bridge::answer(rule)?,
             RuleQuery::SessionFacts { rule } => session_facts_bridge::answer(rule)?,
-            RuleQuery::SessionFiles { rule } => session_files_bridge::answer(rule),
+            RuleQuery::SessionFiles { rule } => session_files_bridge::answer(rule)?,
             RuleQuery::Update { rule } => update_bridge::answer(&rule),
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
             RuleQuery::WorkingCopies { rule } => working_copies_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
             RuleQuery::AgentInstall { rule } => agent_install_bridge::answer(rule)?,
             RuleQuery::GitHook { rule } => git_hook_bridge::answer(rule),
+            RuleQuery::GitCommand { rule } => git_command_bridge::answer(rule),
             RuleQuery::SetupGuide { rule } => setup_guide_bridge::answer(rule)?,
             RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,
             RuleQuery::Window { rule } => window_bridge::answer(rule)?,
@@ -1083,10 +1093,14 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
             Some(fact) => json!(Fact::of(&fact)?),
             None => Value::Null,
         },
-        Reading::ReadClaudeUsage { now } => match limits_in_config_file(bytes, moment(now)?) {
-            Some(limits) => json!(Limits::of(&limits)?),
-            None => Value::Null,
-        },
+        Reading::ReadClaudeUsage { now } => {
+            let file = read_config_file(bytes, moment(now)?);
+            let limits = match &file.limits {
+                Some(limits) => json!(Limits::of(limits)?),
+                None => Value::Null,
+            };
+            json!({ "limits": limits, "isWhole": file.is_whole })
+        }
         Reading::ClaudeUsageReply { id, now } => claude_usage_bridge::read_reply(bytes, &id, now)?,
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
@@ -2199,11 +2213,20 @@ mod tests {
         };
         // 2001's count: the fetch, two minutes on.
         let fetched = 1_795_210_525.765 - 978_307_200.0;
-        let limits = read(file.as_bytes(), fetched + 120.0);
-        assert_eq!(limits["source"], json!("claude"));
-        assert_eq!(limits["fiveHour"]["usedPercentage"], json!(18.0));
-        assert_eq!(read(file.as_bytes(), fetched + 7_200.0), Value::Null);
-        assert_eq!(read(b"{\"cut\": ", fetched), Value::Null);
+        let found = read(file.as_bytes(), fetched + 120.0);
+        assert_eq!(found["limits"]["source"], json!("claude"));
+        assert_eq!(found["limits"]["fiveHour"]["usedPercentage"], json!(18.0));
+        assert_eq!(found["isWhole"], json!(true));
+        // A whole file with nothing to trust is not read again until it changes; a file caught in
+        // the middle of a write is.
+        assert_eq!(
+            read(file.as_bytes(), fetched + 7_200.0),
+            json!({ "limits": null, "isWhole": true })
+        );
+        assert_eq!(
+            read(b"{\"cut\": ", fetched),
+            json!({ "limits": null, "isWhole": false })
+        );
     }
 
     /// `Fixtures/SupervisorRules/rules.json`, recorded on the Mac: each question
