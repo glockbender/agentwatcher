@@ -50,6 +50,8 @@ mod silence;
 mod sphere;
 mod style;
 mod system;
+#[cfg(test)]
+mod test_folders;
 mod theme_editor;
 mod themes_page;
 mod tooling;

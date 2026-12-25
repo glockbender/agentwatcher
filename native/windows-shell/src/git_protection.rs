@@ -23,7 +23,7 @@ use agent_watch_core::git_rules::{
     Operation, PREVIEW_PAUSE, ProfileHook, RuleChange, default_editor_title, editor_level,
     editor_levels, saved_rule, typed_patterns,
 };
-use agent_watch_windows::agent_install::also_used_by;
+use agent_watch_windows::agent_install::is_shared;
 use agent_watch_windows::bare_path::bare_path;
 use agent_watch_windows::git_hook::{
     GitHookError, apply_git_hook, remove_git_hook_and_leave_the_rule, take_out_git_hook,
@@ -802,8 +802,8 @@ fn apply_hook_of(
 }
 
 /// Takes Git protection's hook, and Codex's rule with it, out of a folder that leaves the list;
-/// one without it is left as it is. What `others`, the agent's other folders, use too stays.
-/// Answers with a line for the log when the file was left alone.
+/// one without it is left as it is. The rule stays where another of the agent's `known` folders
+/// uses it too. Answers with a line for the log when the file was left alone.
 ///
 /// # Errors
 ///
@@ -811,21 +811,13 @@ fn apply_hook_of(
 pub fn forget_hook(
     source: AgentSource,
     folder: &Path,
-    others: &[PathBuf],
+    known: &[PathBuf],
 ) -> Result<Option<String>, String> {
-    let profile = |of: &Path| of.join(profile_file_name(source));
-    if let Some(other) = also_used_by(folder, others, profile) {
-        return Ok(Some(crate::tooling::left_for(
-            source,
-            &profile(folder),
-            other,
-        )));
-    }
     let rule = |of: &Path| of.join(CODEX_RULES_FOLDER).join(CODEX_RULES_FILE);
     let executor = executor();
     let command = GitHookCommand::WindowsExecutor(&executor);
     let is_ours = |command: &str| is_our_command(command, &executor);
-    let removed = if also_used_by(folder, others, rule).is_some() {
+    let removed = if is_shared(folder, known, rule) {
         remove_git_hook_and_leave_the_rule(source, folder, command, is_ours)
     } else {
         apply_git_hook(GitHookAction::Remove, source, folder, command, is_ours)
@@ -838,6 +830,11 @@ pub fn forget_hook(
         }
         Err(error) => Err(error.text()),
     }
+}
+
+/// The file Git protection's hook is in, in one folder of an agent.
+pub fn profile_file(source: AgentSource, folder: &Path) -> PathBuf {
+    folder.join(profile_file_name(source))
 }
 
 /// Whether a file that does not parse may still hold our hook: its bytes name the executor, or it
@@ -1049,6 +1046,7 @@ pub fn wire(window: &SettingsWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_folders::{junction, scratch};
 
     #[test]
     fn a_hook_command_is_ours_from_this_copy_or_another_one() {
@@ -1071,13 +1069,7 @@ mod tests {
     /// is not made, and the hook it wrote goes with Codex's rule.
     #[test]
     fn the_uninstaller_takes_out_only_its_own_hook() {
-        let root = std::env::temp_dir().join(format!(
-            "aw-git-uninstall-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_nanos())
-        ));
+        let root = scratch("git-uninstall");
         let untouched = root.join(".claude");
         let ours = root.join(".codex");
         let missing = root.join("never");
@@ -1115,19 +1107,14 @@ mod tests {
     /// and the rule the other one's hook needs stays.
     #[test]
     fn a_rule_another_codex_folder_uses_stays_when_one_is_forgotten() {
-        let root = std::env::temp_dir().join(format!("aw-git-rule-{}", std::process::id()));
+        let root = scratch("git-rule");
         let (kept, work) = (root.join("kept"), root.join("work"));
         std::fs::create_dir_all(&work).unwrap();
         let mut page = GitPage::new(None);
         page.executor = r"C:\Users\a\AppData\Local\AgentWatch\current\agent-watch-git.exe".into();
         page.hook(GitHookAction::Install, AgentSource::Codex, &kept)
             .unwrap();
-        let made = std::process::Command::new("cmd")
-            .args(["/d", "/c", "mklink", "/J"])
-            .args([work.join("rules"), kept.join("rules")])
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "{made:?}");
+        junction(&work.join("rules"), &kept.join("rules"));
         page.hook(GitHookAction::Install, AgentSource::Codex, &work)
             .unwrap();
         let rule = kept.join("rules").join("agent-watch-git.rules");
