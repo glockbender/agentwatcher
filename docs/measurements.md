@@ -19,6 +19,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Claude Code 2.1.358 | Из 105 команд, которые шли в момент прерывания, 100 дождались нового хода раньше своего конца, а новый ход убирает счётчик и так; четыре кончились раньше, у одной в транскрипте нет ни конца, ни нового хода; версии от 2.1.281 до 2.1.358. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Claude Code 2.1.355 | - С настоящими агентами после переноса в репозиторий прошли три сценария: `permission-escaped`, `failed-command` и `codex-turn-interrupted`. | [paid-checks.md, «Что проверено и что нет»](paid-checks.md#что-проверено-и-что-нет) |
 | Claude Code 2.1.354 | На записи настоящей сессии `PreToolUse` второго вызова пришёл через 15 мс после `PermissionRequest` первого, и строка девять секунд говорила «работает» при открытом диалоге. | [0066-an-open-dialog-is-kept-while-the-record-says-so.md, «Почему прежнего правила не хватило»](adr/0066-an-open-dialog-is-kept-while-the-record-says-so.md#почему-прежнего-правила-не-хватило) |
 | Claude Code 2.1.354 | У Claude Code инструмента для ввода нет: `bash` без команды в его `Bash` сразу завершается с кодом 0. | [0070-codex-starts-no-shell-that-waits-for-commands.md, «Почему»](adr/0070-codex-starts-no-shell-that-waits-for-commands.md#почему) |
@@ -41,6 +42,7 @@
 | Claude Code 2.1.354 | С настоящим Claude Code в пробном `CLAUDE_CONFIG_DIR` прошли шесть запусков. | [widget-windows-check.md](widget-windows-check.md) |
 | Claude Code 2.1.354 | Во входе с подпиской ответ пришёл за 0,8 с, без пятичасового окна (`null`), и под строками встал один недельный лимит: через две секунды после запуска приложения, пока работала фоновая сессия. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | Claude Code 2.1.354 | Поля `status` и `statusUpdatedAt` на Windows в ней есть; настоящий ответ на диалог на Windows не замерен, проверка подставляет запись сама. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
+| Claude Code 2.1.354 | Если понадобится, дешевле транскрипта запись о процессе: пока фоновая команда идёт в покое, в `status` стоит `shell`. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Claude Code 2.1.354 | Запись Claude в обоих случаях говорит `busy`. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Claude Code 2.1.354 | Команда сабагента, начатая до конца главного хода, уходит из счётчиков уже с этим концом, хотя ещё идёт: `TurnCompleted` убирает всё, что не помечено как переживающее ход. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354 on Windows. | `Tests/AgentWatchCoreTests/ClaudeSessionStatusTests.swift` |
@@ -186,6 +188,7 @@
 | Claude Code 2.1.282 | Хост фоновой сессии (`--bg-pty-host`; хост прогретой заготовки `--bg-spare` этого не делает) заводит жёсткую ссылку на свою версию в `~/.local/share/claude/ClaudeCode.app/Contents/MacOS/claude`, пишет рядом `Info.plist` с идентификатором… | [agent-processes.md, «Путь к программе называет файл, а не запуск»](agent-processes.md#путь-к-программе-называет-файл-а-не-запуск) |
 | Claude Code 2.1.282 | На тринадцати живых процессах, у которых были и пара, и запись, обе назвали одну и ту же сессию. | [session-recovery.md, «Агент работает, а приложение о нём не слышало»](session-recovery.md#агент-работает-а-приложение-о-нём-не-слышало) |
 | Claude Code 2.1.281 | На тринадцати живых процессах, у которых были и пара, и запись, обе назвали одну и ту же сессию. | [session-recovery.md, «Агент работает, а приложение о нём не слышало»](session-recovery.md#агент-работает-а-приложение-о-нём-не-слышало) |
+| Claude Code 2.1.281 | Из 105 команд, которые шли в момент прерывания, 100 дождались нового хода раньше своего конца, а новый ход убирает счётчик и так; четыре кончились раньше, у одной в транскрипте нет ни конца, ни нового хода; версии от 2.1.281 до 2.1.358. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Claude Code 2.1.280 | - `SIGKILL` — процесс переходит в `?E`, то есть начинает выходить и не может закончить; | [0013-a-click-ends-an-agent-its-closed-terminal-left-behind.md, «Почему не подсказка с `kill`»](adr/0013-a-click-ends-an-agent-its-closed-terminal-left-behind.md#почему-не-подсказка-с-kill) |
 | Claude Code 2.1.280 | - `SIGTERM` — агент жив через 6 секунд; | [0013-a-click-ends-an-agent-its-closed-terminal-left-behind.md, «Почему не подсказка с `kill`»](adr/0013-a-click-ends-an-agent-its-closed-terminal-left-behind.md#почему-не-подсказка-с-kill) |
 | Claude Code 2.1.280 | - `tcflush(TCOFLUSH)` на его терминале из другого процесса — выход через 0,9 с, а после `SIGKILL` через 0,05 с. | [0013-a-click-ends-an-agent-its-closed-terminal-left-behind.md, «Почему не подсказка с `kill`»](adr/0013-a-click-ends-an-agent-its-closed-terminal-left-behind.md#почему-не-подсказка-с-kill) |
@@ -1045,8 +1048,10 @@
 | 10.0.22621 | `APPDATA` у команды остаётся папкой человека, исполнитель запускается, а Git в рабочей копии человека отказывает: «detected dubious ownership». | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | `[Environment]::GetFolderPath('ApplicationData')` там тоже даёт папку человека, и в проекте, которому Codex доверяет, Git отказывает так же. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Вызванный по совету каналом исполнитель так и отвечает: «Git could not inspect the repository or destination; nothing was pushed.» — отказ без отправки. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
+| 10.0.22621 | Если понадобится, дешевле транскрипта запись о процессе: пока фоновая команда идёт в покое, в `status` стоит `shell`. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Закрытое окно дало `not_pushed`, сервер не изменился. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Запись Claude в обоих случаях говорит `busy`. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
+| 10.0.22621 | Из 105 команд, которые шли в момент прерывания, 100 дождались нового хода раньше своего конца, а новый ход убирает счётчик и так; четыре кончились раньше, у одной в транскрипте нет ни конца, ни нового хода; версии от 2.1.281 до 2.1.358. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Кириллица и удвоенная `'` в такой форме доходят целыми. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Команду PowerShell Codex делит для правил, только если это простые вызовы через `;`: `whoami; whoami` выполнился от человека, а `'x' \| whoami`, `& whoami` и `$OutputEncoding = …; whoami` — от песочницы. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Настоящая модель, получив тот же отказ, сама написала вызов по совету и дошла до отправки. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
