@@ -63,7 +63,8 @@ final class EventDebugWindowController: NSWindowController {
     }
 
     func append(_ entry: String) {
-        let line = EventDebugLog.boundedEntry(entry) + "\n"
+        guard let bounded = EventDebugLog.boundedEntry(entry) else { return }
+        let line = bounded + "\n"
         entryLengths.append((line as NSString).length)
         textView.textStorage?.append(NSAttributedString(string: line))
         if entryLengths.count > EventDebugLog.maximumEntryCount {

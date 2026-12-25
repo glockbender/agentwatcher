@@ -2,13 +2,9 @@ import AgentWatchCoreBridge
 import AgentWatchLookup
 import Foundation
 
-/// A click on a session's row, asked of the core first (`docs/rust-core-decisions.md`, «Что даёт
-/// щелчок по строке»; `SessionSupervisor.focus`). If the core refuses before the app took a step,
-/// a release build falls back on the Swift rules; a debug build stops, as on any refusal of the
-/// bridge.
+/// A click on a session's row, asked of the core (`docs/rust-core-decisions.md`, «Что даёт щелчок
+/// по строке»; `SessionSupervisor.focus`).
 enum ClickRules {
-    /// The rules the fixture is recorded with (`ClickFixtureTests`).
-    @TaskLocal static var usesSwiftRules = false
     /// More steps than any rule takes over the bridge — the longest, the yes to hang up a closed
     /// tab, takes nine — so a core that keeps asking cannot keep the app going.
     static let mostSteps = 32

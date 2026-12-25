@@ -20,18 +20,6 @@ public enum TranscriptWatchCore {
         /// these.
         public let parsedFrom: Int
         public let parsedTo: Int
-
-        public init(
-            offset: UInt64, facts: [TranscriptFact], newestRecordAt: Date?, signals: TranscriptSignals,
-            parsedFrom: Int, parsedTo: Int
-        ) {
-            self.offset = offset
-            self.facts = facts
-            self.newestRecordAt = newestRecordAt
-            self.signals = signals
-            self.parsedFrom = parsedFrom
-            self.parsedTo = parsedTo
-        }
     }
 
     /// The answer to one read: what it found, or that the bytes were past the reader's limit.
@@ -57,14 +45,6 @@ public enum TranscriptWatchCore {
     /// Where the first live read of a file that ends at `end` starts.
     public static func firstReadStart(end: UInt64) -> UInt64? {
         RustCore.ask(Envelope(rule: Rule(rule: "firstReadStart", end: end)), answering: UInt64.self)
-    }
-
-    /// Whether each of these sessions needs recurring reads, in its own place: one with an open
-    /// Codex question, and one whose quiet might end without a hook and has not been silent
-    /// long enough to offer its `×`. `nil` in a place the core cannot read the session, as one
-    /// with a moment before 1677.
-    public static func watchable(_ sessions: [SessionSnapshot], now: Date) -> [Bool?]? {
-        RustCore.ask(Envelope(rule: Rule(rule: "watchable", sessions: sessions, now: now)), answering: [Bool?].self)
     }
 
     /// The bytes from `offset` to the end of the file, read at `observedAt`.
@@ -106,8 +86,6 @@ public enum TranscriptWatchCore {
         let rule: String
         var offset: UInt64?
         var end: UInt64?
-        var sessions: [SessionSnapshot]?
-        var now: Date?
     }
 
     private struct Watch: Encodable {

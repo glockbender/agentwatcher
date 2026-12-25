@@ -1,6 +1,6 @@
 //! How long ago a working session was last heard from, as a row shows it.
 //!
-//! The cases of `SessionFreshnessTests` on the Swift side, under the same names.
+//! The cases live only here: Swift no longer holds the rule.
 
 mod support;
 

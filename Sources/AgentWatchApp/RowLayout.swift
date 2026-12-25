@@ -36,13 +36,12 @@ enum RowPart: String, CaseIterable {
     /// shortening any of them turns a fact into a riddle. `host` is text but never longer
     /// than `Background`, so it has nothing to give either.
     ///
-    /// The Rust core's rule, asked once. A core that does not answer leaves no part to give way:
-    /// every row still draws, at its full width.
+    /// The Rust core's rule, asked once.
     var canGiveWay: Bool {
         Self.givingWay.contains(self)
     }
 
-    private static let givingWay = Set((RowTemplateCore.partsGivingWay() ?? []).compactMap(RowPart.init(rawValue:)))
+    private static let givingWay = Set(RowTemplateCore.partsGivingWay().compactMap(RowPart.init(rawValue:)))
 }
 
 /// The template one row is drawn from.
@@ -51,8 +50,8 @@ enum RowPart: String, CaseIterable {
 /// repairs what it is given rather than refusing it, so nothing downstream has to ask whether
 /// a template makes sense. The inputs it repairs are real — a settings file edited by hand,
 /// and a file written by a version that knew parts this one does not. See ADR-0011. The
-/// repairs are the Rust core's (`RowTemplateCore`); a core that does not answer gives the
-/// standard template, which is sound.
+/// repairs are the Rust core's (`RowTemplateCore`); a core that does not answer leaves the
+/// template as it was given, so that a change never turns somebody's row into another.
 struct RowLayout: Equatable {
     /// What the name part puts in a row.
     enum NameStyle: String {
@@ -123,7 +122,12 @@ struct RowLayout: Equatable {
             resourceStyle: resourceStyle.rawValue,
             reservesDismissColumn: reservesDismissColumn
         )
-        self = RowTemplateCore.repaired(asked).flatMap(RowLayout.init(spelling:)) ?? .standard
+        self =
+            RowTemplateCore.repaired(asked).flatMap(RowLayout.init(spelling:))
+            ?? RowLayout(
+                trusted: parts, flexible: flexible, counterKinds: counterKinds, nameStyle: nameStyle,
+                modelStyle: modelStyle, contextStyle: contextStyle, resourceStyle: resourceStyle,
+                reservesDismissColumn: reservesDismissColumn)
     }
 
     /// A template the core spelled, taken as it is: the core has already repaired it. `nil`
@@ -151,8 +155,8 @@ struct RowLayout: Equatable {
             reservesDismissColumn: spelling.reservesDismissColumn)
     }
 
-    /// The fields as they are, for a template already sound: the core's answer, and the
-    /// standard one below.
+    /// The fields as they are: the core's answer, which is already sound, and a template the
+    /// core gave no answer for.
     private init(
         trusted parts: [RowPart], flexible: RowPart?, counterKinds: Set<ActivityKind>, nameStyle: NameStyle,
         modelStyle: ModelStyle, contextStyle: ContextStyle, resourceStyle: ResourceStyle,
@@ -184,19 +188,12 @@ struct RowLayout: Equatable {
 
     /// The row as this app drew it before the row became configurable, and what a fresh
     /// install gets. Anyone updating finds their widget unchanged until they change it.
-    ///
-    /// Written out rather than asked of the core, so that it stays the answer when the core
-    /// gives none. `Fixtures/RowLayout/seeded.json` holds the same template as the core writes it.
-    static let standard = RowLayout(
-        trusted: [.timer, .lamp, .agent, .fault, .name, .gap, .counters, .context],
-        flexible: .name,
-        counterKinds: Set(ActivityKind.allCases),
-        nameStyle: .fallback,
-        modelStyle: .plain,
-        contextStyle: .percent,
-        resourceStyle: .memory,
-        reservesDismissColumn: false
-    )
+    static let standard: RowLayout = {
+        guard let standard = RowLayout(spelling: RowTemplateCore.standard()) else {
+            fatalError("The core's standard template names something this app does not know")
+        }
+        return standard
+    }()
 
     func shows(_ part: RowPart) -> Bool {
         parts.contains(part)

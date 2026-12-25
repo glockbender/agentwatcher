@@ -10,10 +10,9 @@ import XCTest
 /// `widget_text` and `widget_card` write the same texts and check themselves against these
 /// files.
 ///
-/// Recorded on macOS 27.2 by the Swift texts before they moved to the core (step 3.1 of the
-/// Windows plan).
+/// The app asks the core for these texts, so the tests check the path through the bridge.
 /// `AGENT_WATCH_RECORD_FIXTURES=WidgetTextFixtureTests swift test --filter WidgetTextFixtureTests`
-/// writes them again; after the move that records the core, which is no longer a check.
+/// writes them again, as the core writes them: do it only for a deliberate change.
 ///
 /// Dates are whole seconds, and the usage line's clock is written in `en_GB` at UTC, so the
 /// files do not depend on the machine that recorded them.
@@ -36,8 +35,7 @@ final class WidgetTextFixtureTests: XCTestCase {
     }
 
     /// What the row decides beside its words: whether and from when its `×` works, at moments
-    /// around each threshold, and whether its memory and processor can be measured. Recorded
-    /// before these moved to the core (step 3.1(b2)).
+    /// around each threshold, and whether its memory and processor can be measured.
     func testTheDecisionsOfEachRowAreTheRecordedOnes() throws {
         try compare(try FixtureFile.encoder().encode(Self.sessions.map(Decisions.init)), with: "decisions.json")
     }
@@ -200,7 +198,7 @@ final class WidgetTextFixtureTests: XCTestCase {
         return list
     }
 
-    // MARK: - What Swift writes
+    // MARK: - What the files hold
 
     private struct Memory: Encodable {
         let sessions: [SessionSnapshot]
@@ -251,14 +249,14 @@ final class WidgetTextFixtureTests: XCTestCase {
             activityCounts = AgentWatchApp.activityCounts(for: snapshot).map {
                 Counted(kind: $0.kind.rawValue, count: $0.count, text: counterText(for: $0.kind, count: $0.count))
             }
-            activitiesText = AgentWatchApp.activitiesText(for: snapshot)
-            backgroundWorkText = AgentWatchApp.backgroundWorkText(for: snapshot)
+            activitiesText = AgentWatchAppTests.activitiesText(for: snapshot)
+            backgroundWorkText = AgentWatchAppTests.backgroundWorkText(for: snapshot)
             context = Dictionary(
                 uniqueKeysWithValues: [RowLayout.ContextStyle.percent, .tokens, .both].map {
                     ($0.rawValue, widgetContextText(for: snapshot, style: $0))
                 })
-            threadText = AgentWatchApp.threadText(for: snapshot)
-            noNameText = AgentWatchApp.noNameText(for: snapshot)
+            threadText = AgentWatchAppTests.threadText(for: snapshot)
+            noNameText = AgentWatchAppTests.noNameText(for: snapshot)
             let now = WidgetTextFixtureTests.now
             card = hoverCardText(for: snapshot, now: now, layout: .standard)
             cardTitled = hoverCardText(for: snapshot, now: now, layout: RowLayout.standard.changing(nameStyle: .title))
@@ -307,8 +305,7 @@ final class WidgetTextFixtureTests: XCTestCase {
 
     private struct Decisions: Encodable {
         let id: String
-        /// The row's `×` at `base` plus each of `decisionOffsets`, in order. Recorded from the
-        /// Swift rule before it moved to the core; compared now with the core's answers.
+        /// The row's `×` at `base` plus each of `decisionOffsets`, in order.
         let dismissals: [Dismissal]
         /// The same session last heard `shift` later, at that moment plus each of
         /// `shiftedOffsets`.

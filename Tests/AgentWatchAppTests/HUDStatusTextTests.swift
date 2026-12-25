@@ -211,9 +211,8 @@ final class HUDStatusTextTests: XCTestCase {
     func testFreshnessSaysNothingAboutAPhaseItStoppedTracking() {
         let stale = snapshot(phase: .disconnected)
 
-        XCTAssertEqual(
-            SessionFreshnessEvaluator.evaluate(stale, now: start.addingTimeInterval(10_000)),
-            .current,
+        XCTAssertFalse(
+            SessionFreshnessEvaluator.tracksFreshness(for: stale.phase),
             "this is the inheritance the row must not rely on"
         )
         XCTAssertEqual(SessionLamp.builtInAppearance(for: stale).name, "no signal")

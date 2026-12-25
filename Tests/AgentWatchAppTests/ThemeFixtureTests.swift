@@ -8,14 +8,14 @@ import XCTest
 
 /// The Swift side of `Fixtures/Themes/`: what Swift reads from theme files, written by hand to
 /// reach every rule, what each look then decides — lamps, colours, marks, icon cells, text on the
-/// background — which themes a folder offers and under which names, and the bytes Swift writes.
-/// The Rust core's `theme`, `theme_look` and `theme_store` check themselves against these files
-/// (`native/core/tests/theme_fixture.rs`).
+/// background — which themes a folder offers and under which names, and the bytes a theme file is
+/// written in. The app reads a file itself and asks the core what a look decides, what a folder
+/// offers and how a file is written; here its answers, through the bridge, are held to these
+/// files. The core's `theme`, `theme_look` and `theme_store` check themselves against the same
+/// ones (`native/core/tests/theme_fixture.rs`).
 ///
-/// Recorded on macOS 27.2 by the Swift rules before they move to the core (step 3.4 of the
-/// Windows plan).
-/// `AGENT_WATCH_RECORD_FIXTURES=ThemeFixtureTests swift test --filter ThemeFixtureTests` writes
-/// them again.
+/// `AGENT_WATCH_RECORD_FIXTURES=ThemeFixtureTests swift test --filter ThemeFixtureTests` writes the
+/// files again.
 ///
 /// Every text a fixture holds that git or an editor might normalize — the NFC and NFD names, the
 /// odd whitespace — is written here as an escape. `JSONEncoder` writes it into the JSON as it is,
@@ -24,57 +24,34 @@ import XCTest
 final class ThemeFixtureTests: XCTestCase {
     private static let fixtures = FixtureFile.url("Themes")
 
+    /// What the app reads from each file and what each look decides is what was recorded.
     func testThemeFilesReadAndDecideWhatWasRecorded() throws {
         // The core is compared as on a Mac with glass: built with an older SDK, glass is drawn
         // frosted and the text decides for another background.
         XCTAssertTrue(WidgetMaterial.systemHasLiquidGlass, "record on a system and build that draw glass")
-        try swiftRules {
-            try compare(try FixtureFile.encoder().encode(Self.files.map(fileCase)), with: "files.json")
+        var read = 0
+        for file in Self.files {
+            guard let theme = try? ThemeStore.decode(Data(file.text.utf8)) else { continue }
+            read += 1
+            for (mode, look) in [("light", theme.light), ("dark", theme.dark)] {
+                // Without this, a look the core refused would be drawn as the built-in one.
+                XCTAssertNotNil(AgentWatchApp.LookDecisions.core(look, phases: [:]), "\(file.name) \(mode)")
+            }
         }
+        XCTAssertEqual(read, Self.readFiles)
+
+        try compare(try FixtureFile.encoder().encode(Self.files.map(fileCase)), with: "files.json")
     }
 
     func testTextOnABackgroundIsWhatWasRecorded() throws {
-        try swiftRules { try compare(try FixtureFile.encoder().encode(Self.backgrounds), with: "text.json") }
+        try compare(try FixtureFile.encoder().encode(Self.backgrounds), with: "text.json")
     }
 
     func testAFolderOffersWhatWasRecorded() throws {
-        try swiftRules {
-            try compare(try FixtureFile.encoder().encode(try Self.folders.map(folderCase)), with: "folders.json")
-        }
+        try compare(try FixtureFile.encoder().encode(try Self.folders.map(folderCase)), with: "folders.json")
     }
 
-    /// The app asks the core what a look decides (`LookDecisions`): it answers every look Swift
-    /// read as the Swift rules do, but where the two differ on purpose — a closed state, which
-    /// Swift answers grey and the core the built-in quiet colour, and the signed digits of one
-    /// dark look
-    /// (`native/core/tests/theme_fixture.rs`, `KNOWN`).
-    func testTheCoreDecidesEveryLookAsTheSwiftRules() throws {
-        var compared = 0
-        var known = (closed: 0, signed: 0)
-        for file in Self.files {
-            guard let theme = try? ThemeStore.decode(Data(file.text.utf8)) else { continue }
-            for (mode, look) in [("light", theme.light), ("dark", theme.dark)] {
-                compared += 1
-                // Without this, a look the core refused would be compared Swift with Swift.
-                XCTAssertNotNil(AgentWatchApp.LookDecisions.core(look, phases: [:]), "\(file.name) \(mode)")
-                for (place, swift) in try differencesFromTheSwiftRules(look, dark: mode == "dark", timing: theme.timing)
-                {
-                    if file.name == "signed-digits", mode == "dark" {
-                        known.signed += 1
-                    } else if Self.isClosedGrey(place, swift) {
-                        known.closed += 1
-                    } else {
-                        XCTFail("\(file.name) \(mode).\(place): Swift \(swift), the core another")
-                    }
-                }
-            }
-        }
-        XCTAssertEqual(compared, 2 * Self.readFiles)
-        XCTAssertGreaterThan(known.closed, 0, "the closed state no longer differs: take it off the list")
-        XCTAssertGreaterThan(known.signed, 0, "signed digits no longer differ: take them off the list")
-    }
-
-    /// What the theme editor writes into a look the core reads as Swift does: every setter's
+    /// What the theme editor writes into a look the core reads as it was meant: every setter's
     /// spelling is one the core knows.
     func testTheCoreReadsALookTheEditorChanged() throws {
         var look = WidgetTheme.standard.dark
@@ -86,88 +63,82 @@ final class ThemeFixtureTests: XCTestCase {
             for: .idle)
         look.setOwnAccent(NSColor(sRGB: "#FF0000"), for: .needsPerson)
         look.setColor(NSColor(srgbRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.5), for: .ink)
-        look.setBackground(NSColor(sRGB: "#E3EAF2"))
+        look.setBackground(NSColor(sRGB: "#224466"))
         look.widgetMaterial = .solid
         look.widgetOpacity = 0.3
         look.menuMotion = .lamp
         look.sphere.swayDegrees = 500
-        XCTAssertNotNil(AgentWatchApp.LookDecisions.core(look, phases: [:]))
-        for (place, swift) in try differencesFromTheSwiftRules(look, dark: true, timing: WidgetTheme.standard.timing)
-        where !Self.isClosedGrey(place, swift) {
-            XCTFail("\(place): Swift \(swift), the core another")
-        }
+
+        let decided = try XCTUnwrap(AgentWatchApp.LookDecisions.core(look, phases: [:]))
+        XCTAssertTrue(decided.followsLamps)
+        XCTAssertTrue(decided.dependsOnSessionPhases)
+        XCTAssertEqual(decided.source(.working), .lamp(.planning))
+        XCTAssertEqual(decided.source(.needsPerson), .mostSessions)
+        XCTAssertEqual(decided.source(.done), .mostSessions)
+        XCTAssertEqual(decided.source(.quiet), .mostSessions)
+        let done = style(decided.mark(.done))
+        XCTAssertEqual(done.motion, "gradient")
+        XCTAssertEqual(done.fadeTo, "#123456")
+        XCTAssertEqual(done.cycle, 3.5)
+        let idle = style(decided.lampScheme.style(for: .idle))
+        XCTAssertEqual(idle.color, "#ABCDEF")
+        XCTAssertEqual(idle.motion, "dim")
+        XCTAssertEqual(idle.cycle, LampStyle.animationCycleRange.upperBound)
+        XCTAssertEqual(hex(decided.ownAccent(.needsPerson)), "#FF0000")
+        XCTAssertEqual(hex(decided.color(.ink)), try XCTUnwrap(look.colors["ink"]))
+        XCTAssertNotEqual(hex(decided.color(.ink)), hex(WidgetTheme.standard.dark.color(.ink)))
+        XCTAssertEqual(decided.material, .solid)
+        XCTAssertEqual(Double(decided.opacity), 0.3)
+        XCTAssertEqual(hex(look.widgetBackground.color), "#224466")
+        XCTAssertEqual(decided.menuColors, .lamp)
+        XCTAssertEqual(decided.menuMotion, .lamp)
+        XCTAssertEqual(decided.sphere.swayDegrees, 90)
     }
 
-    /// The `.sortedKeys` order and the numbers as `JSONEncoder` writes them: what a core that
-    /// writes theme files has to produce, byte for byte.
+    /// The `.sortedKeys` order and the numbers as `JSONEncoder` writes them: what the core has to
+    /// produce, byte for byte.
     func testWrittenThemesAreWhatWasRecorded() throws {
         let custom = try ThemeStore.decode(Data(Self.customForWriting.utf8))
-        // Recorded from Swift only: a recording of the core's bytes would compare it with itself.
-        try compare(try ThemeStore.encodedBySwift(.standard), with: "written-standard.json")
-        try compare(try ThemeStore.encodedBySwift(custom), with: "written-custom.json")
+        try compare(try ThemeStore.encode(.standard), with: "written-standard.json")
+        try compare(try ThemeStore.encode(custom), with: "written-custom.json")
     }
 
-    /// A file the core writes is the file Swift writes, and Swift reads it back as the theme it
-    /// came from: what lets either side write the themes folder the other reads. Every theme
-    /// file Swift reads, and numbers and text the recorded themes do not hold.
-    func testTheCoreWritesTheFileSwiftWritesAndReads() throws {
+    /// A file the core writes, this app reads back as the theme it came from: what lets either
+    /// write the themes folder the other reads. Every theme file the app reads, and numbers and
+    /// text the recorded themes do not hold.
+    func testAThemeTheCoreWroteReadsBackAsItself() throws {
         var themes = [WidgetTheme.standard]
         for text in Self.files.map(\.text) + [Self.customForWriting, Self.edgesForWriting] {
             if let theme = try? ThemeStore.decode(Data(text.utf8)) { themes.append(theme) }
         }
         XCTAssertEqual(themes.count, 1 + Self.readFiles + 2)
         for theme in themes {
-            let written = try XCTUnwrap(ThemeStoreCore.file(of: theme), theme.name)
-            XCTAssertEqual(
-                String(decoding: written, as: UTF8.self),
-                String(decoding: try ThemeStore.encodedBySwift(theme), as: UTF8.self),
-                theme.name)
-            XCTAssertEqual(try ThemeStore.decode(written), theme, theme.name)
+            XCTAssertEqual(try ThemeStore.decode(try ThemeStore.encode(theme)), theme, theme.name)
         }
     }
 
-    private func swiftRules<Result>(_ body: () throws -> Result) rethrows -> Result {
-        try AgentWatchApp.LookDecisions.$usesSwiftRules.withValue(true, operation: body)
-    }
-
-    /// Every place what `look` decides through the core differs from the Swift rules, with what
-    /// Swift said there.
-    private func differencesFromTheSwiftRules(
-        _ look: WidgetTheme.Look, dark: Bool, timing: WidgetTheme.Timing
-    ) throws -> [(String, Any)] {
-        let swift = try swiftRules {
-            try FixtureFile.encoder().encode(decisions(look, dark: dark, timing: timing.clamped))
+    /// The spellings `written-*.json` do not hold, as `JSONEncoder` writes them: numbers either
+    /// side of where the exponent form begins, and the text it escapes or leaves alone.
+    func testTheCoreSpellsNumbersAndTextAsJSONEncoderDoes() throws {
+        let theme = try ThemeStore.decode(Data(Self.edgesForWriting.utf8))
+        let written = try ThemeStore.encode(theme)
+        let expected = [
+            "\"name\" : \"a\\/b \\\"q\\\" \\\\ \\t \\u0001 \u{7F} 🙂 \u{2028} e\u{0301}\"",
+            ##""\/" : "#000001""##, ##""\u0001" : "#000002""##, ##""🙂" : "#000003""##,
+            #""opacity" : -0"#, #""haloCycle" : 1e-05"#, #""swayDegrees" : 1e-07"#, #""swayCycle" : 0.0001"#,
+            #""swellSeconds" : 0.3333333333333333"#, #""swellScale" : 0.30000000000000004"#,
+            #""haloRadius" : 1e+16"#, #""haloOpacity" : 2e+16"#, #""haloBreathLow" : 1e+21"#,
+            #""haloBreathHigh" : 123456789.125"#,
+            #""opacity" : 9007199254740992"#, #""haloCycle" : 9.999999999999999e-05"#,
+            #""swayDegrees" : 0.00012"#, #""swayCycle" : -1.2345e-05"#, #""swellSeconds" : 1.5e-300"#,
+            #""swellScale" : -0.0001"#, #""haloRadius" : 1e+17"#, #""haloOpacity" : -2.5e-07"#,
+            #""haloBreathLow" : 0.001"#, #""haloBreathHigh" : 1e-100"#,
+        ]
+        for line in expected {
+            XCTAssertTrue(
+                [",\n", "\n"].contains { written.range(of: Data((line + $0).utf8)) != nil },
+                "\(line) in\n\(String(decoding: written, as: UTF8.self))")
         }
-        let core = try FixtureFile.encoder().encode(decisions(look, dark: dark, timing: timing.clamped))
-        var found: [(String, Any)] = []
-        Self.differences(
-            at: "", try JSONSerialization.jsonObject(with: swift), try JSONSerialization.jsonObject(with: core),
-            into: &found)
-        return found
-    }
-
-    private static func differences(at place: String, _ swift: Any, _ core: Any, into found: inout [(String, Any)]) {
-        func step(_ key: String) -> String { place.isEmpty ? key : "\(place).\(key)" }
-        switch (swift, core) {
-        case let (swift as [String: Any], core as [String: Any]):
-            for key in Set(swift.keys).union(core.keys) {
-                differences(at: step(key), swift[key] ?? NSNull(), core[key] ?? NSNull(), into: &found)
-            }
-        case let (swift as [Any], core as [Any]) where swift.count == core.count:
-            for (index, pair) in zip(swift, core).enumerated() {
-                differences(at: step(String(index)), pair.0, pair.1, into: &found)
-            }
-        case let (swift as NSObject, core as NSObject) where swift.isEqual(core):
-            break
-        default:
-            found.append((place, swift))
-        }
-    }
-
-    /// The closed state, which the Swift rules answer grey for and the core the built-in quiet
-    /// colour.
-    private static func isClosedGrey(_ place: String, _ swift: Any) -> Bool {
-        swift as? String == "#808080" && (place.hasSuffix(".closed") || place.hasSuffix(".sessionClosed.color"))
     }
 
     /// How many of `files` Swift reads rather than refuses.
@@ -178,7 +149,7 @@ final class ThemeFixtureTests: XCTestCase {
     private static let files: [(name: String, text: String)] = [
         ("empty", "{}"),
         ("name-only", #"{"name": "Mine"}"#),
-        ("standard-written", String(decoding: (try? ThemeStore.encodedBySwift(.standard)) ?? Data(), as: UTF8.self)),
+        ("standard-written", String(decoding: (try? ThemeStore.encode(.standard)) ?? Data(), as: UTF8.self)),
         (
             "lower-case-and-alpha",
             #"""
@@ -551,10 +522,6 @@ final class ThemeFixtureTests: XCTestCase {
     }
 
     // MARK: - Folders
-
-    // `folders.json` was recorded by Swift's own store rules, before the store asked the core;
-    // it is kept as their record. `ThemeStore` now asks the core, so recording it again records
-    // the core's answers and stops checking them against Swift's.
 
     private struct FolderCase: Encodable {
         let name: String

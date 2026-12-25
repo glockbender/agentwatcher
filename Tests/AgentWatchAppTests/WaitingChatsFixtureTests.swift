@@ -116,15 +116,13 @@ final class WaitingChatsFixtureTests: XCTestCase {
         "background", "копия", "session-4", "\u{3000}docs\u{3000}", "\u{00A0}web\u{00A0}", "\u{200B}web", "е\u{308}лка",
     ]
 
-    private func recording(swiftRules: Bool) throws -> Data {
+    private func recording() throws -> Data {
         let sessions = Self.sessions()
         let entries = Self.entries(sessions)
         let model = WaitingChatsModel(focus: { _ in .raised }, resetBeacon: { _ in })
-        let searched = WaitingChatsRules.$usesSwiftRules.withValue(swiftRules) {
-            model.update(sessions)
-            return Self.searches.map { search in
-                Search(search: search, ids: model.visibleRows(search: search, projectEntries: entries).map(\.id))
-            }
+        model.update(sessions)
+        let searched = Self.searches.map { search in
+            Search(search: search, ids: model.visibleRows(search: search, projectEntries: entries).map(\.id))
         }
         let recording = Recording(
             sessions: sessions,
@@ -142,14 +140,11 @@ final class WaitingChatsFixtureTests: XCTestCase {
         return try FixtureFile.encoder().encode(recording)
     }
 
-    /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
+    /// The app's own path, through the bridge, gives back what the core answers alone.
     func testTheListIsWhatWasRecorded() throws {
-        try FixtureFile.assertRecorded(
-            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
-            at: Self.fixture, of: Self.self)
+        try FixtureFile.assertRecorded(try recording(), at: Self.fixture, of: Self.self)
     }
 
-    /// The core answers itself, not through the fallback.
     func testTheCoreAnswersTheListAndASearch() throws {
         let sessions = Self.sessions()
         XCTAssertEqual(try XCTUnwrap(WaitingChatsCore.rows(of: sessions)).count, 9)

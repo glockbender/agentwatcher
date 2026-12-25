@@ -25,7 +25,7 @@ final class ToolingReportTests: XCTestCase {
     /// The row that offers another folder is not an integration and writes into nothing of an
     /// agent's; once a folder is added, that folder's own row names its file.
     func testEveryRowNamesTheFileItWrites() throws {
-        let rows = report().flatMap(\.rows).filter { $0.title != toolingOtherFoldersTitle }
+        let rows = report().flatMap(\.rows).filter { $0.title != "Other folders" }
 
         XCTAssertFalse(rows.isEmpty)
         for row in rows {
@@ -60,12 +60,12 @@ final class ToolingReportTests: XCTestCase {
     /// Installing over a broken installation repairs it, so the press says so rather than
     /// offering to install what is already there.
     func testThePressSaysWhatItWillDoRatherThanAlwaysSayingInstall() {
-        XCTAssertEqual(toolingHookActionTitle(state: .absent), "Install")
-        XCTAssertEqual(toolingHookActionTitle(state: .installed), "Remove")
-        XCTAssertEqual(toolingHookActionTitle(state: .unheard), "Remove")
-        XCTAssertNotEqual(toolingHookActionTitle(state: .incomplete(missing: ["Stop"])), "Install")
-        XCTAssertNotEqual(toolingHookActionTitle(state: .stale(senderPaths: ["/gone"])), "Install")
-        XCTAssertNil(toolingHookActionTitle(state: .unreadable))
+        XCTAssertEqual(ToolingRules.hookActionTitle(state: .absent), "Install")
+        XCTAssertEqual(ToolingRules.hookActionTitle(state: .installed), "Remove")
+        XCTAssertEqual(ToolingRules.hookActionTitle(state: .unheard), "Remove")
+        XCTAssertEqual(ToolingRules.hookActionTitle(state: .incomplete(missing: ["Stop"])), "Repair")
+        XCTAssertEqual(ToolingRules.hookActionTitle(state: .stale(senderPaths: ["/gone"])), "Point at this build")
+        XCTAssertNil(ToolingRules.hookActionTitle(state: .unreadable))
     }
 
     /// A listed folder gets a row of its own, named by the folder, with the press any hooks
@@ -79,7 +79,7 @@ final class ToolingReportTests: XCTestCase {
         let codex = try XCTUnwrap(sections.first { $0.title == "Codex" })
 
         XCTAssertEqual(
-            codex.rows.map(\.title), ["Hooks", "Hooks in /Users/someone/.codex-work", toolingOtherFoldersTitle])
+            codex.rows.map(\.title), ["Hooks", "Hooks in /Users/someone/.codex-work", "Other folders"])
         let row = codex.rows[1]
         XCTAssertEqual(row.details, ["Writes /Users/someone/.codex-work/hooks.json"])
         XCTAssertEqual(
@@ -93,7 +93,7 @@ final class ToolingReportTests: XCTestCase {
             "Codex approves hooks per folder, so the step says which Codex to start")
         for section in sections {
             XCTAssertEqual(
-                section.rows.first { $0.title == toolingOtherFoldersTitle }?.actions.map(\.press),
+                section.rows.first { $0.title == "Other folders" }?.actions.map(\.press),
                 [.addFolder(section.title == "Codex" ? .codex : .claude)])
         }
     }
@@ -107,7 +107,9 @@ final class ToolingReportTests: XCTestCase {
         let codex = try XCTUnwrap(report(folders: [gone]).first { $0.title == "Codex" })
         let row = codex.rows[1]
 
-        XCTAssertTrue(row.state.contains(toolingMissingFolderText), "the reason is on the row, not only on hover")
+        XCTAssertEqual(
+            row.state, "! The folder is not there. Check the path, or forget the folder.",
+            "the reason is on the row, not only on hover")
         XCTAssertEqual(row.actions.map(\.isEnabled), [false, true])
     }
 

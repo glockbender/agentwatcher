@@ -33,7 +33,7 @@ Rust 1.98.1, которым их запускает `task test`, и на Windows
   `acrossTheSocket`, а `label(forRawIdentifier:)` и повторное редактирование — записанную метку.
 - `Fixtures/Wire/requests.jsonl` — сообщения, которые пишет Rust. Декодер Swift читает каждую из
   пяти строк как `HookIngressRequest`, равный запросу, который тест собирает из тех же значений,
-  пропуская содержимое через редактирование на Swift. Последняя строка проходит
+  с уже отредактированным содержимым. Последняя строка проходит
   `isRevealExistingInstance`.
 - `Fixtures/Wire/readings.jsonl` — 40 запросов, записанных необычно, каждый с запросом, каким его
   читает Swift, или `null`, если он отвергается (замер: macOS 27.2). Строки написаны руками, их
@@ -85,10 +85,8 @@ Rust. Случаи Swift для нормализатора остались и �
 он не получил: вход, который зовут одни тесты, проверял бы мост, а не приложение. Случаи Swift,
 которые звали `SessionReducer` напрямую, удалены, а те, где он лишь готовил строку, строят её
 движком или руками. От `testAnotherEndingOrLossOfStateClearsTheLimit` на Swift осталась половина о
-файле памяти, под именем своего двойника в ядре (`…_in_what_is_remembered`). На Swift остались три помощника `SessionSnapshot`, которые нужны файлу памяти
-(`setAwaitedDialogs`, `clearAwaited`, `canTrackCodexQuestion`), и правило `ends` у `TranscriptFact`
-— копия `reducer::dialog_ends`; его зовёт `SessionHistory.RememberedWaitEvidence`, и оно уйдёт
-вместе с ним.
+файле памяти, под именем своего двойника в ядре (`…_in_what_is_remembered`). На Swift остались два помощника `SessionSnapshot`, `setAwaitedDialogs` и `clearAwaited`: ими тесты
+готовят строку.
 
 Порядок строк приложение тоже берёт у ядра: `SessionOrdering` и `SessionBlock.of` в
 `AgentWatchCoreBridge` — обёртки над `ordering` ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md),
@@ -111,8 +109,7 @@ Swift, ядро говорит, какие файлы — транскрипт �
 перечисляется до конца прежде вопроса, так что совпадение в начале папки стоит всего перечня:
 2049 файлов Claude в отладочной сборке — 77 мс против 101 мс у Swift (замер: macOS 27.2).
 `TranscriptLocator` на Swift остаётся у `AgentWatchLookup` и `DesktopSessionLink`: им пока ищут окно
-проектов и лимиты профилей Codex, и на него падает выпускная сборка, когда ядро отказало. Хук их
-больше не линкует, так что перенос в ядро ничем не заблокирован.
+проектов и лимиты профилей Codex. Хук их больше не линкует, так что перенос в ядро ничем не заблокирован.
 
 Ключи файла настроек — виджета, меню, значка, ресурсов и проверки обновлений — тоже ведёт ядро:
 `WidgetSettingsCore` говорит, что получает свежий файл, что значат значения и что пишет одно
@@ -146,13 +143,12 @@ Swift, ядро говорит, какие файлы — транскрипт �
 мост занимает 1,3–1,6 мс против 0,65 мс у Swift, при опросе в 12–18 мс; обе сборки debug
 (замер: macOS 27.2).
 
-На Swift остаются две копии кода из `capture`. `HookCaptureRedactor.redact` зовут только тесты, как
-образец для ядра; `HookCaptureRedactor.label(forRawIdentifier:)` — около десяти мест в
-`AgentWatchCore` и `AgentWatchLookup`, иные на каждую строку транскрипта. Отправитель Swift, ради
-которого их держали, удалён; перенос второй добавил бы мелкие частые вызовы — ADR-0032 называет это
-поводом пересмотреть решение. Поэтому их правила по-прежнему меняются на обеих сторонах.
+На Swift остаётся одна копия кода из `capture`: `HookCaptureRedactor.label(forRawIdentifier:)`. Её
+зовут около десяти мест в `AgentWatchCore` и `AgentWatchLookup`, иные на каждую строку транскрипта;
+перенос добавил бы мелкие частые вызовы — ADR-0032 называет это поводом пересмотреть решение.
+Поэтому это правило по-прежнему меняется на обеих сторонах.
 
-Третья копия — `HookIngressRequest.sanitized`: ею приложение ограничивает описание сессии, прочитанное
+Вторая копия — `HookIngressRequest.sanitized`: ею приложение ограничивает описание сессии, прочитанное
 из транскрипта. Описание из хука ограничивает уже ядро (`text::sanitized_description`), и обе
 стороны считают видимые символы: ядро — пакетом `unicode-segmentation` (решение владельца
 2026-12-08). Флаг, составной эмодзи и буква с отдельным знаком остаются целыми или уходят целиком,
@@ -307,9 +303,9 @@ Claude (`process`). Время приходит от вызывающего ка
 канонических путей учитывает регистр; так ли нужно, решает шаг 2.4 вместе с ключом раздела
 `repositories`.
 
-Перенесены 8 случаев `AgentFoldersTests` из 9 и все 8 случаев `TranscriptLocatorTests`.
-`testOnlyALabelShapedValueIsKept` уже был в `tests/event.rs` под именем
-`only_a_label_shaped_value_is_kept`. Не перенесён `testOneFolderSpelledTwoWaysHasOneLabel`: он
+Перенесены случаи `AgentFoldersTests` и все 8 случаев `TranscriptLocatorTests`; форму метки
+проверяет `only_a_label_shaped_value_is_kept` в `tests/event.rs`. Не перенесён
+`testOneFolderSpelledTwoWaysHasOneLabel`: он
 проверяет, что ссылка `/tmp` разрешается, а это делает вызывающий. В двух случаях — о корнях по
 умолчанию и о корне каждой папки — имена к папке присоединяет тест, а не ядро. Половина случая
 `testAFolderIsListedOnceAndOnlyWhenItIsAnAbsolutePath` об относительном пути и лишней `/` —
@@ -342,8 +338,8 @@ Claude (`process`). Время приходит от вызывающего ка
 ### Расход Claude
 
 Написаны чтение лимитов из `.claude.json` и из ответа на `get_usage`, сам запрос и правило, когда
-спрашивать (`claude_usage`). Файл читает и Claude Code запускает вызывающий. Перенесены все 22
-случая `ClaudeUsageSnapshotTests`; как Mac спрашивает ядро — [чтения](rust-core-reads.md).
+спрашивать (`claude_usage`). Файл читает и Claude Code запускает вызывающий. Перенесены все случаи
+`ClaudeUsageSnapshotTests`; как Mac спрашивает ядро — [чтения](rust-core-reads.md).
 
 Время сброса Swift читает так: вынимает из текста каждую точку с цифрами после неё и разбирает
 остаток тем же разборщиком, что и запись транскрипта без дроби. Rust делает то же через разбор
@@ -392,18 +388,30 @@ Claude (`process`). Время приходит от вызывающего ка
 
 ### Что осталось сделать на Mac
 
-Там, где приложение спрашивает ядро, парные случаи Swift больше не нужны: копия одна. Для правил,
-которые есть у обеих сторон, они нужны по-прежнему. Осталось:
+Там, где приложение спрашивает ядро, копия правила одна, и без ответа приложение не делает ничего
+([ADR-0071](adr/0071-swift-keeps-no-second-copy-of-the-cores-rules.md)). Для правил, которые есть у
+обеих сторон, парные случаи нужны по-прежнему. Осталось:
 
-- Шаг 4.5: релиз с отправителем на Rust; после него — копии `unanswered…` по решению владельца
-  2026-12-13 ([отправитель](rust-core-sender.md), [копии](rust-core-settings.md)). Там же, по
-  решению 2026-12-14: сканер процессов спрашивает правила агентов у ядра, а не у
-  `ClaudeProcessRules`; `ClosedTerminal.mayHangUp` сводится к `SupervisorRules.mayTerminate` с тестом.
+- По решению владельца 2026-12-14 сканер процессов спрашивает правила агентов у ядра, а не у
+  `ClaudeProcessRules`. Почти у каждого её правила есть двойник в `process/agent_rules`; у
+  `AgentWatchLookup` пока нет моста к ядру.
 - Правила, которые пока есть у обеих сторон:
+  - установка хуков в агентов: что записать, что убрать и как прочитать стоящее (`ToolingHooks`,
+    `ClaudeHookPlugin`, `ToolingInstallation`; в ядре `agent_install`). Некоторые записи стороны
+    читают по-разному ([файлы](rust-core-files.md));
+  - разбор файла правил защиты Git (`GitProtectionRules`, в ядре `git_rules`);
+  - терминал фоновой сессии (`BackgroundSessionAttach`, в ядре `background_session`), показание
+    Codex из хвоста транскрипта (`CodexProfileUsage.latest`, в ядре `codex_quota`), сравнение
+    версий и список изменений (`ReleaseVersion`, `Changelog.unseen`), какие сессии показывает
+    `Projects & Recent` (`ProjectSessionLookup.isCandidate`);
+  - колонка `×` у образцов и у строки, которую ядро не прочло (`RowDecisions.dismissColumn`), и
+    сроки молчания (`SessionFreshnessEvaluator`);
+  - имя треда Codex из `session_index.jsonl` (`CodexThreadIndex`, в ядре `session_description`),
+    скрытие запусков без окна (`HeadlessRuns`) и к какому состоянию относится фаза
+    (`SessionPhase.attention`; оба — в ядре `session`);
   - `TranscriptLocator` у `AgentWatchLookup` и `DesktopSessionLink`, запрос расхода Claude Code и
     разбор его ответа — в `AgentWatchLookup`, у которого нет моста к ядру;
-  - `HookCaptureRedactor` — метка идентификатора и `redact`, который зовут только тесты, —
-    `HookIngressRequest.sanitized` и `TranscriptFact.ends` (часть 3);
+  - метка идентификатора (`HookCaptureRedactor`) и `HookIngressRequest.sanitized` (часть 3);
   - фон темы, текст на нём и ячейки значка ([темы](rust-core-themes.md));
   - списки на выбор и часть слов настроек, `monitoringFaultSummary`, `ActivityIcon` и
     `ResourceFormat.memory` ([настройки](rust-core-settings.md)).

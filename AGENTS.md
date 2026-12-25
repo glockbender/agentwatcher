@@ -195,7 +195,9 @@ cases that open real windows on Windows are `#[ignore]`d. Run them by hand with
 - **Most rules live in the core alone, and Swift asks it; some still exist twice.** The plan lists
   those (`docs/rust-core-plan.md`, «Что осталось сделать на Mac»). Change both sides of such a rule
   and the plan in one commit, and write the case that pins it for `AgentWatchCoreTests` and for the
-  crate under the same name. A rule only the core has needs no Swift twin.
+  crate under the same name. A rule only the core has needs no Swift twin. Without the core's
+  answer the app does nothing or shows what it was given; never write the rule again in Swift as a
+  fallback (ADR-0071).
 - **A rule about what a row says is checked on recordings of real sessions too.**
   `Fixtures/Recorded` holds them and `native/windows-app/tests/recorded_sessions.rs` plays them on
   every system; `docs/recorded-sessions.md` says how to take a new one.

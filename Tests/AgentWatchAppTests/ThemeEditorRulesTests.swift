@@ -4,49 +4,49 @@ import XCTest
 
 @testable import AgentWatchApp
 
-/// The editor's rules come from the core; a core that does not answer leaves the words this app
-/// wrote before (`ThemeEditorRules.unanswered`). The two must say the same, so that a release
-/// build shows nothing different either way. The comparisons ask `ThemeEditorCore` itself, not
-/// the app's wrapper, which would take the fallback silently.
+/// The editor's rules come from the core, and their words have their cases in
+/// `native/core/tests/theme_editor.rs`. Here is that the core's answer reaches the editor: every
+/// value the app looks up is in it, and the notes, the opacity and a Timing number read as the
+/// pages show them.
 @MainActor
 final class ThemeEditorRulesTests: XCTestCase {
-    func testTheCoreSaysWhatTheEditorSaidWithAndWithoutGlass() throws {
-        for glass in [true, false] {
-            let core = try XCTUnwrap(ThemeEditorCore.vocabulary(systemHasLiquidGlass: glass))
-            let swift = ThemeEditorRules.unanswered(systemHasLiquidGlass: glass)
-            XCTAssertEqual(core.scopes, swift.scopes)
-            XCTAssertEqual(core.materials, swift.materials, "glass: \(glass)")
-            XCTAssertEqual(core.motions, swift.motions)
-            XCTAssertEqual(core.stateColourHelp, swift.stateColourHelp)
-            XCTAssertEqual(core.units, swift.units)
-            XCTAssertEqual(core, swift, "glass: \(glass)")
-        }
-        // Every value the app looks up is in the core's answer.
-        let core = try XCTUnwrap(ThemeEditorCore.vocabulary(systemHasLiquidGlass: true))
+    /// A name missing from the answer stops the app where it is looked up.
+    func testTheCoreNamesEveryValueTheEditorLooksUp() {
+        let core = ThemeEditorCore.vocabulary(systemHasLiquidGlass: true)
         XCTAssertEqual(Set(core.scopes.keys), Set(SettingsModel.ThemeScope.allCases.map(\.rawValue)))
         XCTAssertEqual(Set(core.materials.keys), Set(WidgetMaterial.allCases.map(\.rawValue)))
         XCTAssertEqual(Set(core.motions.keys), Set(SessionLampAppearance.Motion.allCases.map(\.rawValue)))
         XCTAssertEqual(Set(core.units.keys), Set(ThemeEditorRules.TimingUnit.allCases.map(\.rawValue)))
         XCTAssertEqual(
             Set(core.stateColourHelp.keys), Set(SessionPhase.allCases.map(\.rawValue) + ["own"]))
+        XCTAssertEqual(core.corners, ["right": "topRight", "left": "topLeft"])
     }
 
-    func testANoteSaysTheRefusalFirstThenTheUnreadableFilesThenWhatAThemeIs() throws {
-        let cases: [(String?, [String], String)] = [
-            ("That name is taken.", ["a.json: bad"], "Default"),
-            (nil, [], WidgetTheme.standard.name),
-            (nil, [], "Mine"),
-            (nil, ["a.json: bad", "b.json: worse"], "Mine"),
+    func testANoteSaysTheRefusalFirstThenTheUnreadableFilesThenWhatAThemeIs() {
+        let builtIn =
+            "Default is built in. The first change makes a copy of it, and the copy is used from then on."
+        let own =
+            "Every change is used and saved at once. A theme has a look for light and one for dark; "
+            + "“Light and Dark” changes both."
+        let holds = "A theme holds every colour and animation, the widget's panel included, for light and dark."
+        let cases: [(problem: String?, unreadable: [String], inUse: String, name: String, themes: String)] = [
+            ("That name is taken.", ["a.json: bad"], "Default", "That name is taken.", "That name is taken."),
+            (nil, [], WidgetTheme.standard.name, builtIn, holds),
+            (nil, [], "Mine", own, holds),
+            (
+                nil, ["a.json: bad", "b.json: worse"], "Mine", own,
+                "Some theme files could not be read: a.json: bad; b.json: worse"
+            ),
         ]
-        for (problem, unreadable, name) in cases {
-            XCTAssertEqual(
-                ThemeEditorCore.notes(problem: problem, unreadable: unreadable, inUseName: name),
-                ThemeEditorRules.unansweredNotes(problem: problem, unreadable: unreadable, inUseName: name),
-                "\(problem ?? "-") \(unreadable) \(name)")
+        for (problem, unreadable, inUse, name, themes) in cases {
+            let notes = ThemeEditorCore.notes(problem: problem, unreadable: unreadable, inUseName: inUse)
+            let label = "\(problem ?? "-") \(unreadable) \(inUse)"
+            XCTAssertEqual(notes?.name, name, label)
+            XCTAssertEqual(notes?.themes, themes, label)
         }
     }
 
-    func testTheOpacityHelpRoundsAsTheEditorDid() {
+    func testTheOpacityHelpIsAWholePercentage() {
         for step in 0...1000 {
             let opacity = Double(step) / 1000
             XCTAssertEqual(
@@ -54,10 +54,9 @@ final class ThemeEditorRulesTests: XCTestCase {
         }
     }
 
-    func testEveryTimingFieldIsShownAndWrittenAsBefore() {
-        // What the page wrote before the core said it: format, unit and whether the value is
-        // written whole.
-        func before<Group>(_ field: WidgetTheme.Timing.Field<Group>) -> (String, String, Bool) {
+    func testEveryTimingFieldIsShownAndWrittenInItsUnit() {
+        // Format, unit and whether the value is written whole.
+        func expected<Group>(_ field: WidgetTheme.Timing.Field<Group>) -> (String, String, Bool) {
             switch field.unit {
             case .seconds: ("%.1f", "s", false)
             case .fraction: ("%.2f", "", false)
@@ -67,7 +66,7 @@ final class ThemeEditorRulesTests: XCTestCase {
         func check<Group>(_ fields: [WidgetTheme.Timing.Field<Group>]) {
             for field in fields {
                 let unit = ThemeEditorRules.unit(of: field)
-                let (format, suffix, whole) = before(field)
+                let (format, suffix, whole) = expected(field)
                 XCTAssertEqual("%.\(unit.decimals)f", format, field.title)
                 XCTAssertEqual(unit.suffix, suffix, field.title)
                 XCTAssertEqual(unit.whole, whole, field.title)

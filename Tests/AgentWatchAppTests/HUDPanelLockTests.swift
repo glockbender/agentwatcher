@@ -78,7 +78,7 @@ final class HUDPanelLockTests: XCTestCase {
         controller.resetPosition()
 
         // Whole points, because that is what the window server rounds an origin to.
-        let centred = HUDPlacement.centeredOrigin(for: panel.frame.size, in: visibleFrame)
+        let centred = try XCTUnwrap(HUDPlacement.centeredOrigin(for: panel.frame.size, in: visibleFrame))
         XCTAssertEqual(panel.frame.midX, centred.x + panel.frame.width / 2, accuracy: 1)
         XCTAssertEqual(panel.frame.midY, centred.y + panel.frame.height / 2, accuracy: 1)
         XCTAssertEqual(

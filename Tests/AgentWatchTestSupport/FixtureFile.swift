@@ -62,18 +62,6 @@ public enum FixtureFile {
         assertSameBytes(bytes, recorded, message, file: file, line: line)
     }
 
-    /// Records what the Swift rules make, or checks that they and the core each make the recorded
-    /// text. `core` is not asked while recording: the fixture is Swift's, never the core's.
-    public static func assertRecorded(
-        swift: Data, core: () throws -> Data, at url: URL, of testCase: AnyClass,
-        swiftLabel: String = "the Swift rules", coreLabel: String = "the core",
-        file: StaticString = #filePath, line: UInt = #line
-    ) throws {
-        guard let recorded = try recordedBytes(swift, at: url, of: testCase) else { return }
-        assertSameBytes(swift, recorded, swiftLabel, file: file, line: line)
-        assertSameBytes(try core(), recorded, coreLabel, file: file, line: line)
-    }
-
     private static func assertSameBytes(
         _ bytes: Data, _ recorded: Data, _ message: String, file: StaticString, line: UInt
     ) {

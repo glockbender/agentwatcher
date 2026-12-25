@@ -1,5 +1,5 @@
-//! The cases of `ToolingIntegrationTests` and `SetupJourneyTests`, under the same names, then
-//! the cases this side has: the parts of installing that read and decide, not the disk.
+//! The cases of `ToolingIntegrationTests`, under the same names, then the cases this side has:
+//! the parts of installing that read and decide, not the disk.
 
 mod support;
 
@@ -495,7 +495,7 @@ fn only_a_whole_installation_offers_to_be_removed() {
     assert!(!InstallationState::Installed.wants_installing());
 }
 
-// MARK: - SetupJourneyTests
+// MARK: - The setup guide
 
 #[test]
 fn choose_back_and_choose_another_agent() {

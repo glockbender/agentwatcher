@@ -13,18 +13,17 @@ public enum MenuCore {
     }
 
     /// Each state's name where a person picks it, by the state.
-    public static func attentionNames() -> [SessionAttention: String]? {
-        RustCore.ask(Op(op: "attentionNames"), answering: [String: String].self).map { names in
-            Dictionary(
-                uniqueKeysWithValues: names.compactMap { key, name in
-                    SessionAttention(rawValue: key).map { ($0, name) }
-                })
-        }
+    public static func attentionNames() -> [SessionAttention: String] {
+        let names = RustCore.require(Op(op: "attentionNames"), answering: [String: String].self)
+        return Dictionary(
+            uniqueKeysWithValues: names.compactMap { key, name in
+                SessionAttention(rawValue: key).map { ($0, name) }
+            })
     }
 
     /// The title of the menu's widget line.
-    public static func widgetLineTitle(isWidgetVisible: Bool) -> String? {
-        RustCore.ask(WidgetLine(isWidgetVisible: isWidgetVisible), answering: String.self)
+    public static func widgetLineTitle(isWidgetVisible: Bool) -> String {
+        RustCore.require(WidgetLine(isWidgetVisible: isWidgetVisible), answering: String.self)
     }
 
     /// One session as the menu lists it.

@@ -40,7 +40,7 @@ final class SubagentDialogTests: XCTestCase {
 
         let answered = try engine.ingest(hook("PostToolUse", agentID: "reviewer-a", toolUseID: "a-bash"))
         XCTAssertEqual(answered.phase, .executing, "the call the dialog was about has run")
-        XCTAssertFalse(answered.isAwaitingAnswer)
+        XCTAssertTrue(answered.unansweredDialogs.isEmpty)
     }
 
     /// Two subagents asking at once, which Claude Code allows: measured on Claude Code 2.1.272,
@@ -108,7 +108,7 @@ final class SubagentDialogTests: XCTestCase {
         let resumed = try engine.ingest(hook("PreToolUse", agentID: "reviewer-a", toolUseID: "a-next", after: 5))
 
         XCTAssertEqual(resumed.phase, .executing, "the agent that was asked has gone on working")
-        XCTAssertFalse(resumed.isAwaitingAnswer)
+        XCTAssertTrue(resumed.unansweredDialogs.isEmpty)
     }
 
     /// The degraded path, and the same bug hiding on it. With no awaited call recorded, any
@@ -148,7 +148,7 @@ final class SubagentDialogTests: XCTestCase {
 
         let next = try engine.ingest(hook("PreToolUse", toolUseID: "main-next", after: 5))
         XCTAssertEqual(next.phase, .executing)
-        XCTAssertFalse(next.isAwaitingAnswer)
+        XCTAssertTrue(next.unansweredDialogs.isEmpty)
     }
 
     /// A dialog dismissed rather than answered leaves no ending for the call it was about.
@@ -164,7 +164,7 @@ final class SubagentDialogTests: XCTestCase {
         let stopped = try engine.ingest(hook("SubagentStop", agentID: "reviewer-a"))
 
         XCTAssertNotEqual(stopped.phase, .waitingForUser)
-        XCTAssertFalse(stopped.isAwaitingAnswer)
+        XCTAssertTrue(stopped.unansweredDialogs.isEmpty)
     }
 
     /// Claude Code reports its own question twice, the second time as a permission request that

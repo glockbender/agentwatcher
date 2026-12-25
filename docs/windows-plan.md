@@ -87,7 +87,7 @@
 | Счётчики фоновой работы в строке | есть | тесты ядра `event_engine`, `widget_row_parts`; `settings-check.ps1`, `Rows` | `BackgroundWorkTests`, `BackgroundWorkRowTests` |
 | Фоновая сессия `/bg`: одна строка, её терминал | есть: `src/background.rs` ([возврат к сессии](session-focus-windows.md)) | тесты ядра `fork`, `background_row`, `background_session`; тесты `windows-app` `background_sessions`; `check.ps1`; с настоящим `claude --bg` — руками | `SessionForkTests`, `BackgroundSessionRowTests`, `SessionSupervisorTests`, `BackgroundSessionAttachTests`; с настоящим `/bg` — руками |
 | Предупреждение о нечитаемом транскрипте | есть | тесты ядра `widget_card`; тесты `src/rows.rs`; в окне — руками | `TranscriptFactIngestionTests`, `SessionSupervisorTests`, `HUDRowLayoutTests` |
-| Пустой виджет с подсказкой подключить агента | есть | `check.ps1`; `settings-check.ps1`, мастер `Tooling` | `ToolingSetupTests`, `SetupJourneyTests` |
+| Пустой виджет с подсказкой подключить агента | есть | `check.ps1`; `settings-check.ps1`, мастер `Tooling` | `ToolingSetupTests`; шаги мастера — тесты ядра `agent_install` |
 | Выбор порядка и вида строк | есть, страницы `Order` и `Rows` | тесты ядра `ordering`, `widget_row`; `settings-check.ps1` | `WidgetOrderTests`, `SessionOrderingTests`, `RowLayout*Tests`; страницы `Order` и `Rows` — руками |
 | Повторное открытие приложения | вторая копия показывает виджет, а не `Projects & Recent`, как на macOS ([ADR-0047](adr/0047-a-second-windows-copy-wakes-the-first-and-exits.md)) | `check.ps1`, вторая копия | руками |
 | Журнал событий для отладки | есть | тесты `windows-app` `event_log_file`; `settings-check.ps1` | `EventDebugLogTests` |

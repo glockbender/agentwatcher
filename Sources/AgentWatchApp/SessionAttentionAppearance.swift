@@ -10,7 +10,7 @@ import AppKit
 ///
 /// No `default` in any switch: a state added to `SessionAttention` does not compile until it
 /// has a mark, and then every surface shows it. Its words are the core's: one the core does not
-/// name stops the debug build and shows its name in the code.
+/// name shows its name in the code.
 extension SessionAttention {
     var symbolName: String {
         switch self {
@@ -35,5 +35,5 @@ extension SessionAttention {
         Self.names[self] ?? rawValue
     }
 
-    private static let names = MenuCore.attentionNames() ?? [:]
+    private static let names = MenuCore.attentionNames()
 }

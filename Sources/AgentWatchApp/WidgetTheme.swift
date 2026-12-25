@@ -205,21 +205,6 @@ struct WidgetTheme: Codable, Equatable {
         static let swellScaleRange: ClosedRange<Double> = 1...1.3
         static let haloRadiusRange: ClosedRange<Double> = 0.5...6
         static let fractionRange: ClosedRange<Double> = 0...1
-
-        /// Every number held inside the range the editor offers, whatever a file says.
-        var clamped: Sphere {
-            var sphere = self
-            sphere.haloCycle = haloCycle.clamped(to: Self.haloCycleRange, or: Sphere().haloCycle)
-            sphere.swayDegrees = swayDegrees.clamped(to: Self.swayDegreesRange, or: Sphere().swayDegrees)
-            sphere.swayCycle = swayCycle.clamped(to: Self.swayCycleRange, or: Sphere().swayCycle)
-            sphere.swellSeconds = swellSeconds.clamped(to: Self.swellSecondsRange, or: Sphere().swellSeconds)
-            sphere.swellScale = swellScale.clamped(to: Self.swellScaleRange, or: Sphere().swellScale)
-            sphere.haloRadius = haloRadius.clamped(to: Self.haloRadiusRange, or: Sphere().haloRadius)
-            sphere.haloOpacity = haloOpacity.clamped(to: Self.fractionRange, or: Sphere().haloOpacity)
-            sphere.haloBreathLow = haloBreathLow.clamped(to: Self.fractionRange, or: Sphere().haloBreathLow)
-            sphere.haloBreathHigh = haloBreathHigh.clamped(to: Self.fractionRange, or: Sphere().haloBreathHigh)
-            return sphere
-        }
     }
 
     static let defaultOpacity: Double = 0.82
@@ -338,18 +323,6 @@ extension SessionAttention {
     var phases: [SessionPhase] {
         SessionPhase.allCases.filter { $0.attention == self }
     }
-
-    /// The lamp that stands for the state when it is told to take one: the phase a session in
-    /// that state is most often in.
-    var leadPhase: SessionPhase? {
-        switch self {
-        case .needsPerson: .waitingForUser
-        case .working: .executing
-        case .done: .completed
-        case .quiet: .idle
-        case .closed: nil
-        }
-    }
 }
 
 /// What a look decides is the core's (`LookDecisions`); what it stores, and how the editor
@@ -406,10 +379,6 @@ extension WidgetTheme.Look {
     /// takes its lead phase — it shows nowhere then, but its colour in the editor has to be one.
     func lamp(for attention: SessionAttention, phases: [SessionPhase: Int]) -> SessionPhase? {
         decisions(phases).lampFor[attention]
-    }
-
-    mutating func setLamp(_ phase: SessionPhase?, for attention: SessionAttention) {
-        setColourSource(phase.map { .lamp($0) } ?? .own, for: attention)
     }
 
     /// Whether every state shown in the menu bar takes a lamp's colour, and the menu's lines

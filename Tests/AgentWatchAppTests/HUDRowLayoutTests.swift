@@ -119,7 +119,7 @@ final class HUDRowLayoutTests: XCTestCase {
 
         let text = hoverCardText(for: faulted, now: now, layout: .standard)
 
-        XCTAssertTrue(text.contains(monitoringFaultText(for: .transcriptNotFound)))
+        XCTAssertTrue(text.contains("No transcript found for this session"))
         XCTAssertFalse(text.contains("transcriptNotFound"), "words, not the name of a symbol")
     }
 
@@ -216,12 +216,12 @@ final class HUDRowLayoutTests: XCTestCase {
     /// something is wrong have to name what, not just that.
     func testTheToolingPageSaysWhichStateEachIntegrationIsIn() {
         let titles = [
-            toolingHookStateText(state: .absent),
-            toolingHookStateText(state: .installed),
-            toolingHookStateText(state: .unheard),
-            toolingHookStateText(state: .incomplete(missing: ["Stop"])),
-            toolingHookStateText(state: .stale(senderPaths: ["/gone/AgentWatchSend"])),
-            toolingHookStateText(state: .unreadable),
+            ToolingRules.hookStateText(.absent),
+            ToolingRules.hookStateText(.installed),
+            ToolingRules.hookStateText(.unheard),
+            ToolingRules.hookStateText(.incomplete(missing: ["Stop"])),
+            ToolingRules.hookStateText(.stale(senderPaths: ["/gone/AgentWatchSend"])),
+            ToolingRules.hookStateText(.unreadable),
         ]
 
         XCTAssertEqual(Set(titles).count, 6, "six states, six answers")
@@ -246,35 +246,35 @@ final class HUDRowLayoutTests: XCTestCase {
     /// nothing and would sit empty with no explanation; with one, it never mentions the rest,
     /// because choosing only Claude on a machine that also has Codex is a decision.
     func testTheWidgetSpeaksUpOnlyWhenNothingCanReportToItAtAll() {
-        XCTAssertNotNil(toolingComplaint(states: [.absent, .absent]))
+        XCTAssertNotNil(ToolingRules.complaint(states: [.absent, .absent]))
         XCTAssertNil(
-            toolingComplaint(states: [.installed, .absent]),
+            ToolingRules.complaint(states: [.installed, .absent]),
             "one integration is enough, and the others are nobody's business"
         )
-        XCTAssertNil(toolingComplaint(states: [.incomplete(missing: ["Stop"]), .absent]))
+        XCTAssertNil(ToolingRules.complaint(states: [.incomplete(missing: ["Stop"]), .absent]))
         XCTAssertNil(
-            toolingComplaint(states: [.installed, .unheard]),
+            ToolingRules.complaint(states: [.installed, .unheard]),
             "one agent that has reported is enough; what the other has not done is its own business"
         )
 
         // Installed everywhere and heard from nowhere. The widget is empty and the advice it
         // used to give — install the hooks — is the one thing that would not help, because
         // they are installed. Codex is the common way in: the records sit there untrusted.
-        let unheard = try? XCTUnwrap(toolingComplaint(states: [.unheard, .unheard]))
-        XCTAssertNotEqual(unheard, toolingComplaint(states: [.absent, .absent]))
-        XCTAssertNotNil(toolingComplaint(states: [.unheard, .absent]))
+        let unheard = try? XCTUnwrap(ToolingRules.complaint(states: [.unheard, .unheard]))
+        XCTAssertNotEqual(unheard, ToolingRules.complaint(states: [.absent, .absent]))
+        XCTAssertNotNil(ToolingRules.complaint(states: [.unheard, .absent]))
 
         // The exception, and it is a fact rather than a nag: entries that cannot run.
-        let stale = try? XCTUnwrap(toolingComplaint(states: [.stale(senderPaths: ["/gone"]), .absent]))
-        XCTAssertNotEqual(stale, toolingComplaint(states: [.absent, .absent]))
+        let stale = try? XCTUnwrap(ToolingRules.complaint(states: [.stale(senderPaths: ["/gone"]), .absent]))
+        XCTAssertNotEqual(stale, ToolingRules.complaint(states: [.absent, .absent]))
 
         // A file nobody can read comes ahead of both, because it is the one the app cannot
         // repair: the others end in a press, this one ends in a person opening a file.
-        let unreadable = try? XCTUnwrap(toolingComplaint(states: [.unreadable, .absent]))
+        let unreadable = try? XCTUnwrap(ToolingRules.complaint(states: [.unreadable, .absent]))
         XCTAssertNotEqual(unreadable, stale)
-        XCTAssertNotEqual(unreadable, toolingComplaint(states: [.absent, .absent]))
+        XCTAssertNotEqual(unreadable, ToolingRules.complaint(states: [.absent, .absent]))
         XCTAssertNotNil(
-            toolingComplaint(states: [.unreadable, .stale(senderPaths: ["/gone"])]),
+            ToolingRules.complaint(states: [.unreadable, .stale(senderPaths: ["/gone"])]),
             "neither of these can report anything, so the widget still has nothing to show"
         )
     }

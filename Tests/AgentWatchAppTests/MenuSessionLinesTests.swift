@@ -65,7 +65,7 @@ final class MenuSessionLinesTests: XCTestCase {
 
         XCTAssertEqual(
             lines.map(\.title),
-            ["Port the probe", "\(noNameYet) in agent-watch", noNameYet]
+            ["Port the probe", "[still no name] in agent-watch", "[still no name]"]
         )
         XCTAssertEqual(lines.map(\.isEnabled), [true, true, true])
     }

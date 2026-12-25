@@ -11,12 +11,9 @@ import XCTest
 /// bringing back a file somebody deleted. The Rust core's `event_log` checks itself against these
 /// files (`native/core/tests/event_log_fixture.rs`).
 ///
-/// Recorded on macOS 27.2 by `HookIngressController` and `EventDebugLog` on a real file, with the
-/// app's own rules (`EventLogRules.Swift`) — the rules the log had before it moved to the core in
-/// step 3.6 of the Windows plan. Each test checks both: the app's rules, and the core as the app
-/// asks it through the bridge.
-/// `AGENT_WATCH_RECORD_FIXTURES=EventLogFixtureTests swift test --filter
-/// EventLogFixtureTests` writes them again from the app's rules.
+/// Recorded on macOS 27.2 by `HookIngressController` and `EventDebugLog` on a real file.
+/// `AGENT_WATCH_RECORD_FIXTURES=EventLogFixtureTests swift test --filter EventLogFixtureTests`
+/// writes them again.
 @MainActor
 final class EventLogFixtureTests: XCTestCase {
     private static let fixtures = FixtureFile.url("EventLog")
@@ -34,25 +31,21 @@ final class EventLogFixtureTests: XCTestCase {
         try check("stamped.json") { try FixtureFile.encoder().encode(Self.stamped) }
     }
 
-    /// The fixtures' comparison of the core passes on the app's rules too, should the core
-    /// refuse in a build without the debug stop; this asks the core alone.
+    /// A few answers written out, so that a file recorded again cannot carry a changed rule alone.
     func testTheCoreAnswersEachQuestionItself() throws {
         let event = EventEnvelope(
             source: .claude, sessionID: "id_one", activityID: "", observedAt: .now, kind: .activityStarted,
             activityKind: .shell, agentID: "agent_a")
-        XCTAssertEqual(EventLogRules.Core.line(for: event), "Claude · id_one · activityStarted shell ·  · from agent_a")
-        XCTAssertEqual(EventLogRules.Core.entry(time: "09:41:05", message: "a\nb"), "09:41:05  a b")
-        XCTAssertEqual(EventLogRules.Core.bounded(["x\ry", ""]), ["x y", ""])
+        XCTAssertEqual(EventLogRules.line(for: event), "Claude · id_one · activityStarted shell ·  · from agent_a")
+        XCTAssertEqual(EventLogRules.entry(time: "09:41:05", message: "a\nb"), "09:41:05  a b")
+        XCTAssertEqual(EventLogRules.bounded(["x\ry", ""]), ["x y", ""])
         for (tail, cut, entries, rewrite) in [
             ("", true, [String](), true), ("no line feed", true, [], true), ("", false, [], false),
             ("half\none\n", true, ["one"], true), ("one\ntwo", false, ["one", "two"], false),
         ] {
-            let stored = try XCTUnwrap(EventLogRules.Core.stored(tail: Data(tail.utf8), cut: cut))
+            let stored = try XCTUnwrap(EventLogRules.stored(tail: Data(tail.utf8), cut: cut))
             XCTAssertEqual(stored.entries, entries, tail)
             XCTAssertEqual(stored.needsRewrite, rewrite, tail)
-            let swift = EventLogRules.Swift.stored(tail: Data(tail.utf8), cut: cut)
-            XCTAssertEqual(swift.entries, entries, tail)
-            XCTAssertEqual(swift.needsRewrite, rewrite, tail)
         }
     }
 
@@ -69,7 +62,7 @@ final class EventLogFixtureTests: XCTestCase {
         let activityKind: String?
         let activityID: String?
         let agentID: String?
-        let line: String
+        let line: String?
     }
 
     /// Every kind of event, every kind of activity, and each optional part alone and together.
@@ -148,7 +141,7 @@ final class EventLogFixtureTests: XCTestCase {
     private struct Stamped: Encodable {
         let time: String
         let message: String
-        let entry: String
+        let entry: String?
     }
 
     /// A message stamped as the log stamps it: the time, two spaces, the message bounded, and
@@ -408,12 +401,9 @@ final class EventLogFixtureTests: XCTestCase {
 
     // MARK: -
 
-    /// Records `name` from the app's rules, or compares it with what the app's rules and the core
-    /// each make now.
+    /// Records `name`, or compares it with what the log makes now.
     private func check(_ name: String, _ make: () throws -> Data) throws {
         try FixtureFile.assertRecorded(
-            swift: try EventLogRules.$usesSwiftRules.withValue(true) { try make() }, core: make,
-            at: Self.fixtures.appendingPathComponent(name), of: Self.self,
-            swiftLabel: "\(name), the app's rules", coreLabel: "\(name), the core")
+            try make(), at: Self.fixtures.appendingPathComponent(name), of: Self.self, name)
     }
 }

@@ -136,45 +136,6 @@ final class ClaudeUsageSnapshotTests: XCTestCase {
         XCTAssertEqual(ClaudeUsageSnapshot.reply(in: line, requestID: "r-1", now: fetchedAt), .unrecognised)
     }
 
-    // MARK: - When to ask
-
-    private let start = Date(timeIntervalSince1970: 1_800_000_000)
-
-    func testAsksWhenClaudeWorksAndNothingRecentIsKnown() {
-        XCTAssertTrue(
-            ClaudeUsageProbePolicy().shouldProbe(now: start, knownLimitsObservedAt: nil, claudeIsWorking: true))
-    }
-
-    func testNeverAsksWhileNoClaudeSessionWorks() {
-        XCTAssertFalse(
-            ClaudeUsageProbePolicy().shouldProbe(now: start, knownLimitsObservedAt: nil, claudeIsWorking: false))
-    }
-
-    func testDoesNotAskWhileWhatIsKnownIsRecent() {
-        let known = start.addingTimeInterval(-ClaudeUsageProbePolicy.interval + 1)
-        XCTAssertFalse(
-            ClaudeUsageProbePolicy().shouldProbe(now: start, knownLimitsObservedAt: known, claudeIsWorking: true))
-    }
-
-    /// A run that failed is an attempt too: the next tick, fifteen seconds later, must not
-    /// start another.
-    func testAnAttemptHoldsTheNextOneForTheWholeInterval() {
-        var policy = ClaudeUsageProbePolicy()
-        policy.recordAttempt(at: start)
-
-        let justBefore = start.addingTimeInterval(ClaudeUsageProbePolicy.interval - 1)
-        XCTAssertFalse(policy.shouldProbe(now: justBefore, knownLimitsObservedAt: nil, claudeIsWorking: true))
-        let after = start.addingTimeInterval(ClaudeUsageProbePolicy.interval)
-        XCTAssertTrue(policy.shouldProbe(now: after, knownLimitsObservedAt: nil, claudeIsWorking: true))
-    }
-
-    func testAStoppedPolicyNeverAsksAgain() {
-        var policy = ClaudeUsageProbePolicy()
-        policy.stop()
-        let muchLater = start.addingTimeInterval(24 * 60 * 60)
-        XCTAssertFalse(policy.shouldProbe(now: muchLater, knownLimitsObservedAt: nil, claudeIsWorking: true))
-    }
-
     // MARK: - Fixtures
 
     private func configFile(

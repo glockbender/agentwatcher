@@ -1,4 +1,5 @@
-/// Navigation only. Installation and delivery remain facts supplied by their owners.
+/// Where the setup guide stands; how it moves is the core's rule (`SetupJourney` in
+/// `agent_install`). Navigation only: installation and delivery remain facts supplied by their owners.
 public struct SetupJourney: Equatable, Sendable {
     public enum Step: Int, CaseIterable, Sendable {
         case choose, connect, verify, ready
@@ -13,28 +14,5 @@ public struct SetupJourney: Equatable, Sendable {
     public init(step: Step, source: AgentSource?) {
         self.step = step
         self.source = source
-    }
-
-    public mutating func choose(_ source: AgentSource) {
-        self.source = source
-        step = .connect
-    }
-
-    public mutating func continueToVerification(hooks: ToolingInstallationState) {
-        guard source != nil, step == .connect, hooks == .installed || hooks == .unheard else { return }
-        step = .verify
-    }
-
-    public mutating func observe(hooks: ToolingInstallationState, receivedEvent: Bool) {
-        guard step == .verify || step == .ready else { return }
-        step = hooks == .installed && receivedEvent ? .ready : .verify
-    }
-
-    public mutating func back() {
-        switch step {
-        case .choose: break
-        case .connect: step = .choose
-        case .verify, .ready: step = .connect
-        }
     }
 }

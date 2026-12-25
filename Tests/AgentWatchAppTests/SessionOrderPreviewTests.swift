@@ -40,7 +40,7 @@ final class SessionOrderPreviewTests: XCTestCase {
         var demo = SessionOrderDemo()
         var ordering = SessionOrdering()
 
-        for _ in 0..<SessionOrderDemo.script.count {
+        for _ in 0..<8 {
             let expected = ordering.order(
                 demo.sessions, mode: .attention, blocks: SessionBlock.defaultOrder, now: demo.now
             ).map(\.id)

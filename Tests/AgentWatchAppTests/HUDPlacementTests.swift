@@ -60,23 +60,21 @@ final class HUDPlacementTests: XCTestCase {
     /// The saved place is the lower-left corner: with more rows than it was left with, the widget
     /// opens with that corner under its screen, and still belongs to that screen.
     func testAWidgetThatGrewPastTheBottomStaysOnItsScreen() {
-        for usesSwiftRules in [false, true] {
-            let origin = WindowRules.$usesSwiftRules.withValue(usesSwiftRules) {
-                HUDPlacement.origin(
-                    savedOrigin: NSPoint(x: 1_800, y: -300),
-                    size: NSSize(width: 360, height: 700),
-                    visibleFrames: [primaryScreen, secondaryScreen],
-                    primaryVisibleFrame: primaryScreen,
-                    margin: margin)
-            }
-            XCTAssertEqual(origin, NSPoint(x: 1_800, y: 16), "Swift's own rules: \(usesSwiftRules)")
-        }
+        let origin = HUDPlacement.origin(
+            savedOrigin: NSPoint(x: 1_800, y: -300),
+            size: NSSize(width: 360, height: 700),
+            visibleFrames: [primaryScreen, secondaryScreen],
+            primaryVisibleFrame: primaryScreen,
+            margin: margin
+        )
+
+        XCTAssertEqual(origin, NSPoint(x: 1_800, y: 16))
     }
 
     /// A reset is about finding the widget again, so it goes to the middle rather than back
     /// to the corner a first launch uses.
-    func testTheResetPositionIsTheMiddleOfTheScreen() {
-        let origin = HUDPlacement.centeredOrigin(for: widgetSize, in: primaryScreen)
+    func testTheResetPositionIsTheMiddleOfTheScreen() throws {
+        let origin = try XCTUnwrap(HUDPlacement.centeredOrigin(for: widgetSize, in: primaryScreen))
 
         XCTAssertEqual(origin, NSPoint(x: 540, y: 370))
         XCTAssertEqual(origin.x + widgetSize.width / 2, primaryScreen.midX)

@@ -2,7 +2,7 @@ import AgentWatchCore
 import Foundation
 
 /// The Projects & Recent window, asked of the core (`project_catalog`). Each answer is `nil`
-/// when the core refused, and the caller then keeps its own rules.
+/// when the core refused.
 public enum CatalogCore {
     /// A chat the window can list, with its working copy when the window found one.
     public struct Entry: Encodable {

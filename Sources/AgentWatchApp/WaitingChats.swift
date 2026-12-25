@@ -10,15 +10,6 @@ final class WaitingChatsModel: ObservableObject {
         let detail: String
         let canResetBeacon: Bool
 
-        init(_ session: SessionSnapshot) {
-            id = session.id
-            title = session.title ?? session.projectName ?? "Chat \(session.id.suffix(8))"
-            let agent = session.source == .codex ? "Codex" : "Claude"
-            detail = [agent, session.projectName == title ? nil : session.projectName, session.gitBranch]
-                .compactMap { $0 }.joined(separator: " · ")
-            canResetBeacon = session.source == .codex && session.pendingCodexQuestions?.isEmpty == false
-        }
-
         init(_ row: WaitingChatsCore.Row) {
             id = row.id
             title = row.title
@@ -41,7 +32,7 @@ final class WaitingChatsModel: ObservableObject {
     }
 
     func update(_ sessions: [SessionSnapshot]) {
-        let waiting = WaitingChatsRules.rows(of: sessions)
+        guard let waiting = WaitingChatsRules.rows(of: sessions) else { return }
         let ids = Set(waiting.map(\.id))
         self.sessions = sessions.filter { ids.contains($0.id) }
         guard waiting != rows else { return }

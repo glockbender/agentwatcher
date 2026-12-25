@@ -200,12 +200,14 @@ final class WidgetEdgeHighlightView: NSView {
             return
         }
         let pointer = NSEvent.mouseLocation
-        let frame = Self.resizedFrame(
-            from: drag.initialFrame,
-            edge: drag.edge,
-            delta: NSPoint(x: pointer.x - drag.initialPointer.x, y: pointer.y - drag.initialPointer.y),
-            minimum: window.minSize
-        )
+        guard
+            let frame = Self.resizedFrame(
+                from: drag.initialFrame,
+                edge: drag.edge,
+                delta: NSPoint(x: pointer.x - drag.initialPointer.x, y: pointer.y - drag.initialPointer.y),
+                minimum: window.minSize
+            )
+        else { return }
         window.setFrame(frame, display: true)
     }
 
@@ -224,36 +226,10 @@ final class WidgetEdgeHighlightView: NSView {
     /// `dy` that has to *lower* the origin and *raise* the height. The minimum is applied per
     /// axis by holding the opposite edge still, which is what stops a window from walking
     /// across the screen once it can shrink no further.
-    static func resizedFrame(from initial: NSRect, edge: Edge, delta: NSPoint, minimum: NSSize) -> NSRect {
-        if !WindowRules.usesSwiftRules,
-            let frame = WindowCore.resizedFrame(from: initial, edge: edge.name, delta: delta, minimum: minimum)
-        {
-            return frame
-        }
-        return swiftResizedFrame(from: initial, edge: edge, delta: delta, minimum: minimum)
-    }
-
-    static func swiftResizedFrame(from initial: NSRect, edge: Edge, delta: NSPoint, minimum: NSSize) -> NSRect {
-        var frame = initial
-        switch edge {
-        case .left, .topLeft, .bottomLeft:
-            frame.size.width = max(minimum.width, initial.width - delta.x)
-            frame.origin.x = initial.maxX - frame.width
-        case .right, .topRight, .bottomRight:
-            frame.size.width = max(minimum.width, initial.width + delta.x)
-        case .top, .bottom:
-            break
-        }
-        switch edge {
-        case .bottom, .bottomLeft, .bottomRight:
-            frame.size.height = max(minimum.height, initial.height - delta.y)
-            frame.origin.y = initial.maxY - frame.height
-        case .top, .topLeft, .topRight:
-            frame.size.height = max(minimum.height, initial.height + delta.y)
-        case .left, .right:
-            break
-        }
-        return frame
+    ///
+    /// `nil` when the core gave no answer, and the window stays as it is.
+    static func resizedFrame(from initial: NSRect, edge: Edge, delta: NSPoint, minimum: NSSize) -> NSRect? {
+        WindowCore.resizedFrame(from: initial, edge: edge.name, delta: delta, minimum: minimum)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -297,47 +273,7 @@ final class WidgetEdgeHighlightView: NSView {
         thickness: CGFloat = bandDepth,
         cornerRun: CGFloat = cornerRun
     ) -> [NSRect] {
-        if !WindowRules.usesSwiftRules,
-            let rects = WindowCore.highlightRects(for: edge.name, in: bounds, depth: thickness, cornerRun: cornerRun)
-        {
-            return rects
-        }
-        return swiftHighlightRects(for: edge, in: bounds, thickness: thickness, cornerRun: cornerRun)
-    }
-
-    static func swiftHighlightRects(
-        for edge: Edge, in bounds: NSRect, thickness: CGFloat, cornerRun: CGFloat
-    ) -> [NSRect] {
-        let run = min(cornerRun, min(bounds.width, bounds.height))
-        let left = NSRect(x: bounds.minX, y: bounds.minY, width: thickness, height: bounds.height)
-        let right = NSRect(x: bounds.maxX - thickness, y: bounds.minY, width: thickness, height: bounds.height)
-        let bottom = NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: thickness)
-        let top = NSRect(x: bounds.minX, y: bounds.maxY - thickness, width: bounds.width, height: thickness)
-
-        func stub(_ side: NSRect, alongX: Bool, fromStart: Bool) -> NSRect {
-            if alongX {
-                return NSRect(
-                    x: fromStart ? side.minX : side.maxX - run, y: side.minY, width: run, height: side.height)
-            }
-            return NSRect(
-                x: side.minX, y: fromStart ? side.minY : side.maxY - run, width: side.width, height: run)
-        }
-
-        // Unflipped coordinates: `y == 0` is the bottom of the widget.
-        return switch edge {
-        case .left: [left]
-        case .right: [right]
-        case .bottom: [bottom]
-        case .top: [top]
-        case .bottomLeft:
-            [stub(left, alongX: false, fromStart: true), stub(bottom, alongX: true, fromStart: true)]
-        case .bottomRight:
-            [stub(right, alongX: false, fromStart: true), stub(bottom, alongX: true, fromStart: false)]
-        case .topLeft:
-            [stub(left, alongX: false, fromStart: false), stub(top, alongX: true, fromStart: true)]
-        case .topRight:
-            [stub(right, alongX: false, fromStart: false), stub(top, alongX: true, fromStart: false)]
-        }
+        WindowCore.highlightRects(for: edge.name, in: bounds, depth: thickness, cornerRun: cornerRun) ?? []
     }
 
     struct EdgeZone: Equatable {
@@ -355,10 +291,7 @@ final class WidgetEdgeHighlightView: NSView {
 
     /// Which strip a point falls in, or `nil` for the middle of the widget.
     static func zone(at point: NSPoint, in bounds: NSRect) -> EdgeZone? {
-        if !WindowRules.usesSwiftRules, let zone = WindowCore.zone(at: point, in: bounds) {
-            return zone.flatMap { EdgeZone($0) }
-        }
-        return swiftEdgeZones(in: bounds).first { $0.rect.contains(point) }
+        (WindowCore.zone(at: point, in: bounds) ?? nil).flatMap { EdgeZone($0) }
     }
 
     /// Corners first: they overlap the edges, and a corner resizes in two directions, which
@@ -366,29 +299,7 @@ final class WidgetEdgeHighlightView: NSView {
     ///
     /// Coordinates are unflipped, so `y == 0` is the bottom of the widget.
     static func edgeZones(in bounds: NSRect, thickness: CGFloat = edgeThickness) -> [EdgeZone] {
-        if !WindowRules.usesSwiftRules, let zones = WindowCore.edgeZones(in: bounds, thickness: thickness) {
-            return zones.compactMap { EdgeZone($0) }
-        }
-        return swiftEdgeZones(in: bounds, thickness: thickness)
-    }
-
-    static func swiftEdgeZones(in bounds: NSRect, thickness: CGFloat = edgeThickness) -> [EdgeZone] {
-        guard bounds.width > 2 * thickness, bounds.height > 2 * thickness else {
-            return []
-        }
-        let inner = bounds.insetBy(dx: thickness, dy: thickness)
-        return [
-            EdgeZone(
-                rect: NSRect(x: bounds.minX, y: bounds.minY, width: thickness, height: thickness), edge: .bottomLeft),
-            EdgeZone(
-                rect: NSRect(x: inner.maxX, y: bounds.minY, width: thickness, height: thickness), edge: .bottomRight),
-            EdgeZone(rect: NSRect(x: bounds.minX, y: inner.maxY, width: thickness, height: thickness), edge: .topLeft),
-            EdgeZone(rect: NSRect(x: inner.maxX, y: inner.maxY, width: thickness, height: thickness), edge: .topRight),
-            EdgeZone(rect: NSRect(x: bounds.minX, y: inner.minY, width: thickness, height: inner.height), edge: .left),
-            EdgeZone(rect: NSRect(x: inner.maxX, y: inner.minY, width: thickness, height: inner.height), edge: .right),
-            EdgeZone(rect: NSRect(x: inner.minX, y: bounds.minY, width: inner.width, height: thickness), edge: .bottom),
-            EdgeZone(rect: NSRect(x: inner.minX, y: inner.maxY, width: inner.width, height: thickness), edge: .top),
-        ]
+        (WindowCore.edgeZones(in: bounds, thickness: thickness) ?? []).compactMap { EdgeZone($0) }
     }
 }
 

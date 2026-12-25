@@ -169,3 +169,33 @@ final class SessionHistoryTests: XCTestCase {
         testEvent(sessionLabel: sessionLabel, observedAt: now)
     }
 }
+
+extension SessionHistory {
+    /// The rows the next launch reads of these: the core writes the memory file and reads it back.
+    static func records(
+        of sessions: some Collection<SessionSnapshot>, awaiting: [String: RememberedWait] = [:],
+        file: StaticString = #filePath, line: UInt = #line
+    ) -> [SessionSnapshot] {
+        guard
+            let written = MemoryFilesCore.sessionMemoryWrite(
+                sessions: Array(sessions), awaiting: awaiting, agentProcesses: [],
+                at: Date(timeIntervalSince1970: 1_700_000_000), written: nil)?.file,
+            let memory = MemoryFilesCore.readSessionMemory(Data(written.utf8))
+        else {
+            XCTFail("the core gave no memory file", file: file, line: line)
+            return []
+        }
+        return memory.sessions
+    }
+
+    /// One row as the next launch reads it. A closed row has none: it is not written.
+    static func remembered(
+        _ snapshot: SessionSnapshot, file: StaticString = #filePath, line: UInt = #line
+    ) -> SessionSnapshot {
+        guard let record = records(of: [snapshot], file: file, line: line).first else {
+            XCTFail("the row is not in the memory file", file: file, line: line)
+            return snapshot
+        }
+        return record
+    }
+}

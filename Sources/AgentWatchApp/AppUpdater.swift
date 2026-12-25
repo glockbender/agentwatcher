@@ -48,10 +48,9 @@ final class AppUpdater: NSObject, PreferenceDefaults {
         super.init()
     }
 
-    /// Off in a build that is never updated. The rule is the Rust core's (`WidgetSettingsCore`);
-    /// a core that does not answer seeds nothing.
+    /// Off in a build that is never updated. The rule is the Rust core's (`WidgetSettingsCore`).
     nonisolated var defaultValues: [String: JSONValue] {
-        WidgetSettingsCore.updateDefaults(isDevelopmentBuild: development) ?? [:]
+        WidgetSettingsCore.updateDefaults(isDevelopmentBuild: development)
     }
 
     var checksOnLaunch: Bool {

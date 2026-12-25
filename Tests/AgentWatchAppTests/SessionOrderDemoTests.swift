@@ -9,12 +9,15 @@ import XCTest
 /// that move rows.
 @MainActor
 final class SessionOrderDemoTests: XCTestCase {
+    /// How many steps the list plays before it is back where it started.
+    private let steps = 8
+
     /// Played forever, so the last step has to leave the list where the first began.
     func testTheScriptEndsWhereItBegan() {
         var demo = SessionOrderDemo()
         let start = demo.sessions.map(\.phase)
 
-        for _ in SessionOrderDemo.script {
+        for _ in 0..<steps {
             demo.advance()
         }
 
@@ -23,7 +26,7 @@ final class SessionOrderDemoTests: XCTestCase {
 
     func testEveryStepChangesOneSession() {
         var demo = SessionOrderDemo()
-        for step in SessionOrderDemo.script.indices {
+        for step in 0..<steps {
             let before = demo.sessions.map(\.phase)
             demo.advance()
             let changed = zip(before, demo.sessions.map(\.phase)).filter { $0 != $1 }.count
@@ -46,7 +49,7 @@ final class SessionOrderDemoTests: XCTestCase {
             var demo = SessionOrderDemo()
             var ordering = SessionOrdering()
             var orders: [[String]] = []
-            for _ in 0...SessionOrderDemo.script.count {
+            for _ in 0...steps {
                 orders.append(
                     ordering.order(demo.sessions, mode: mode, blocks: SessionBlock.defaultOrder, now: demo.now)
                         .map(\.id))

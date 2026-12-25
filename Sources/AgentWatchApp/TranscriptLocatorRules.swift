@@ -3,10 +3,9 @@ import AgentWatchCoreBridge
 import Foundation
 
 /// Which file is a session's transcript, for this app's own searches, asked of the core
-/// (`TranscriptLocatorCore`). If the core refuses, a release build falls back on
-/// `TranscriptLocator`, and a debug build stops, as on any refusal of the bridge.
-/// `TranscriptLocator` lives in `AgentWatchCore`; `AgentWatchLookup` asks it directly for the
-/// project window and Codex profile limits, which do not ask the core yet.
+/// (`TranscriptLocatorCore`). `TranscriptLocator` in `AgentWatchCore` holds the same rule for
+/// `AgentWatchLookup`, which asks it for the project window and Codex profile limits and has no
+/// bridge to the core.
 ///
 /// The walk stays here: the files under a root are listed as `TranscriptLocator` lists them,
 /// asked about one root at a time, and only a file whose name matched is resolved and placed.
@@ -16,12 +15,19 @@ enum TranscriptLocatorRules {
     /// The root among these that holds a transcript, so that what lies beside the root is read
     /// from the folder the transcript came from.
     static func root(containing transcript: URL, source: AgentSource, among roots: [URL]) -> URL? {
+        answeredRoot(containing: transcript, source: source, among: roots) ?? nil
+    }
+
+    /// The same, the outer `nil` when the core gave no answer.
+    private static func answeredRoot(
+        containing transcript: URL, source: AgentSource, among roots: [URL]
+    ) -> URL?? {
         let file = transcript.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         let canonical = roots.map { (AgentFolders.canonicalPath(of: $0) as NSString).pathComponents }
         guard let answer = TranscriptLocatorCore.root(containing: file, source: source, among: canonical) else {
-            return TranscriptLocator.root(containing: transcript, source: source, among: roots)
+            return nil
         }
-        return answer.flatMap { roots.indices.contains($0) ? roots[$0] : nil }
+        return .some(answer.flatMap { roots.indices.contains($0) ? roots[$0] : nil })
     }
 
     /// The transcript for one session in the first of these roots that has it, or `nil` when no
@@ -29,26 +35,32 @@ enum TranscriptLocatorRules {
     static func locate(
         sessionLabel: String, source: AgentSource, roots: [URL], fileManager: FileManager = .default
     ) -> URL? {
+        search(sessionLabel: sessionLabel, source: source, roots: roots, fileManager: fileManager) ?? nil
+    }
+
+    /// The same, the outer `nil` when the core gave no answer: not a transcript that is not there.
+    static func search(
+        sessionLabel: String, source: AgentSource, roots: [URL], fileManager: FileManager = .default
+    ) -> URL?? {
         for root in roots {
-            guard !Task.isCancelled else { return nil }
+            guard !Task.isCancelled else { return .some(nil) }
             let files = transcriptFiles(in: root, fileManager: fileManager)
             guard !files.isEmpty else { continue }
             guard
                 let matching = TranscriptLocatorCore.matching(
-                    sessionLabel, among: files.map(\.lastPathComponent), source: source),
-                matching.allSatisfy(files.indices.contains)
-            else {
-                return TranscriptLocator.locate(
-                    sessionLabel: sessionLabel, source: source, roots: roots, fileManager: fileManager)
-            }
-            for index in matching.sorted() {
-                guard !Task.isCancelled else { return nil }
-                if self.root(containing: files[index], source: source, among: [root]) != nil {
+                    sessionLabel, among: files.map(\.lastPathComponent), source: source)
+            else { return nil }
+            for index in matching.filter(files.indices.contains).sorted() {
+                guard !Task.isCancelled else { return .some(nil) }
+                guard let placed = answeredRoot(containing: files[index], source: source, among: [root]) else {
+                    return nil
+                }
+                if placed != nil {
                     return files[index]
                 }
             }
         }
-        return nil
+        return .some(nil)
     }
 
     /// The files of these Codex threads, by label, without a walk through the history: this is

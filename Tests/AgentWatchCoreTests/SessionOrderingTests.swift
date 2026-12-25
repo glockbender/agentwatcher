@@ -10,16 +10,6 @@ final class SessionOrderingTests: XCTestCase {
 
     // MARK: - Whether a session has worked
 
-    /// The phases a session reaches only once a turn has begun, written out.
-    func testEveryPhaseSaysWhetherASessionInItHasWorked() {
-        let working: Set<SessionPhase> = [
-            .planning, .executing, .waitingForChildren, .waitingForUser, .completed, .failed, .rateLimited,
-        ]
-        for phase in SessionPhase.allCases {
-            XCTAssertEqual(phase.meansTheSessionHasWorked, working.contains(phase), "\(phase)")
-        }
-    }
-
     /// A memory file written before this was recorded still decodes, and says "not known to
     /// have worked" rather than failing the whole file.
     func testARememberedSessionFromBeforeThisFieldDecodes() throws {

@@ -57,7 +57,7 @@ final class CodexQuestionStateTests: XCTestCase {
         var restored = SessionStateEngine()
         XCTAssertFalse(try XCTUnwrap(restored.restore(history).first).needsUserReply)
         let evidence = SessionHistory.RememberedWaitEvidence(
-            facts: [first, second, .codexQuestionAnswered(activityID: "first", at: start + 3)], dialogs: [])
+            dialogs: [], newestInterruptionAt: nil, openCodexQuestions: ["second"])
         let row = try XCTUnwrap(restored.confirmRememberedWait(forSessionWithID: id, evidence: evidence))
         XCTAssertTrue(row.needsUserReply)
         XCTAssertEqual(row.pendingCodexQuestions, ["second": start + 2])
@@ -81,7 +81,8 @@ final class CodexQuestionStateTests: XCTestCase {
             restored.rememberedWaitsAwaitingEvidence[id], "the questions are still to be answered for")
         XCTAssertEqual(waiting.dialogs, [])
         XCTAssertEqual(waiting.codexQuestions, ["first": start + 1])
-        let evidence = SessionHistory.RememberedWaitEvidence(facts: [first], dialogs: [])
+        let evidence = SessionHistory.RememberedWaitEvidence(
+            dialogs: [], newestInterruptionAt: nil, openCodexQuestions: ["first"])
         let row = try XCTUnwrap(
             restored.confirmRememberedWait(forSessionWithID: id, evidence: evidence),
             "the question the transcript confirmed")

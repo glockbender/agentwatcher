@@ -5,7 +5,8 @@ import Foundation
 /// what a fresh file is given, what the file's values mean, and what one change writes. Values
 /// cross as the settings file spells them; the app keeps its own typed values.
 ///
-/// A call that fails answers `nil`; the debug build stops on it.
+/// What a fresh file holds always has an answer; a question about a person's own file answers `nil`
+/// when the core refuses it.
 public enum WidgetSettingsCore {
     /// Every widget setting as the app draws it, read from the file's values.
     public struct Values: Decodable, Equatable, Sendable {
@@ -39,43 +40,6 @@ public enum WidgetSettingsCore {
         public let showsResourcesInCard: Bool
         /// Never in a build that is never updated, whatever the file says.
         public let checksForUpdatesOnLaunch: Bool
-
-        public init(
-            locksPosition: Bool, locksSize: Bool, closedSessionRetention: Double, transcriptPollInterval: Double?,
-            scale: Double, toggleShortcut: String?, menuBarIconStyle: String, showsWidget: Bool,
-            showsFullScreenDot: Bool, waitingBeaconScope: String, showsHeadlessRuns: Bool,
-            menuBarIconAttentions: [String], showsUsageLimitsInMenu: Bool, showsMachineResourcesInMenu: Bool,
-            listsSessionsInMenu: Bool, menuSessionAttentions: [String], menuSessionsBeforeScrolling: Int,
-            sessionOrder: String, sessionBlockOrder: [String], claudeFolders: [String], codexFolders: [String],
-            watchesResources: Bool,
-            showsResourcesInMenu: Bool, showsResourcesInCard: Bool, checksForUpdatesOnLaunch: Bool
-        ) {
-            self.locksPosition = locksPosition
-            self.locksSize = locksSize
-            self.closedSessionRetention = closedSessionRetention
-            self.transcriptPollInterval = transcriptPollInterval
-            self.scale = scale
-            self.toggleShortcut = toggleShortcut
-            self.menuBarIconStyle = menuBarIconStyle
-            self.showsWidget = showsWidget
-            self.showsFullScreenDot = showsFullScreenDot
-            self.waitingBeaconScope = waitingBeaconScope
-            self.showsHeadlessRuns = showsHeadlessRuns
-            self.menuBarIconAttentions = menuBarIconAttentions
-            self.showsUsageLimitsInMenu = showsUsageLimitsInMenu
-            self.showsMachineResourcesInMenu = showsMachineResourcesInMenu
-            self.listsSessionsInMenu = listsSessionsInMenu
-            self.menuSessionAttentions = menuSessionAttentions
-            self.menuSessionsBeforeScrolling = menuSessionsBeforeScrolling
-            self.sessionOrder = sessionOrder
-            self.sessionBlockOrder = sessionBlockOrder
-            self.claudeFolders = claudeFolders
-            self.codexFolders = codexFolders
-            self.watchesResources = watchesResources
-            self.showsResourcesInMenu = showsResourcesInMenu
-            self.showsResourcesInCard = showsResourcesInCard
-            self.checksForUpdatesOnLaunch = checksForUpdatesOnLaunch
-        }
     }
 
     /// One change to a widget setting, spelled as the core reads it.
@@ -166,24 +130,31 @@ public enum WidgetSettingsCore {
     }
 
     /// Every widget key at the value a fresh file gets, the shortcut's text the app's own.
-    public static func defaults(toggleShortcut: String) -> [String: JSONValue]? {
-        RustCore.ask(
+    public static func defaults(toggleShortcut: String) -> [String: JSONValue] {
+        RustCore.require(
             Envelope(Rule(rule: "defaults", toggleShortcut: toggleShortcut)), answering: [String: JSONValue].self)
     }
 
     /// The resources page's keys at the value a fresh file gets.
-    public static func resourceDefaults() -> [String: JSONValue]? {
-        RustCore.ask(Envelope(Rule(rule: "resourceDefaults")), answering: [String: JSONValue].self)
+    public static func resourceDefaults() -> [String: JSONValue] {
+        RustCore.require(Envelope(Rule(rule: "resourceDefaults")), answering: [String: JSONValue].self)
     }
 
     /// The update check's key at the value a fresh file gets: off in a build never updated.
-    public static func updateDefaults(isDevelopmentBuild: Bool) -> [String: JSONValue]? {
-        RustCore.ask(
+    public static func updateDefaults(isDevelopmentBuild: Bool) -> [String: JSONValue] {
+        RustCore.require(
             Envelope(Rule(rule: "updateDefaults", isDevelopmentBuild: isDevelopmentBuild)),
             answering: [String: JSONValue].self)
     }
 
-    /// What the file's keys mean. Never refused: what cannot be read is the default.
+    /// What a file with no keys means.
+    public static func fresh(isDevelopmentBuild: Bool) -> Values {
+        RustCore.require(
+            Envelope(Rule(rule: "read", settings: [:], isDevelopmentBuild: isDevelopmentBuild)),
+            answering: Values.self)
+    }
+
+    /// What the file's keys mean. A value that cannot be read is that key's default.
     /// `isDevelopmentBuild` is read only by the update check.
     public static func read(settings: [String: JSONValue], isDevelopmentBuild: Bool = false) -> Values? {
         RustCore.ask(

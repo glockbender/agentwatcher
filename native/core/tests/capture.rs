@@ -1,6 +1,4 @@
-//! The redaction, held to the same cases as `HookCaptureRedactorTests` in the Swift package:
-//! the two are one rule in two languages, and a case that exists on one side only is a case
-//! in which they may already disagree.
+//! The redaction: what of a hook's payload crosses the socket, and what is left out of it.
 
 mod support;
 
@@ -277,7 +275,7 @@ fn rejects_unknown_enum_like_values() {
     );
 }
 
-/// Not a case of `HookCaptureRedactorTests`: the three other keys whose words are on a list.
+/// The three other keys whose words are on a list.
 /// Each keeps a word the list names and nothing else.
 #[test]
 fn a_word_no_list_names_is_redacted_under_every_listed_key() {

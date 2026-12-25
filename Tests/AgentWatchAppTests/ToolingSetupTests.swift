@@ -99,9 +99,9 @@ final class ToolingSetupTests: XCTestCase {
     /// The sender's path is an internal detail until the entries name this very copy of the
     /// app, and then it is the one thing about to break: shown in that case only.
     func testTheSenderIsShownOnlyWhenTheHooksNameThisCopy() throws {
-        XCTAssertNil(ToolingReport.senderNote(senderPath: "/Applications/AgentWatch.app", isTiedToThisBuild: false))
+        XCTAssertNil(ToolingRules.senderNote(senderPath: "/Applications/AgentWatch.app", isTiedToThisBuild: false))
         let note = try XCTUnwrap(
-            ToolingReport.senderNote(senderPath: "/Applications/AgentWatch.app", isTiedToThisBuild: true))
+            ToolingRules.senderNote(senderPath: "/Applications/AgentWatch.app", isTiedToThisBuild: true))
         XCTAssertEqual(note.details, ["/Applications/AgentWatch.app"])
         XCTAssertTrue(note.nextStep?.contains("moved or deleted") == true, "and says what that costs")
     }
@@ -109,10 +109,10 @@ final class ToolingSetupTests: XCTestCase {
     /// The guide prints the combination only while it works, as the menu does.
     func testTheGuideNamesTheShortcutOnlyWhileItWorks() {
         XCTAssertEqual(
-            setupWidgetToggleText(shortcut: "⌃⌥K"),
+            ToolingRules.setupWidgetToggleText(shortcut: "⌃⌥K"),
             "⌃⌥K shows or hides the widget (you can change it in Settings → General)."
         )
-        let without = setupWidgetToggleText(shortcut: nil)
+        let without = ToolingRules.setupWidgetToggleText(shortcut: nil)
         XCTAssertFalse(without.contains("⌥⌘W"), without)
         XCTAssertTrue(without.hasPrefix("Show Widget in the menu bar"), without)
     }

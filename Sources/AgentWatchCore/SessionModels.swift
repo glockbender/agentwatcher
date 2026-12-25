@@ -131,17 +131,6 @@ public enum SessionPhase: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Whether a session in this phase has had at least one turn — the only way into it.
-    ///
-    /// Written out rather than read off `attention`: a closed terminal and a lost signal can
-    /// happen to a session that never worked, and waiting for a person cannot.
-    public var meansTheSessionHasWorked: Bool {
-        switch self {
-        case .planning, .executing, .waitingForChildren, .waitingForUser, .completed, .failed, .rateLimited: true
-        case .idle, .terminalClosed, .disconnected, .sessionClosed: false
-        }
-    }
-
     /// Whether the session says work is under way right now.
     ///
     /// The three that claim work are also the three where quiet means nothing by itself: a
@@ -533,11 +522,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
         workedOnce == true
     }
 
-    /// Whether somebody is still being waited for. The list's own question, named.
-    public var isAwaitingAnswer: Bool {
-        !unansweredDialogs.isEmpty
-    }
-
     public init(
         id: String,
         source: AgentSource,
@@ -590,11 +574,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
 /// What the memory file and the restored rows need of a row's dialogs and Codex questions.
 /// The rules that change them live in the core's `reducer`.
 extension SessionSnapshot {
-    func canTrackCodexQuestion(askedAt: Date) -> Bool {
-        (codexQuestionsClearedAt.map { askedAt > $0 } ?? true)
-            && (codexTextSubmittedAt.map { askedAt >= $0 } ?? true)
-    }
-
     /// Forgets every dialog at once: nobody is being waited for any more.
     public mutating func clearAwaited() {
         setAwaitedDialogs([])

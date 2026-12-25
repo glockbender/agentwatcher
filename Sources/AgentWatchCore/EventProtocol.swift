@@ -249,23 +249,6 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
         self.agentFolderLabel = agentFolderLabel
     }
 
-    /// The folder label as it arrived when it has a label's shape, and `nil` otherwise.
-    ///
-    /// The field is only ever compared with labels the app computes itself and is never shown,
-    /// but anything can write to the socket, so nothing without the shape is kept.
-    public static func sanitizedFolderLabel(_ raw: String?) -> String? {
-        guard
-            let raw,
-            raw.count == 19,
-            raw.hasPrefix("id_"),
-            // ASCII only: `isHexDigit` also takes fullwidth digits, which no label is made of.
-            raw.dropFirst(3).allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })
-        else {
-            return nil
-        }
-        return raw
-    }
-
     /// Keeps hostile or malformed text from reaching the widget as layout or as an
     /// unbounded string.
     ///
@@ -281,7 +264,7 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
             title: sanitizedText(raw.title, limit: maximumSessionTitleLength),
             // A directory's own name never contains a separator. ADR-0001
             // promises the app never receives a path, and this is where that promise is kept
-            // rather than merely intended: the field skips `HookCaptureRedactor` entirely,
+            // rather than merely intended: the field skips the redaction entirely,
             // so a sender built from another tree could otherwise put a whole path in it.
             projectName: sanitizedText(raw.projectName, limit: maximumShortFieldLength)
                 .flatMap { $0.contains("/") ? nil : $0 },

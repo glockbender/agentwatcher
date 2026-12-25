@@ -158,23 +158,6 @@ final class NarrowRowTests: XCTestCase {
         }
     }
 
-    /// Without the core's answer the row still fits as far as its name can give way.
-    func testWithoutAnAnswerOnlyTheNameIsCut() throws {
-        let row = makeRow(busy(), layout: everything)
-        let whole = row.measured(for: row.fittingSize.width)
-        XCTAssertTrue(HUDSessionRowView.unansweredFits(row.measured(for: 2_000), .standard).allSatisfy { $0 == .whole })
-        let name = try XCTUnwrap(whole.pieces.firstIndex { $0.part == "name" })
-        let narrower = row.measured(for: row.fittingSize.width - 100)
-        for (index, fit) in HUDSessionRowView.unansweredFits(narrower, .standard).enumerated() {
-            guard index == name else {
-                XCTAssertEqual(fit, .whole)
-                continue
-            }
-            guard case .cut(let width) = fit else { return XCTFail("\(fit)") }
-            XCTAssertEqual(width, whole.pieces[name].width - 100, accuracy: 0.5 * CGFloat(whole.pieces.count))
-        }
-    }
-
     /// The core answers for each row in its own place, whatever its neighbours hold.
     func testRowsAreHeldToOneWidthEachByItsOwnParts() {
         let quiet = makeRow(testSession(title: "Quiet", lastObservedAt: now), layout: everything)

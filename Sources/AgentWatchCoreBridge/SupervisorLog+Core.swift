@@ -2,7 +2,7 @@ import AgentWatchCore
 import Foundation
 
 /// What the event log says about sessions, asked of the core (`supervisor_log`). Each answer is
-/// `nil` when the core refused, and the caller then keeps its own words.
+/// `nil` when the core refused.
 public enum SupervisorLogCore {
     /// One line about a session. A session goes over as its identifier: every line names it by
     /// its label alone.
