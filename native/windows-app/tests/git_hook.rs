@@ -134,6 +134,7 @@ fn monitoring_can_be_removed_and_reinstalled_without_moving_git_trust() {
     install_monitoring();
     apply(GitHookAction::Install, AgentSource::Codex, &profile).unwrap();
     let original = groups(&config).last().unwrap().clone();
+    let watching = groups(&config)[0].clone();
 
     monitoring
         .remove_hooks(AgentSource::Codex, Some(&profile))
@@ -141,9 +142,9 @@ fn monitoring_can_be_removed_and_reinstalled_without_moving_git_trust() {
     assert_eq!(groups(&config)[1], original);
     install_monitoring();
     assert_eq!(groups(&config)[1], original);
-    let later = groups(&config)[2].clone();
+    assert_eq!(groups(&config), [watching.clone(), original]);
     apply(GitHookAction::Remove, AgentSource::Codex, &profile).unwrap();
-    assert_eq!(groups(&config)[2], later);
+    assert_eq!(groups(&config), [watching]);
 }
 
 #[test]
