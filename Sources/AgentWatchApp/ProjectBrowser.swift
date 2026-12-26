@@ -328,109 +328,48 @@ final class ProjectBrowserModel: ObservableObject {
     }
 }
 
-@MainActor
-final class ProjectBrowserWindow: NSWindowController, NSWindowDelegate {
-    let model = ProjectBrowserModel()
-    private let refresh: () -> Void
-
-    init(waitingChats: WaitingChatsModel, settings: @escaping () -> Void, refresh: @escaping () -> Void) {
-        self.refresh = refresh
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 840, height: 540),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = CatalogCore.words.windowTitle
-        window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 700, height: 370)
-        window.center()
-        super.init(window: window)
-        window.contentView = NSHostingView(
-            rootView: ProjectBrowserView(model: model, waitingChats: waitingChats, refresh: refresh, settings: settings)
-        )
-        window.delegate = self
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    /// The screen the waiting chats open on: the beacon's, or the one with the pointer.
-    static func waitingScreen(_ preferred: NSScreen?) -> NSScreen? {
-        preferred ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
-    }
-
-    func presentRecent(filter: ProjectBrowserFilter, on preferredScreen: NSScreen?) {
-        guard let window else { return }
-        model.showRecent(filter: filter)
-        let wasKey = window.isKeyWindow
-        let showsWaiting = filter == .waiting
-        let targetScreen = showsWaiting ? Self.waitingScreen(preferredScreen) : nil
-
-        // Waiting can open from another app's full-screen Space, including Split View.
-        window.collectionBehavior =
-            showsWaiting
-            ? [.moveToActiveSpace, .canJoinAllApplications, .fullScreenAuxiliary]
-            : [.moveToActiveSpace]
-        window.level = showsWaiting ? .floating : .normal
-        if let screen = targetScreen, !window.isVisible || !window.isOnActiveSpace || window.screen != screen {
-            let area = screen.visibleFrame
-            window.setFrameOrigin(
-                NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
-        }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        if wasKey { refresh() }
-    }
-
-    func windowDidBecomeKey(_ notification: Notification) { refresh() }
-
-    func windowDidResignKey(_ notification: Notification) {
-        guard let window, window.level == .floating else { return }
-        window.level = .normal
-        window.collectionBehavior = [.moveToActiveSpace]
-    }
-
-    func windowWillClose(_ notification: Notification) { model.stop() }
-}
-
-private struct ProjectBrowserView: View {
+/// The window's sidebar on the Projects & Recent tab.
+struct ProjectBrowserSidebar: View {
     @ObservedObject var model: ProjectBrowserModel
-    let waitingChats: WaitingChatsModel
-    let refresh: () -> Void
-    let settings: () -> Void
 
     private let words = CatalogCore.words
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $model.scope) {
-                Label(words.recent, systemImage: "clock").tag(ProjectBrowserScope.recent)
-                Label(words.usageProfiles, systemImage: "chart.bar").tag(ProjectBrowserScope.profiles)
-                Section(words.projects) {
-                    ForEach(model.projects, id: \.commonDirectory) { copy in
-                        VStack(alignment: .leading) {
-                            Text(copy.projectURL.lastPathComponent)
-                            Text(copy.projectURL.path).lineLimit(1).truncationMode(.middle).font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .help(copy.projectURL.path).tag(ProjectBrowserScope.project(copy.commonDirectory))
+        List(selection: $model.scope) {
+            Label(words.recent, systemImage: "clock").tag(ProjectBrowserScope.recent)
+            Label(words.usageProfiles, systemImage: "chart.bar").tag(ProjectBrowserScope.profiles)
+            Section(words.projects) {
+                ForEach(model.projects, id: \.commonDirectory) { copy in
+                    VStack(alignment: .leading) {
+                        Text(copy.projectURL.lastPathComponent)
+                        Text(copy.projectURL.path).lineLimit(1).truncationMode(.middle).font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    if model.sidebar.hasUnknown {
-                        Label(words.unknownProject, systemImage: "questionmark.folder").tag(ProjectBrowserScope.unknown)
-                    }
+                    .help(copy.projectURL.path).tag(ProjectBrowserScope.project(copy.commonDirectory))
+                }
+                if model.sidebar.hasUnknown {
+                    Label(words.unknownProject, systemImage: "questionmark.folder").tag(ProjectBrowserScope.unknown)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 150, ideal: 205)
-        } detail: {
-            if model.scope == .profiles, let folders = model.folders {
-                UsageProfilesView(
-                    folders: folders, defaultClaudeUsage: model.claudeUsage, sessions: model.profileSessions,
-                    readsTranscripts: model.readsTranscripts)
-            } else {
-                chats
-            }
         }
-        .toolbar {
-            Button(action: settings) { Label("Settings", systemImage: "gearshape") }
+    }
+}
+
+/// What the sidebar's entry holds: the chats, or the limits of each profile.
+struct ProjectBrowserDetail: View {
+    @ObservedObject var model: ProjectBrowserModel
+    let waitingChats: WaitingChatsModel
+    let refresh: () -> Void
+
+    private let words = CatalogCore.words
+
+    var body: some View {
+        if model.scope == .profiles, let folders = model.folders {
+            UsageProfilesView(
+                folders: folders, defaultClaudeUsage: model.claudeUsage, sessions: model.profileSessions,
+                readsTranscripts: model.readsTranscripts)
+        } else {
+            chats
         }
     }
 

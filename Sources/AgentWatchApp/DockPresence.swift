@@ -14,10 +14,6 @@ final class DockPresence: NSObject {
     /// The open windows, the one used last at the end. An update offer or the event log joins them
     /// when it is used while one of the others is open.
     private(set) var open: [NSWindow] = []
-    /// The window closed last: what a click on an icon kept in the Dock opens when none is open.
-    private(set) weak var closedLast: NSWindow?
-    /// The windows the app showed itself, unlike an update offer: only these can be opened again.
-    private let shown = NSHashTable<NSWindow>.weakObjects()
     /// The window over another app's full screen, and whether the app is still out of the Dock for
     /// it. The second outlives the first: back in the Dock while it is active, the app would take
     /// the person to the desktop.
@@ -67,7 +63,6 @@ final class DockPresence: NSObject {
     func willShow(_ window: NSWindow, overFullScreen: Bool = false) {
         open.removeAll { $0 === window }
         open.append(window)
-        shown.add(window)
         overlay = overFullScreen ? window : nil
         staysOut = overFullScreen
         update()
@@ -135,9 +130,6 @@ final class DockPresence: NSObject {
     @objc private func closed(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, open.contains(where: { $0 === window }) else { return }
         open.removeAll { $0 === window }
-        if shown.contains(window) {
-            closedLast = window
-        }
         update()
         left()
         // Later, for the reason `left` gives: a window shown for it now would lose the focus.

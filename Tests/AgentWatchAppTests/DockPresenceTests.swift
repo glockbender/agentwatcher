@@ -55,7 +55,6 @@ final class DockPresenceTests: XCTestCase {
 
         settings.close()
         XCTAssertFalse(dock.bringBack())
-        XCTAssertTrue(dock.closedLast === settings)
     }
 
     /// An update offer or the event log, opened from the settings.
@@ -71,7 +70,6 @@ final class DockPresenceTests: XCTestCase {
         XCTAssertEqual(applied, [.regular])
         offer.close()
         XCTAssertEqual(applied, [.regular, .accessory])
-        XCTAssertTrue(dock.closedLast === settings, "An offer cannot be opened again")
     }
 
     /// An app in the Dock cannot put a window over another app's full screen.

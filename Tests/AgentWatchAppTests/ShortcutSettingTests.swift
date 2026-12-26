@@ -31,7 +31,7 @@ final class ShortcutSettingTests: XCTestCase {
     func testClearingLeavesTheWidgetWithNoCombinationAtAll() throws {
         let (window, settings, _) = try makeWindow()
 
-        window.model.clearShortcut()
+        window.settings.clearShortcut()
         settle()
 
         XCTAssertNil(settings.toggleShortcut)
@@ -43,7 +43,7 @@ final class ShortcutSettingTests: XCTestCase {
     func testARegistrationThatDidNotTakeIsExplainedRatherThanHidden() throws {
         let (window, _, _) = try makeWindow(answer: .alreadyOurs)
 
-        XCTAssertEqual(window.model.shortcutStatus, shortcutStatusLine(.alreadyOurs(try optionCommandW())))
+        XCTAssertEqual(window.settings.shortcutStatus, shortcutStatusLine(.alreadyOurs(try optionCommandW())))
         XCTAssertTrue(try recorder(in: window).isEnabled, "the way out is to record another")
     }
 
@@ -54,7 +54,7 @@ final class ShortcutSettingTests: XCTestCase {
         recorder.sendAction(recorder.action, to: recorder.target)
         recorder.keyDown(with: try press(keyCode: 13, flags: []))
 
-        XCTAssertEqual(window.model.shortcutStatus, shortcutAcceptedKeys)
+        XCTAssertEqual(window.settings.shortcutStatus, shortcutAcceptedKeys)
     }
 
     /// The old combination is still registered while a new one is being chosen. Left live, it
@@ -111,7 +111,7 @@ final class ShortcutSettingTests: XCTestCase {
         let recorder = try recorder(in: window)
         recorder.sendAction(recorder.action, to: recorder.target)
 
-        window.model.go(.rows)
+        window.settings.go(.rows)
 
         XCTAssertFalse(shortcuts.isMuted)
         XCTAssertFalse(recorder.isRecording)
@@ -144,23 +144,26 @@ final class ShortcutSettingTests: XCTestCase {
     /// The settings window on its General page, built but not shown.
     private func makeWindow(
         answer: ShortcutRegistrationOutcome = .registered
-    ) throws -> (SettingsWindowController, WidgetSettingsStore, WidgetShortcutController) {
+    ) throws -> (MainWindowController, WidgetSettingsStore, WidgetShortcutController) {
         let preferences = try isolatedPreferences()
         let settings = WidgetSettingsStore(preferences: preferences)
         let shortcuts = FakeShortcutRegistrar.controller(for: settings, answer: answer)
         shortcuts.apply()
         let host = FakeAppHost()
         addTeardownBlock { _ = host }
-        let window = SettingsWindowController(
-            themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
-            rowLayouts: RowLayoutStore(preferences: preferences), shortcuts: shortcuts, host: host, version: nil)
-        window.model.go(.general)
+        let window = MainWindowController(
+            settings: SettingsModel(
+                themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
+                rowLayouts: RowLayoutStore(preferences: preferences), shortcuts: shortcuts, host: host, version: nil),
+            waitingChats: WaitingChatsModel(focus: { _ in .nothingRaised }, resetBeacon: { _ in }))
+        window.settings.go(.general)
+        window.choose(.settings)
         window.buildPages()
         settle()
         return (window, settings, shortcuts)
     }
 
-    private func recorder(in window: SettingsWindowController) throws -> ShortcutRecorderButton {
+    private func recorder(in window: MainWindowController) throws -> ShortcutRecorderButton {
         func find(in view: NSView) -> ShortcutRecorderButton? {
             (view as? ShortcutRecorderButton) ?? view.subviews.lazy.compactMap(find).first
         }

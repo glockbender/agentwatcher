@@ -8,7 +8,6 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenu: StatusMenu?
-    private var projectsWindow: ProjectBrowserWindow?
     private let dock = DockPresence()
     /// The counts drawn into the status item, or `nil` while it shows the plain app glyph.
     private var menuBarIconView: MenuBarIconView?
@@ -41,8 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             statusMenu?.refreshSummary()
             hudController.resourcesChanged()
-            if settingsWindow.model.isShowingResources {
-                settingsWindow.model.refresh()
+            if mainWindow.settings.isShowingResources {
+                mainWindow.settings.refresh()
             }
         }
         monitor.onReport = { [weak self] report in
@@ -50,8 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             resourceHistory.add(report)
             statusMenu?.refreshSummary()
             hudController.resourcesChanged()
-            if settingsWindow.model.isShowingResources {
-                settingsWindow.model.refresh()
+            if mainWindow.settings.isShowingResources {
+                mainWindow.settings.refresh()
             }
         }
         return monitor
@@ -85,8 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             refreshToolingComplaint()
             // A page that is not on screen reads the disk when it next is.
-            if settingsWindow.model.isShowingTooling {
-                settingsWindow.model.tooling.reread()
+            if mainWindow.settings.isShowingTooling {
+                mainWindow.settings.tooling.reread()
             }
         }
         return coordinator
@@ -163,21 +162,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return controller
     }()
-    private lazy var settingsWindow: SettingsWindowController = SettingsWindowController(
-        themes: themes,
-        settings: settings,
-        rowLayouts: rowLayouts,
-        shortcuts: shortcuts,
-        host: self,
-        version: updater.ownVersion,
-        codexTrust: tooling.codexTrust
-    )
+    private lazy var mainWindow: MainWindowController = {
+        let controller = MainWindowController(
+            settings: SettingsModel(
+                themes: themes,
+                settings: settings,
+                rowLayouts: rowLayouts,
+                shortcuts: shortcuts,
+                host: self,
+                version: updater.ownVersion,
+                codexTrust: tooling.codexTrust
+            ),
+            waitingChats: waitingChats)
+        controller.refreshProjects = { [weak self] in
+            guard let self else { return }
+            updateProjects(supervisor.sessions, refresh: true)
+        }
+        controller.cameToSettings = { [weak self] in self?.openSettingsFileAgain() }
+        return controller
+    }()
     private lazy var waitingChats = WaitingChatsModel(
         focus: { [weak self] id in
             guard let self else { return .nothingRaised }
             let click = supervisor.focusSession(id: id, requireDesktopLink: true)
             if click == .raised {
-                dock.finished(projectsWindow?.window)
+                dock.finished(mainWindow.window)
             }
             return click
         },
@@ -187,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             canReset: { [weak self] in self?.waitingChats.canResetBeacon == true },
             reset: { [weak self] in self?.waitingChats.resetEveryBeacon() },
             settings: { [weak self] in
-                self?.settingsWindow.model.go(.waitingBeacon)
+                self?.mainWindow.settings.go(.waitingBeacon)
                 self?.showWidgetSettings()
             }),
         openWaiting: { [weak self] screen in self?.navigate(to: .waiting, on: screen) })
@@ -202,14 +211,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
     private let debugLog = EventDebugLog()
     private lazy var debugController = EventDebugWindowController(
-        initialEntries: debugLog.recentEntries(), onClose: { [weak self] in self?.settingsWindow.refresh() })
+        initialEntries: debugLog.recentEntries(), onClose: { [weak self] in self?.mainWindow.settings.refresh() })
     private lazy var ingress = HookIngressController(
         socketURL: { [singleInstanceCoordinator] in singleInstanceCoordinator.socketURL() },
         ingest: { [weak self] request in
             guard let self else { return nil }
             let event = self.supervisor.ingest(request)
-            if self.settingsWindow.model.isShowingTooling {
-                self.settingsWindow.model.tooling.receivedEvents(self.tooling.receivedSources)
+            if self.mainWindow.settings.isShowingTooling {
+                self.mainWindow.settings.tooling.receivedEvents(self.tooling.receivedSources)
             }
             return event
         },
@@ -318,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if let directory = ProcessInfo.processInfo.environment["AGENT_WATCH_SETTINGS_SNAPSHOT"] {
-                settingsWindow.snapshot(into: URL(fileURLWithPath: directory)) {
+                mainWindow.snapshot(into: URL(fileURLWithPath: directory)) {
                     NSApplication.shared.terminate(nil)
                 }
             }
@@ -326,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 snapshotWidget(into: URL(fileURLWithPath: directory))
             }
             if let file = ProcessInfo.processInfo.environment["AGENT_WATCH_THEME_DRAG_PROBE"] {
-                themeDragProbe = ThemeDragProbe(window: settingsWindow, file: URL(fileURLWithPath: file))
+                themeDragProbe = ThemeDragProbe(window: mainWindow, file: URL(fileURLWithPath: file))
                 themeDragProbe?.start()
             }
         #endif
@@ -523,7 +532,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// reason. The settings window says it too (`settingsFileNote`).
     private func fileWasKeptAside(_ kept: URL) {
         SupervisorLogCore.line(.settingsKept(name: kept.lastPathComponent)).map { recordDebug($0) }
-        settingsWindow.refresh()
+        mainWindow.settings.refresh()
     }
 
     /// A fresh install gets the whole configuration written out, and a version that adds a
@@ -546,7 +555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let wasSaved = preferences.isSaved
         preferences.lookAgain()
         applyEditsByHand()
-        if preferences.isSaved != wasSaved { settingsWindow.refresh() }
+        if preferences.isSaved != wasSaved { mainWindow.settings.refresh() }
     }
 
     /// Not while a mouse button is down: the person may be dragging the widget or its edge, and the
@@ -585,7 +594,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingChanged(setting)
         }
         watchesResources = resourceSettings.isEnabled
-        settingsWindow.refresh()
+        mainWindow.settings.refresh()
     }
 
     /// Who has to be told when a setting changes, written once rather than by every writer:
@@ -636,8 +645,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             supervisor.transcriptFoldersChanged()
             updateProjects(supervisor.sessions)
             refreshToolingComplaint()
-            if settingsWindow.model.isShowingTooling {
-                settingsWindow.model.tooling.reread()
+            if mainWindow.settings.isShowingTooling {
+                mainWindow.settings.tooling.reread()
             }
         }
     }
@@ -679,7 +688,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // building them asks the process tree about every broken session.
         menuBarIconView?.show(menuBarCells, as: settings.menuBarIconStyle)
         fullScreenDot.refresh()
-        settingsWindow.refresh()
+        mainWindow.settings.refresh()
     }
 
     /// Registers the combination and writes down what came of it.
@@ -913,10 +922,9 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard readyForNavigation, !dock.bringBack() else { return false }
-        if let last = dock.closedLast, last === settingsWindow.window {
-            showWidgetSettings()
-        } else {
-            showProjects()
+        switch mainWindow.tabs.current {
+        case .projects: showProjects()
+        case .settings: showWidgetSettings()
         }
         return false
     }
@@ -932,25 +940,14 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     func showProjects() { presentProjects(filter: .all) }
 
     private func presentProjects(filter: ProjectBrowserFilter, on screen: NSScreen? = nil) {
-        if projectsWindow == nil {
-            projectsWindow = ProjectBrowserWindow(
-                waitingChats: waitingChats,
-                settings: { [weak self] in self?.showWidgetSettings() }
-            ) { [weak self] in
-                guard let self else { return }
-                updateProjects(supervisor.sessions, refresh: true)
-            }
-        }
-        willShow(projectsWindow?.window, on: filter == .waiting ? ProjectBrowserWindow.waitingScreen(screen) : nil)
-        projectsWindow?.presentRecent(filter: filter, on: screen)
+        willShow(mainWindow.window, on: filter == .waiting ? MainWindowController.waitingScreen(screen) : nil)
+        mainWindow.presentProjects(filter: filter, on: screen)
     }
 
     private func updateProjects(_ sessions: [SessionSnapshot], refresh: Bool = false) {
-        guard let projectsWindow, projectsWindow.window?.isVisible == true || projectsWindow.model.folders != nil else {
-            return
-        }
+        guard mainWindow.followsProjects else { return }
         let folders = AgentFolders(home: AgentWatchPaths.homeDirectory(), extra: settings.extraAgentFolders)
-        projectsWindow.model.update(
+        mainWindow.projects.update(
             sessions, folders: folders,
             claudeUsage: supervisor.usageLimits.first { $0.source == .claude },
             readsTranscripts: settings.transcriptPollInterval != nil, refresh: refresh)
@@ -964,9 +961,8 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     private func presentSettings() {
         openSettingsFileAgain()
-        settingsWindow.onBecameKey = { [weak self] in self?.openSettingsFileAgain() }
-        willShow(settingsWindow.window)
-        settingsWindow.present()
+        willShow(mainWindow.window)
+        mainWindow.presentSettings()
     }
 
     private func willShow(_ window: NSWindow?, on screen: NSScreen? = nil) {
@@ -978,8 +974,8 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     /// `Connect Agent →` in the empty widget: the settings window, on the Tooling page, at the
     /// guide's first step.
     func showSetupGuide() {
-        settingsWindow.model.tooling.startSetup()
-        settingsWindow.model.go(.tooling)
+        mainWindow.settings.tooling.startSetup()
+        mainWindow.settings.go(.tooling)
         presentSettings()
     }
 
@@ -1023,7 +1019,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     /// next launch have to know.
     private func widgetWasShown() {
         settings.setShowsWidget(isWidgetVisible)
-        settingsWindow.refresh()
+        mainWindow.settings.refresh()
     }
 
     func quit() {
