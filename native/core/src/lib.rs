@@ -116,6 +116,7 @@
 pub mod agent_folders;
 pub mod agent_install;
 mod agent_install_bridge;
+pub mod agent_program;
 pub mod agents_heard;
 pub mod background_session;
 mod background_session_bridge;

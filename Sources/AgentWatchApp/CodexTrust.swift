@@ -61,13 +61,6 @@ final class CodexTrust: ObservableObject {
         CodexTrust(hasProgram: { false }, question: { _ in nil })
     }
 
-    /// The Codex of this Mac that can be asked. Never the one inside an application bundle:
-    /// launching that is what raises Gatekeeper's "damaged" warning on the person's screen.
-    nonisolated static func program(home: URL = AgentWatchPaths.homeDirectory()) -> String? {
-        AgentInstallationLookup.executable(for: .codex, home: home)
-            .flatMap { AgentInstallationLookup.isInsideApplication($0) ? nil : $0 }
-    }
-
     func offer(for folder: URL, _ purpose: Purpose) -> Offer {
         if trusted[folder.path]?.contains(purpose.rawValue) == true { return .trusted }
         guard hasProgram else { return .unavailable }

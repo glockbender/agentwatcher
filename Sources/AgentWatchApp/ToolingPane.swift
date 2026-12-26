@@ -46,11 +46,15 @@ private struct ToolingOverview: View {
                     ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
                         ToolingRow(row: row, press: tooling.press)
                     }
+                    if AgentSource.allCases.indices.contains(index) {
+                        ProgramChoiceRow(tooling: tooling, source: AgentSource.allCases[index])
+                    }
                 } header: {
                     if AgentSource.allCases.indices.contains(index) {
                         Heading(
                             title: section.title,
-                            hint: ToolingRules.agentInstallationText(reading.agentPaths[AgentSource.allCases[index]]))
+                            hint: ToolingRules.agentInstallationText(
+                                reading.programs[AgentSource.allCases[index]]?.used))
                     } else {
                         Text(section.title)
                     }
@@ -66,6 +70,30 @@ private struct ToolingOverview: View {
             if let error = reading.lastError {
                 Section {
                     Text(error).foregroundStyle(.red).textSelection(.enabled)
+                }
+            }
+        }
+    }
+}
+
+/// Which program of the agent the app starts, where there is more than one (ADR-0074).
+private struct ProgramChoiceRow: View {
+    @ObservedObject var tooling: ToolingModel
+    let source: AgentSource
+
+    var body: some View {
+        if let choice = tooling.reading.programs[source], !choice.options.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Picker(
+                    selection: Binding(
+                        get: { choice.selected ?? "" }, set: { tooling.chooseProgram($0, for: source) })
+                ) {
+                    ForEach(choice.options, id: \.stored) { Text($0.title).tag($0.stored) }
+                } label: {
+                    Heading(title: choice.title, hint: choice.hint)
+                }
+                if let note = choice.note {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -181,8 +209,8 @@ private struct SetupGuide: View {
                 Text(name).font(.title3).fontWeight(.semibold)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(ToolingRules.agentInstallationText(reading.agentPaths[source]))
-                if let path = reading.agentPaths[source] {
+                Text(ToolingRules.agentInstallationText(reading.programs[source]?.used))
+                if let path = reading.programs[source]?.used {
                     Text(path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }

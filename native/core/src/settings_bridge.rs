@@ -234,6 +234,11 @@ pub(crate) enum Change {
         source: String,
         paths: Vec<String>,
     },
+    /// The `stored` of an option of `agentPrograms`.
+    AgentProgram {
+        source: String,
+        stored: String,
+    },
     /// The update check at launch, which a build never updated does not write.
     #[serde(rename_all = "camelCase")]
     ChecksForUpdatesOnLaunch {
@@ -289,6 +294,8 @@ fn read(settings: &BTreeMap<String, JsonValue>, is_development_build: bool) -> V
             .collect::<Vec<_>>(),
         "claudeFolders": widget_settings::extra_agent_folders(settings, AgentSource::Claude),
         "codexFolders": widget_settings::extra_agent_folders(settings, AgentSource::Codex),
+        "claudeProgram": widget_settings::agent_program(settings, AgentSource::Claude),
+        "codexProgram": widget_settings::agent_program(settings, AgentSource::Codex),
         "watchesResources": widget_settings::watches_resources(settings),
         "showsResourcesInMenu": widget_settings::shows_resources_in_menu(settings),
         "showsResourcesInCard": widget_settings::shows_resources_in_card(settings),
@@ -359,6 +366,10 @@ fn write(settings: &BTreeMap<String, JsonValue>, change: Change) -> Option<Value
                 &paths,
             ))
         }
+        Change::AgentProgram { source, stored } => Some(widget_settings::set_agent_program(
+            AgentSource::named(&source)?,
+            &stored,
+        )),
         Change::ChecksForUpdatesOnLaunch {
             is_on,
             is_development_build,
@@ -516,6 +527,14 @@ mod tests {
             Some(
                 json!({ "key": "lockWidgetSize", "value": true, "announces": "interactionLocks" })
             )
+        );
+        let program = write(
+            &json!({}),
+            &json!({ "setting": "agentProgram", "source": "codex", "stored": "desktop" }),
+        );
+        assert_eq!(
+            program,
+            Some(json!({ "key": "codexProgram", "value": "desktop", "announces": null }))
         );
         // A value read only when next needed announces nothing.
         let shown = write(

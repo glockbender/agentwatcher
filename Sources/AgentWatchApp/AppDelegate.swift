@@ -73,7 +73,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             setExtraFolders: { [weak self] source, paths in
                 self?.settings.setExtraFolders(paths, for: source) ?? false
             },
-            chooseFolder: { [weak self] source in self?.chooseAgentFolder(for: source) }
+            chooseFolder: { [weak self] source in self?.chooseAgentFolder(for: source) },
+            programs: { [weak self] source in
+                AgentInstallationLookup.choice(for: source, chosen: self?.settings.agentProgram(for: source))
+            },
+            codexToStart: { [weak self] in
+                let chosen = self?.settings.agentProgram(for: .codex)
+                return { AgentInstallationLookup.startable(.codex, chosen: chosen) }
+            },
+            setProgram: { [weak self] source, stored in
+                self?.settings.setAgentProgram(stored, for: source) ?? false
+            }
         )
         coordinator.onLog = { [weak self] message in
             self?.recordDebug(message)
@@ -97,7 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         heard: heard,
         history: history,
         liveAgentProcesses: AgentWatchPaths.isDevelopmentBuild ? { [] } : nil,
-        claudeUsage: ClaudeUsageFeed.live(home: AgentWatchPaths.homeDirectory()),
+        claudeUsage: ClaudeUsageFeed.live(
+            home: AgentWatchPaths.homeDirectory(),
+            chosenProgram: { [weak self] in self?.settings.agentProgram(for: .claude) }),
         onChange: { [weak self] sessions, usageLimits in
             // Re-read before the widget is told, not after: the complaint travels with the
             // sessions now, so reading it afterwards would draw this report with the previous
@@ -1000,6 +1012,10 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     func forgetToolingError() {
         tooling.forgetLastError()
+    }
+
+    func chooseProgram(_ stored: String, for source: AgentSource) {
+        tooling.chooseProgram(stored, for: source)
     }
 
     func toggleEventDebug() {

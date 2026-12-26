@@ -150,7 +150,7 @@ Codex: он называет хуки с хешами, человек видит
 ним — и только к ним
 ([ADR-0067](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md)). Кнопка стоит в
 строке каждой папки Codex с полными записями, на последнем шаге мастера и у хука защиты Git; её нет,
-если программа Codex не найдена; на macOS и тогда, когда найдена только та, что внутри `Codex.app`.
+если программы Codex, которую можно запустить, не нашлось.
 Общая часть — `codex_trust` ядра, запуск программы — `codex_trust` из `native/windows-app` и
 `CodexTrustQuestion` на macOS.
 
@@ -321,9 +321,12 @@ socket слушает та копия, которая держит замок, �
 настроек, ни завершённая установка не считаются событием.
 Наличие программы проверяется без её запуска: `AgentInstallationLookup` смотрит `PATH`, обычные
 каталоги установки (в том числе Homebrew, `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`,
-`~/.bun/bin`, `~/.nvm/versions/node/*/bin`), у Claude ещё `~/.claude/local/claude`, у Codex — бандл
-`Codex.app`. Каталоги выписаны явно, потому что приложению, запущенному из Finder, достаётся `PATH`
-от launchd, где их нет.
+`~/.bun/bin`, `~/.nvm/versions/node/*/bin`), у Claude ещё `~/.claude/local/claude`. Каталоги выписаны
+явно, потому что приложению, запущенному из Finder, достаётся `PATH` от launchd, где их нет.
+Отдельно ищутся программы, которые принесли настольные приложения: Claude Desktop, `ChatGPT.app` и
+`Codex.app`. Когда программ больше одной, в разделе агента на странице `Tooling` стоит список
+`Program to start`: первой идёт настольная, выбор лежит в `settings.json` под `claudeProgram` и
+`codexProgram` ([ADR-0074](adr/0074-the-desktop-apps-agent-is-started-first.md)).
 Отрицательный результат — «не найдено в обычных местах», поэтому ручное подключение остаётся
 доступно.
 

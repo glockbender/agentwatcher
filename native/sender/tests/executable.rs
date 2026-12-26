@@ -17,6 +17,11 @@ use agent_watch_core::{AgentSource, HookIngressRequest, JsonValue};
 /// Longer than anything here takes on a loaded machine; a test that reaches it has failed.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// The first PowerShell of a machine loads .NET from disk, and several tests start one at once:
+/// on GitHub's Windows runner 30 seconds were not enough.
+#[cfg(windows)]
+const POWERSHELL_PATIENCE: Duration = Duration::from_secs(120);
+
 /// How long a sender told to wait 300 ms may take before it is gone, starting and stopping the
 /// process included. Generous on purpose: a busy machine can take seconds to start a process,
 /// and what this is here to catch is a wait that does not end with its limit, which takes far
@@ -111,7 +116,9 @@ impl Listener {
         });
         // The pipe exists from the moment the server object does, and that is when it says so.
         assert_eq!(
-            lines.recv_timeout(PATIENCE).expect("the pipe was created"),
+            lines
+                .recv_timeout(POWERSHELL_PATIENCE)
+                .expect("the pipe was created"),
             "ready"
         );
 

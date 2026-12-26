@@ -94,8 +94,9 @@ extension DocumentationRenderProbe {
                             : "/Users/someone/.codex/hooks.json"
                     },
                     senderPath: "", senderIsTiedToThisBuild: false,
-                    agentPaths: [
-                        .claude: "/Users/someone/.local/bin/claude", .codex: "/Users/someone/.local/bin/codex",
+                    programs: [
+                        .claude: .init(used: "/Users/someone/.local/bin/claude"),
+                        .codex: .init(used: "/Users/someone/.local/bin/codex"),
                     ])
             },
             act: { _ in })

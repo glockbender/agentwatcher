@@ -319,6 +319,10 @@ struct FolderListNotSaved: LocalizedError {
     var errorDescription: String? { "Agent Watch could not save the list of folders." }
 }
 
+struct ProgramChoiceNotSaved: LocalizedError {
+    var errorDescription: String? { "Agent Watch could not save which program to start." }
+}
+
 /// The core did not say what to write, so nothing was written (ADR-0071). The one sentence it
 /// cannot supply.
 struct ToolingChangeUnanswered: LocalizedError {

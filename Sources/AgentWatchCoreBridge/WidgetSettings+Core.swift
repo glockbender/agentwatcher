@@ -35,6 +35,9 @@ public enum WidgetSettingsCore {
         public let sessionBlockOrder: [String]
         public let claudeFolders: [String]
         public let codexFolders: [String]
+        /// The agent's program a person chose, `nil` until they do.
+        public let claudeProgram: String?
+        public let codexProgram: String?
         public let watchesResources: Bool
         public let showsResourcesInMenu: Bool
         public let showsResourcesInCard: Bool
@@ -58,12 +61,14 @@ public enum WidgetSettingsCore {
         case waitingBeaconScope(String)
         case sessionOrder(String)
         case extraFolders(source: String, paths: [String])
+        /// `stored` is that of a `ToolingCore.ProgramChoice.Option`.
+        case agentProgram(source: String, stored: String)
         /// The update check at launch, which a build never updated does not write.
         case checksForUpdatesOnLaunch(isOn: Bool, isDevelopmentBuild: Bool)
 
         private enum CodingKeys: String, CodingKey {
             case setting, scale, key, isOn, attention, isShown, isListed, count, blocks, interval, seconds, text
-            case style, scope, order, source, paths, isDevelopmentBuild
+            case style, scope, order, source, paths, stored, isDevelopmentBuild
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -113,6 +118,10 @@ public enum WidgetSettingsCore {
                 try container.encode("extraFolders", forKey: .setting)
                 try container.encode(source, forKey: .source)
                 try container.encode(paths, forKey: .paths)
+            case let .agentProgram(source, stored):
+                try container.encode("agentProgram", forKey: .setting)
+                try container.encode(source, forKey: .source)
+                try container.encode(stored, forKey: .stored)
             case let .checksForUpdatesOnLaunch(isOn, isDevelopmentBuild):
                 try container.encode("checksForUpdatesOnLaunch", forKey: .setting)
                 try container.encode(isOn, forKey: .isOn)

@@ -136,6 +136,84 @@ public enum ToolingCore {
         ask(.agentInstallationText(path: path), String.self)
     }
 
+    /// A program of an agent. Two paths with one `key` are one program: the shell resolves links.
+    public struct ProgramPath: Encodable, Equatable, Sendable {
+        public let path: String
+        public let key: String
+
+        public init(path: String, key: String) {
+            self.path = path
+            self.key = key
+        }
+    }
+
+    /// A program a desktop app of the agent brought, with its version or when it was written.
+    public struct DesktopProgram: Encodable, Equatable, Sendable {
+        public let path: String
+        public let key: String
+        public let version: String?
+        public let modified: Double?
+
+        public init(path: String, key: String, version: String?, modified: Double?) {
+            self.path = path
+            self.key = key
+            self.version = version
+            self.modified = modified
+        }
+    }
+
+    /// What was found of one agent, the others in the order they are looked up.
+    public struct FoundPrograms: Equatable, Sendable {
+        public let desktop: [DesktopProgram]
+        public let others: [ProgramPath]
+
+        public init(desktop: [DesktopProgram], others: [ProgramPath]) {
+            self.desktop = desktop
+            self.others = others
+        }
+    }
+
+    /// The program of an agent the app starts, and what a person can choose from (ADR-0074).
+    public struct ProgramChoice: Decodable, Equatable, Sendable {
+        public struct Option: Decodable, Equatable, Sendable {
+            public let title: String
+            /// What the settings hold once it is chosen.
+            public let stored: String
+
+            public init(title: String, stored: String) {
+                self.title = title
+                self.stored = stored
+            }
+        }
+
+        public let used: String?
+        public let title: String
+        public let hint: String
+        /// Empty where there is nothing to choose.
+        public let options: [Option]
+        public let selected: String?
+        /// That the choice is not there now, and what is started instead.
+        public let note: String?
+
+        public init(
+            used: String?, title: String = "", hint: String = "", options: [Option] = [], selected: String? = nil,
+            note: String? = nil
+        ) {
+            self.used = used
+            self.title = title
+            self.hint = hint
+            self.options = options
+            self.selected = selected
+            self.note = note
+        }
+    }
+
+    public static func programChoice(
+        for source: AgentSource, found: FoundPrograms, chosen: ProgramPath?
+    ) -> ProgramChoice? {
+        ask(.agentPrograms(source: source, found: found, chosen: chosen), ProgramChoice.self)
+    }
+
     public static func setupConnectionText(_ state: ToolingInstallationState) -> String? {
         ask(.setupConnectionText(state: state), String.self)
     }
@@ -356,6 +434,7 @@ public enum ToolingCore {
         case complaint(states: [ToolingInstallationState])
         case hooksInstalledMessage(source: AgentSource, folder: String?)
         case agentInstallationText(path: String?)
+        case agentPrograms(source: AgentSource, found: FoundPrograms, chosen: ProgramPath?)
         case setupConnectionText(state: ToolingInstallationState)
         case guide(
             journey: SetupJourney?, hookStates: [AgentSource: ToolingInstallationState],
@@ -364,6 +443,7 @@ public enum ToolingCore {
         private enum Keys: String, CodingKey {
             case rule, defaultFolders, folders, home, codexTrust, senderPath, isTiedToThisBuild, states, state, agent
             case path, folder, journey, hookStates, receivedSources, action, step, kind, sources
+            case desktop, others, chosen
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -389,6 +469,12 @@ public enum ToolingCore {
             case let .agentInstallationText(path):
                 try container.encode("agentInstallationText", forKey: .rule)
                 try container.encode(path, forKey: .path)
+            case let .agentPrograms(source, found, chosen):
+                try container.encode("agentPrograms", forKey: .rule)
+                try container.encode(source.rawValue, forKey: .agent)
+                try container.encode(found.desktop, forKey: .desktop)
+                try container.encode(found.others, forKey: .others)
+                try container.encode(chosen, forKey: .chosen)
             case let .setupConnectionText(state):
                 try container.encode("setupConnectionText", forKey: .rule)
                 try container.encode(StateForm(state), forKey: .state)

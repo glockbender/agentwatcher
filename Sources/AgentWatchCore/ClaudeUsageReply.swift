@@ -20,7 +20,7 @@ public enum ClaudeUsageReply: Equatable, Sendable {
 /// a run that fails is not repeated on the next tick.
 public struct ClaudeUsageProbePolicy: Equatable, Sendable {
     public private(set) var lastAttemptAt: Date?
-    /// Set once a run shows that asking again cannot help, until the app is restarted.
+    /// Set once a run shows that asking the same program again cannot help.
     public private(set) var stopped = false
 
     public init() {}
@@ -31,5 +31,10 @@ public struct ClaudeUsageProbePolicy: Equatable, Sendable {
 
     public mutating func stop() {
         stopped = true
+    }
+
+    /// Another program would be asked now. The last attempt still counts.
+    public mutating func resume() {
+        stopped = false
     }
 }

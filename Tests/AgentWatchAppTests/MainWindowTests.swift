@@ -183,8 +183,12 @@ final class MainWindowTests: XCTestCase {
         XCTAssertEqual(window.tabs.current, .projects, "asked for by the person, not by the beacon")
     }
 
+    /// Until everything the window left for later on the main queue has run. A fixed moment was too
+    /// short on a busy machine.
     private func settle() {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        let reached = expectation(description: "the main queue got here")
+        DispatchQueue.main.async { reached.fulfill() }
+        wait(for: [reached], timeout: 30)
     }
 }
 

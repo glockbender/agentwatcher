@@ -19,6 +19,14 @@ Nothing is written into an agent's configuration until you press an install butt
 other agent later in **Settings… → Tooling**. The widget shows input tokens for Claude and can show
 the percentage of the context window used for Codex.
 
+## More than one copy of an agent
+
+This part is about macOS. Agent Watch starts Claude Code to ask for your plan's limits, and Codex when you press
+**Trust in Codex…**. Neither start sends a prompt. If the desktop app brought its own copy and
+you also installed one for the terminal, Agent Watch starts the desktop app's. To use another,
+choose it under **Program to start** in the agent's section of **Settings… → Tooling**. The list
+is there only when more than one copy was found. The sessions you run are not affected.
+
 ## More than one agent folder
 
 If you start an agent with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` — for example, one folder for a work
