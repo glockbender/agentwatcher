@@ -146,13 +146,15 @@ final class GitHookInstallerTests: XCTestCase {
             return try XCTUnwrap((root["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]])
         }
         let original = try XCTUnwrap(groups().last) as NSDictionary
+        let watching = try groups()[0] as NSDictionary
         try monitoring.removeHooks(for: .codex, in: profile)
         XCTAssertEqual(try groups()[1] as NSDictionary, original)
         try installMonitoring()
         XCTAssertEqual(try groups()[1] as NSDictionary, original)
-        let later = try groups()[2] as NSDictionary
+        XCTAssertEqual(try groups().count, 2)
+        XCTAssertEqual(try groups()[0] as NSDictionary, watching)
         _ = try installer.apply(.remove, source: .codex, profile: profile)
-        XCTAssertEqual(try groups()[2] as NSDictionary, later)
+        XCTAssertEqual(try groups()[0] as NSDictionary, watching)
     }
 
     func testInvalidExistingHookListIsLeftIntact() throws {

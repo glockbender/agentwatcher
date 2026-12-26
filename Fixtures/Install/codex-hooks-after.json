@@ -83,11 +83,6 @@
     "Stop" : [
       {
         "hooks" : [
-
-        ]
-      },
-      {
-        "hooks" : [
           {
             "command" : "'\/A\/AgentWatchSend' --source codex --event Stop",
             "timeout" : 3,

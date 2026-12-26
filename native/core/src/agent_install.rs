@@ -231,8 +231,8 @@ pub fn sender_paths(document: &JsonValue, source: AgentSource) -> BTreeMap<Strin
     paths
 }
 
-/// The same document with Agent Watch's own entries in it, after anything already there, their
-/// commands written for a POSIX shell.
+/// The same document with Agent Watch's own entries in it, their commands written for a POSIX
+/// shell.
 pub fn adding_our_hooks(
     document: &JsonValue,
     source: AgentSource,
@@ -248,10 +248,17 @@ pub fn adding_our_hooks(
     )
 }
 
-/// The same document with Agent Watch's own entries in it, after anything already there, their
-/// commands written in the given form. Running it again changes nothing: ours come out first, in
-/// any form, so a second run replaces rather than repeats, and a sender that moved is rewritten
-/// instead of joined by a second entry.
+/// The same document with Agent Watch's own entries in it, their commands written in the given
+/// form. Running it again changes nothing: ours come out first, in any form, so a second run
+/// replaces rather than repeats, and a sender that moved is rewritten instead of joined by a
+/// second entry.
+///
+/// A group of ours is written again where it stands, and one that is new goes after anything
+/// already there. For Codex it first takes the place of a group left empty: our own removal leaves
+/// one, and Codex remembers its trust by the place, so a hook removed and installed again there is
+/// still trusted. An empty group of somebody else's did nothing, and filling it moves no other.
+/// With several of them the first is taken: which one was ours is written nowhere, and a wrong one
+/// costs one more approval.
 pub fn adding_our_hooks_written_as(
     document: &JsonValue,
     source: AgentSource,
@@ -259,7 +266,14 @@ pub fn adding_our_hooks_written_as(
     hooks: &[&str],
     form: HookCommandForm,
 ) -> JsonValue {
-    let JsonValue::Object(mut root) = removing_our_hooks(document, source) else {
+    let ours = |event: &str| {
+        JsonValue::object([(
+            "hooks",
+            JsonValue::Array(vec![hook_entry(source, sender_path, event, form)]),
+        )])
+    };
+    let again = |event: &str| hooks.contains(&event).then(|| ours(event));
+    let JsonValue::Object(mut root) = replacing_our_hooks(document, source, &again) else {
         return document.clone();
     };
     let mut events = match root.remove("hooks") {
@@ -267,15 +281,22 @@ pub fn adding_our_hooks_written_as(
         _ => BTreeMap::new(),
     };
     for event in hooks {
-        let entry = JsonValue::object([(
-            "hooks",
-            JsonValue::Array(vec![hook_entry(source, sender_path, event, form)]),
-        )]);
-        match events.get_mut(*event) {
-            Some(JsonValue::Array(groups)) => groups.push(entry),
-            _ => {
-                events.insert((*event).to_owned(), JsonValue::Array(vec![entry]));
-            }
+        let Some(JsonValue::Array(groups)) = events.get_mut(*event) else {
+            events.insert((*event).to_owned(), JsonValue::Array(vec![ours(event)]));
+            continue;
+        };
+        if groups
+            .iter()
+            .any(|group| is_plainly_ours(group, source, event))
+        {
+            continue;
+        }
+        let emptied = groups
+            .iter_mut()
+            .find(|group| source == AgentSource::Codex && is_empty_group(group));
+        match emptied {
+            Some(place) => *place = ours(event),
+            None => groups.push(ours(event)),
         }
     }
     root.insert("hooks".to_owned(), JsonValue::Object(events));
@@ -287,8 +308,33 @@ pub fn adding_our_hooks_written_as(
 /// A group left with no entries goes, and an event left with no groups goes with it. Codex
 /// records the trust of a hook by its place (`path:event:group:hook`), so for Codex a group
 /// of ours that has a group of somebody else's after it stays, emptied, and theirs keeps its
-/// index: moved, it would have to be approved again (Measured on Codex 0.140). A group that was empty before is somebody else's and stays.
+/// index: moved, it would have to be approved again (Measured on Codex 0.140). A group that
+/// was empty before stays too.
 pub fn removing_our_hooks(document: &JsonValue, source: AgentSource) -> JsonValue {
+    replacing_our_hooks(document, source, &|_| None)
+}
+
+/// A group that holds one entry of ours and says nothing else, as the app writes it.
+fn is_plainly_ours(group: &JsonValue, source: AgentSource, event: &str) -> bool {
+    let is_bare = group.as_object().is_some_and(|fields| fields.len() == 1);
+    match group_entries(group) {
+        Some([entry]) => is_bare && sender_in_entry(entry, source, event).is_some(),
+        _ => false,
+    }
+}
+
+fn is_empty_group(group: &JsonValue) -> bool {
+    group.as_object().is_some_and(|fields| fields.len() == 1)
+        && group_entries(group).is_some_and(<[JsonValue]>::is_empty)
+}
+
+/// `removing_our_hooks`, but the first plain group of ours in an event gives way to the group
+/// `again` names for that event, in the same place.
+fn replacing_our_hooks(
+    document: &JsonValue,
+    source: AgentSource,
+    again: &dyn Fn(&str) -> Option<JsonValue>,
+) -> JsonValue {
     let JsonValue::Object(root) = document else {
         return document.clone();
     };
@@ -302,8 +348,17 @@ pub fn removing_our_hooks(document: &JsonValue, source: AgentSource) -> JsonValu
             continue;
         };
         let mut kept_groups: Vec<JsonValue> = Vec::new();
+        let place = groups
+            .iter()
+            .position(|group| is_plainly_ours(group, source, event));
         // From the right, so that whether a later group survives is known.
-        for group in groups.iter().rev() {
+        for (index, group) in groups.iter().enumerate().rev() {
+            if place == Some(index)
+                && let Some(ours) = again(event)
+            {
+                kept_groups.push(ours);
+                continue;
+            }
             let (JsonValue::Object(fields), Some(entries)) = (group, group_entries(group)) else {
                 kept_groups.push(group.clone());
                 continue;
