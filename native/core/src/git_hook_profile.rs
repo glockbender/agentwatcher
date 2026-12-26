@@ -419,7 +419,15 @@ pub fn edit_git_hook_written_as(
         }
     }
     if action == GitHookAction::Install && ours.is_empty() {
-        groups.push(owned);
+        // The place a removal emptied: installed again there, the hook is still trusted.
+        let emptied = bash_group(Vec::new());
+        let place = groups
+            .iter_mut()
+            .find(|group| source == AgentSource::Codex && same(group, &emptied));
+        match place {
+            Some(place) => *place = owned,
+            None => groups.push(owned),
+        }
     }
     let profile = Profile {
         root,

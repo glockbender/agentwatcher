@@ -663,6 +663,172 @@ fn an_emptied_group_stays_only_where_codex_counts_places() {
     );
 }
 
+/// Codex remembers the trust of a hook by its place, so an install again or a repair writes ours
+/// where it stood: moved to the end, it would have to be approved once more.
+#[test]
+fn our_group_is_written_again_where_it_stands() {
+    let theirs = r#"{"hooks":[{"type":"command","command":"theirs"}]}"#;
+    for source in SOURCES {
+        let ours = |sender: &str| {
+            let alone = adding_our_hooks(&parse("{}"), source, sender, &["Stop"]);
+            groups(&alone, "Stop")[0].clone()
+        };
+        let around = |group: JsonValue| {
+            JsonValue::object([(
+                "hooks",
+                JsonValue::object([(
+                    "Stop",
+                    JsonValue::Array(vec![parse(theirs), group, parse(theirs)]),
+                )]),
+            )])
+        };
+        let stands = around(ours("/A/AgentWatchSend"));
+        assert_eq!(
+            adding_our_hooks(&stands, source, "/A/AgentWatchSend", &["Stop"]),
+            stands,
+            "{source:?}"
+        );
+        assert_eq!(
+            adding_our_hooks(&stands, source, "/B/AgentWatchSend", &["Stop"]),
+            around(ours("/B/AgentWatchSend")),
+            "{source:?}"
+        );
+    }
+}
+
+/// Removed and installed again, ours comes back to the place its removal left empty.
+#[test]
+fn an_install_after_a_removal_returns_to_the_same_place_for_codex() {
+    let theirs = r#"{"hooks":[{"type":"command","command":"theirs"}]}"#;
+    let install = |document: &JsonValue| {
+        adding_our_hooks(document, AgentSource::Codex, "/A/AgentWatchSend", &["Stop"])
+    };
+    let alone = groups(&install(&parse("{}")), "Stop")[0].clone();
+    let installed = JsonValue::object([(
+        "hooks",
+        JsonValue::object([("Stop", JsonValue::Array(vec![alone, parse(theirs)]))]),
+    )]);
+    let removed = removing_our_hooks(&installed, AgentSource::Codex);
+    assert_eq!(groups(&removed, "Stop")[0], parse(r#"{"hooks":[]}"#));
+    assert_eq!(install(&removed), installed);
+
+    // A group with a matcher runs its hooks for some tools only: ours would miss the others.
+    let narrow = parse(r#"{"hooks":{"Stop":[{"matcher":"Bash","hooks":[]}]}}"#);
+    let installed = install(&narrow);
+    assert_eq!(groups(&installed, "Stop").len(), 2);
+    assert_eq!(removing_our_hooks(&installed, AgentSource::Codex), narrow);
+}
+
+/// Two entries of ours, one in a group a person narrowed: one is left, in the plain group's place.
+#[test]
+fn what_is_left_of_several_of_ours_is_one_in_the_first_plain_place() {
+    let sender = "'/A/AgentWatchSend' --source codex --event Stop";
+    let entry = format!(r#"{{"type":"command","command":"{sender}"}}"#);
+    let document = parse(&format!(
+        r#"{{"hooks":{{"Stop":[{{"matcher":"x","hooks":[{entry}]}},{{"hooks":[{entry}]}},{{"hooks":[{{"type":"command","command":"theirs"}}]}},{{"hooks":[{entry}]}}]}}}}"#
+    ));
+    let written = adding_our_hooks(
+        &document,
+        AgentSource::Codex,
+        "/A/AgentWatchSend",
+        &["Stop"],
+    );
+    let after = groups(&written, "Stop");
+    assert_eq!(after.len(), 3);
+    assert_eq!(after[0], parse(r#"{"matcher":"x","hooks":[]}"#));
+    assert_eq!(
+        sender_paths(&written, AgentSource::Codex),
+        paths(&[("Stop", "/A/AgentWatchSend")])
+    );
+    assert_eq!(
+        sender_paths(
+            &JsonValue::object([(
+                "hooks",
+                JsonValue::object([("Stop", JsonValue::Array(vec![after[1].clone()]))])
+            )]),
+            AgentSource::Codex
+        ),
+        paths(&[("Stop", "/A/AgentWatchSend")])
+    );
+}
+
+/// The place matters to Codex alone. Claude's file keeps an empty group of somebody else's.
+#[test]
+fn an_empty_group_is_filled_for_codex_only_and_the_first_one() {
+    let two = parse(r#"{"hooks":{"Stop":[{"hooks":[]},{"hooks":[]}]}}"#);
+    let install = |source| {
+        groups(
+            &adding_our_hooks(&two, source, "/A/AgentWatchSend", &["Stop"]),
+            "Stop",
+        )
+    };
+    let empty = parse(r#"{"hooks":[]}"#);
+    let codex = install(AgentSource::Codex);
+    assert_eq!(codex.len(), 2);
+    assert_ne!(codex[0], empty);
+    assert_eq!(codex[1], empty);
+    let claude = install(AgentSource::Claude);
+    assert_eq!(claude.len(), 3);
+    assert_eq!(claude[..2], [empty.clone(), empty]);
+}
+
+/// Up to 0.9.0 an install after a removal went to the end and left the empty group. An update
+/// leaves it there, where Codex trusts it.
+#[test]
+fn what_an_earlier_version_wrote_after_a_removal_is_not_moved() {
+    let install = |document: &JsonValue| {
+        adding_our_hooks(document, AgentSource::Codex, "/A/AgentWatchSend", &["Stop"])
+    };
+    let ours = groups(&install(&parse("{}")), "Stop")[0].clone();
+    let earlier = JsonValue::object([(
+        "hooks",
+        JsonValue::object([(
+            "Stop",
+            JsonValue::Array(vec![parse(r#"{"hooks":[]}"#), ours]),
+        )]),
+    )]);
+    assert_eq!(install(&earlier), earlier);
+}
+
+/// An event this version no longer listens to loses its hook, though it stood in a plain group.
+#[test]
+fn a_hook_of_an_event_no_longer_wanted_goes() {
+    for source in SOURCES {
+        let install = |document: &JsonValue, events: &[&str]| {
+            adding_our_hooks(document, source, "/A/AgentWatchSend", events)
+        };
+        let before = install(&parse("{}"), &["Stop", "SessionStart"]);
+        assert_eq!(
+            install(&before, &["Stop"]),
+            install(&parse("{}"), &["Stop"]),
+            "{source:?}"
+        );
+    }
+}
+
+/// The emptied second group is not filled while the first stands, so another install is quiet.
+#[test]
+fn a_second_plain_group_of_ours_is_emptied_once_and_stays_so() {
+    let theirs = r#"{"hooks":[{"type":"command","command":"theirs"}]}"#;
+    let install = |document: &JsonValue| {
+        adding_our_hooks(document, AgentSource::Codex, "/A/AgentWatchSend", &["Stop"])
+    };
+    let ours = groups(&install(&parse("{}")), "Stop")[0].clone();
+    let twice = JsonValue::object([(
+        "hooks",
+        JsonValue::object([(
+            "Stop",
+            JsonValue::Array(vec![ours.clone(), ours.clone(), parse(theirs)]),
+        )]),
+    )]);
+    let once = install(&twice);
+    assert_eq!(
+        groups(&once, "Stop"),
+        [ours, parse(r#"{"hooks":[]}"#), parse(theirs)]
+    );
+    assert_eq!(install(&once), once);
+}
+
 /// What is not the shape the app writes is somebody else's, and stays as it is.
 #[test]
 fn what_removal_cannot_recognise_it_leaves_alone() {
@@ -932,7 +1098,8 @@ fn install_fixture(name: &str) -> Vec<u8> {
 /// The files the Swift app's installer wrote on macOS 27.2 with the sender at
 /// `/A/AgentWatchSend` and every hook: the plugin's manifest and `hooks.json`, and Codex's
 /// `hooks.json` before and after installing over somebody else's, with an empty group, an empty
-/// object and an empty list in it. This side writes the same bytes.
+/// object and an empty list in it. This side writes the same bytes, but for the empty group: Swift
+/// left it, and it is filled since.
 #[test]
 fn the_files_the_swift_installer_wrote_are_the_ones_this_side_writes() {
     let sender = "/A/AgentWatchSend";
