@@ -17,13 +17,13 @@
     /// The window opens on screen and takes the focus for about twenty seconds.
     @MainActor
     final class ThemeDragProbe {
-        private let window: SettingsWindowController
+        private let window: MainWindowController
         private let file: URL
         private var lines: [String] = []
         private var step = 0
         private var timer: Timer?
 
-        init(window: SettingsWindowController, file: URL) {
+        init(window: MainWindowController, file: URL) {
             self.window = window
             self.file = file
         }
@@ -36,8 +36,8 @@
 
         private func openEditor() {
             note("before settings")
-            window.present()
-            window.model.go(.theme)
+            window.presentSettings()
+            window.settings.go(.theme)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 MainActor.assumeIsolated { self?.drag() }
             }
@@ -74,7 +74,7 @@
 
         private func change(_ step: Int) {
             let colour = NSColor(hue: CGFloat(step % 120) / 120, saturation: 1, brightness: 1, alpha: 1)
-            window.model.editTheme { look in
+            window.settings.editTheme { look in
                 var lamp = look.lampScheme.style(for: .waitingForUser)
                 lamp.color = colour
                 look.setLampStyle(lamp, for: .waitingForUser)

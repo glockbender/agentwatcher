@@ -32,7 +32,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
 }
 
-struct SettingsView: View {
+/// The window's sidebar on the Settings tab.
+struct SettingsSidebar: View {
     @ObservedObject var model: SettingsModel
 
     private var selection: Binding<SettingsPage?> {
@@ -40,58 +41,43 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            List(SettingsPage.sidebar, selection: selection) { page in
-                Label(page.title, systemImage: page.symbol).tag(page)
-            }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
-        } detail: {
-            Group {
-                switch model.page {
-                case .widget: WidgetPane(model: model)
-                case .rows: RowPane(model: model)
-                case .order: OrderPane(model: model)
-                case .appearance: AppearancePane(model: model)
-                case .theme: ThemeEditorPane(model: model)
-                case .timing: TimingPane(model: model)
-                case .themes: ThemesPane(model: model)
-                case .menuBar: MenuBarPane(model: model)
-                case .resources: ResourcesPane(model: model)
-                case .waitingBeacon: WaitingBeaconPane(model: model)
-                case .general: GeneralPane(model: model)
-                case .tooling: ToolingPane(tooling: model.tooling)
-                case .gitProtection:
-                    GitProtectionPane(
-                        profiles: AgentFolders(
-                            home: AgentWatchPaths.homeDirectory(), extra: model.settings.extraAgentFolders),
-                        codexTrust: model.codexTrust)
-                case .worktreeDisk: WorktreeDiskView(activeFolders: model.worktreeSessionFolders)
-                case .diagnostics: DiagnosticsPane(model: model)
-                }
-            }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .modifier(SettingsFileNote(text: model.settingsFileNote))
-            .navigationTitle(model.page.title)
-            .toolbar {
-                ToolbarItemGroup(placement: .navigation) {
-                    Button {
-                        model.goBack()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                    }
-                    .disabled(!model.canGoBack)
-                    .help("Back")
-                    Button {
-                        model.goForward()
-                    } label: {
-                        Image(systemName: "chevron.right")
-                    }
-                    .disabled(!model.canGoForward)
-                    .help("Forward")
-                }
+        List(SettingsPage.sidebar, selection: selection) { page in
+            Label(page.title, systemImage: page.symbol).tag(page)
+        }
+    }
+}
+
+/// The settings page the sidebar or a link on another page opened.
+struct SettingsDetail: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Group {
+            switch model.page {
+            case .widget: WidgetPane(model: model)
+            case .rows: RowPane(model: model)
+            case .order: OrderPane(model: model)
+            case .appearance: AppearancePane(model: model)
+            case .theme: ThemeEditorPane(model: model)
+            case .timing: TimingPane(model: model)
+            case .themes: ThemesPane(model: model)
+            case .menuBar: MenuBarPane(model: model)
+            case .resources: ResourcesPane(model: model)
+            case .waitingBeacon: WaitingBeaconPane(model: model)
+            case .general: GeneralPane(model: model)
+            case .tooling: ToolingPane(tooling: model.tooling)
+            case .gitProtection:
+                GitProtectionPane(
+                    profiles: AgentFolders(
+                        home: AgentWatchPaths.homeDirectory(), extra: model.settings.extraAgentFolders),
+                    codexTrust: model.codexTrust)
+            case .worktreeDisk: WorktreeDiskView(model: model.workingCopies)
+            case .diagnostics: DiagnosticsPane(model: model)
             }
         }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .modifier(SettingsFileNote(text: model.settingsFileNote))
         .modifier(CodexTrustQuestionAlert(trust: model.codexTrust))
     }
 }

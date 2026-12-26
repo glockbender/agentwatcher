@@ -5,46 +5,33 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct WorktreeDiskView: View {
-    let activeFolders: @MainActor () async -> WorktreeSessionReading?
+    @ObservedObject var model: WorktreeDiskModel
 
-    @State private var selectedFolder: URL?
     @State private var choosingFolder = false
-    @State private var progress: String?
-    @State private var report: WorktreeDiskReport?
-    @State private var errorMessage: String?
-    @State private var notice: String?
     @State private var pending: (build: WorktreeBuildFolder, question: String)?
 
     private let words = WorkingCopyPage.words
-
-    /// `report` is a scan already made, for a picture of the page.
-    init(activeFolders: @escaping @MainActor () async -> WorktreeSessionReading?, report: WorktreeDiskReport? = nil) {
-        self.activeFolders = activeFolders
-        _report = State(initialValue: report)
-        _selectedFolder = State(initialValue: report?.repository)
-    }
 
     var body: some View {
         Form {
             Section {
                 LabeledContent(words.repository) {
-                    Button(selectedFolder?.path ?? words.chooseFolder) { choosingFolder = true }
+                    Button(model.selectedFolder?.path ?? words.chooseFolder) { choosingFolder = true }
                 }
                 HStack {
-                    Button(words.scan) {
-                        notice = nil
-                        scan()
-                    }
-                    .disabled(selectedFolder == nil)
-                    if let progress {
+                    Button(words.scan) { model.scan() }
+                        .disabled(model.selectedFolder == nil)
+                    if let progress = model.progress {
                         ProgressView().controlSize(.small)
                         Text(progress).foregroundStyle(.secondary)
                     }
                 }
-            }.disabled(progress != nil)
-            if let errorMessage { Text(errorMessage).foregroundStyle(.red).textSelection(.enabled) }
-            if let notice { Label(notice, systemImage: "checkmark.circle") }
-            if let report, let lines = report.lines {
+            }.disabled(model.progress != nil)
+            if let errorMessage = model.errorMessage {
+                Text(errorMessage).foregroundStyle(.red).textSelection(.enabled)
+            }
+            if let notice = model.notice { Label(notice, systemImage: "checkmark.circle") }
+            if let report = model.report, let lines = report.lines {
                 Section(words.bySize) {
                     LabeledContent(words.measured, value: lines.measured)
                     Text(words.measuredNote)
@@ -71,20 +58,10 @@ struct WorktreeDiskView: View {
                         }
                     }
                 }
-                .disabled(progress != nil)
+                .disabled(model.progress != nil)
             }
         }
-        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let folder):
-                selectedFolder = folder
-                report = nil
-                errorMessage = nil
-                notice = nil
-            case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { errorMessage = error.localizedDescription }
-            }
-        }
+        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder], onCompletion: model.choose)
         .alert(
             "Move this cache to Trash?",
             isPresented: Binding(
@@ -93,7 +70,7 @@ struct WorktreeDiskView: View {
             ), presenting: pending
         ) { pending in
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Move to Trash", role: .destructive) { moveToTrash(pending.build) }
+            Button("Move to Trash", role: .destructive) { model.moveToTrash(pending.build) }
         } message: { pending in
             Text(pending.question)
         }
@@ -138,58 +115,6 @@ struct WorktreeDiskView: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(folder.path, forType: .string)
             }
-        }
-    }
-
-    private func scan() {
-        guard let selectedFolder, progress == nil else { return }
-        progress = words.scanning
-        errorMessage = nil
-        Task {
-            await readReport(in: selectedFolder)
-            progress = nil
-        }
-    }
-
-    private func readReport(in folder: URL) async {
-        let active = await activeFolders()?.folders
-        do {
-            report = try await Task.detached(priority: .utility) {
-                try WorktreeDiskScanner.scan(in: folder, activeFolders: active)
-            }.value
-        } catch {
-            report = nil
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func moveToTrash(_ build: WorktreeBuildFolder) {
-        guard let candidate = build.cleanup?.candidate, let selectedFolder, progress == nil else { return }
-        progress = "Checking the cache…"
-        errorMessage = nil
-        notice = nil
-        Task {
-            if let active = await activeFolders() {
-                do {
-                    let folders = active.folders
-                    let verified = try await Task.detached(priority: .userInitiated) {
-                        try WorktreeCacheCleanup.verifiedTrashURL(candidate, activeFolders: folders)
-                    }.value
-                    if active.isCurrent() {
-                        try FileManager.default.trashItem(at: verified, resultingItemURL: nil)
-                        notice = "Moved \(build.folder.path) to Trash."
-                    } else {
-                        errorMessage = "Session activity changed during the check. The cache was kept."
-                    }
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            } else {
-                errorMessage = "Could not locate all open sessions. The cache was kept."
-            }
-            progress = "Refreshing…"
-            await readReport(in: selectedFolder)
-            progress = nil
         }
     }
 }

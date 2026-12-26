@@ -94,7 +94,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         settings.keyEquivalent = ","
         menu.addItem(settings)
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit Agent Watch", action: #selector(quit), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit Agent Watch Completely", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
         // The summary alone, and the rest when the menu opens. Everything else asks the host

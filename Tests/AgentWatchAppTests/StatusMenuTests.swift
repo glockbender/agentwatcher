@@ -25,7 +25,7 @@ final class StatusMenuTests: XCTestCase {
                 "Projects & Recent…",
                 "Settings…",
                 "---",
-                "Quit Agent Watch",
+                "Quit Agent Watch Completely",
             ]
         )
     }
@@ -164,7 +164,7 @@ final class StatusMenuTests: XCTestCase {
             ("Show Widget", "toggleWidget"),
             ("Projects & Recent…", "showProjects"),
             ("Settings…", "showWidgetSettings"),
-            ("Quit Agent Watch", "quit"),
+            ("Quit Agent Watch Completely", "quit"),
         ]
 
         for (title, call) in expected {

@@ -89,6 +89,7 @@ final class CodexTrust: ObservableObject {
     func pageOpened() {
         problem = nil
         shown = nil
+        nobodyWaits = false
         hasProgram = findProgram()
     }
 

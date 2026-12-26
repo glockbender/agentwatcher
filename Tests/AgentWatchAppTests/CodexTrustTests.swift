@@ -292,6 +292,17 @@ final class CodexTrustTests: XCTestCase {
         XCTAssertNil(trust.shown)
     }
 
+    /// A look at the chats while Codex answers, and back.
+    func testAPersonBackBeforeTheAnswerIsAsked() async throws {
+        try installHooks(in: codex)
+        let trust = CodexTrust(hasProgram: { true }) { [unowned self] in question($0) }
+        trust.press(codex, .reporting)
+        trust.windowClosed()
+        trust.pageOpened()
+        await settle(trust)
+        XCTAssertNotNil(trust.shown)
+    }
+
     /// The hooks were written again after the yes: what Codex did is told, and the row asks anew.
     func testAYesOvertakenByAChangeIsLoggedAndNotClaimed() async throws {
         try installHooks(in: codex)

@@ -55,6 +55,9 @@ final class SettingsModel: ObservableObject {
     let tooling: ToolingModel
     /// The question about Codex's trust, which two pages ask.
     let codexTrust: CodexTrust
+    private(set) lazy var workingCopies = WorktreeDiskModel { [weak self] in
+        await self?.worktreeSessionFolders()
+    }
     func worktreeSessionFolders() async -> WorktreeSessionReading? {
         await host?.worktreeSessionFolders()
     }

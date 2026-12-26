@@ -78,7 +78,8 @@ extension DocumentationRenderProbe {
         let root = try outputDirectory()
         let report = try ReadmeShowcase.workingCopies(under: FileManager.default.temporaryDirectory)
         try write(
-            page(WorktreeDiskView(activeFolders: { nil }, report: report), height: 480), "working-copies", in: root)
+            page(WorktreeDiskView(model: WorktreeDiskModel(report: report) { nil }), height: 480),
+            "working-copies", in: root)
     }
 
     func testDrawTheConnectGuide() throws {
