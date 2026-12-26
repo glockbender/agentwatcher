@@ -56,6 +56,17 @@ public static class TrayCheck {
         return found;
     }
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT r, int size);
+    // The cross of a window's title bar; false when there is no window. The bounds are the drawn
+    // frame's (DWMWA_EXTENDED_FRAME_BOUNDS), without the band around it that takes a resize.
+    public static bool PressCross(IntPtr h) {
+        RECT r;
+        if (h == IntPtr.Zero || DwmGetWindowAttribute(h, 9, out r, 16) != 0) return false;
+        int point = (int)GetDpiForWindow(h);
+        Press(r.R - 23 * point / 96, r.T + 16 * point / 96, false);
+        return true;
+    }
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
@@ -145,6 +156,42 @@ function Select-Line($name) {
     if ($line) { [TrayCheck]::Press($line.X, $line.Y, $false) }
     [bool]$line
 }
+# The tab open in the app's window, by the name a screen reader hears; nothing without the window.
+function Get-Tab([IntPtr]$window) {
+    if ($window -eq [IntPtr]::Zero) { return $null }
+    foreach ($tab in [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::TabItem)))) {
+        if ($tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $tab.Current.Name }
+    }
+}
+function Get-Window { [TrayCheck]::Titled($process.Id, 'Agent Watch') }
+# The window's own cross, pressed by the pointer. Slint's window tells UI Automation of no title bar,
+# so the cross is found by its place: Windows draws it 46 points wide in the corner.
+function Push-Cross { [TrayCheck]::PressCross((Get-Window)) }
+# `Close window` in the menu of the window's button on the taskbar, pressed by the pointer. UI
+# Automation sees nothing of that menu, neither under the desktop nor under the pointer, so the line
+# is found by its place: the last one, 31 points above the taskbar, which is 48 points high. The
+# picture says what was pressed.
+function Push-CloseWindow {
+    $bar = $AE::RootElement.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Shell_TrayWnd')))
+    $button = $bar.FindAll('Descendants', $every) | Where-Object { $_.Current.ClassName -like 'Taskbar.TaskListButton*' }
+    # A debug build has no name of its own: the taskbar calls it by its file's.
+    $ours = $button | Where-Object { $_.Current.Name -like '*agent?watch*' } | Select-Object -First 1
+    if (-not $ours) { $script:menu = "among: $(@($button | ForEach-Object { $_.Current.Name }) -join ', ')"; return $false }
+    $box = $ours.Current.BoundingRectangle
+    Push-Element $ours $true
+    Start-Sleep -Milliseconds 1500
+    Save-Screen 'taskbar-menu'
+    $top = $bar.Current.BoundingRectangle.Y
+    $point = $bar.Current.BoundingRectangle.Height / 48
+    [TrayCheck]::Press([int]($box.X + $box.Width / 2), [int]($top - 31 * $point), $false)
+    $true
+}
+# The window is away, the app runs on and its icon is still in the notification area.
+function Test-InTray { (Wait-Until 5 { (Get-Window) -eq [IntPtr]::Zero }) -and -not $process.HasExited -and [bool](Find-Icon) }
 function Test-Open($title) { [TrayCheck]::Titled($process.Id, $title) -ne [IntPtr]::Zero }
 
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -201,11 +248,20 @@ try {
     Test-That 'the chat''s line brings its minimized console to the front' ((Select-Line '*pears && plums') -and
         (Wait-Until 5 { [TrayCheck]::GetForegroundWindow() -eq $window -and -not [TrayCheck]::IsIconic($window) }))
 
-    Test-That 'Settings opens the settings' ((Select-Line 'Settings*') -and (Wait-Until 5 { Test-Open 'Agent Watch Settings' }))
-    Test-That 'the menu''s Projects & Recent opens the window' ((Select-Line 'Projects*') -and (Wait-Until 5 { Test-Open 'Projects & Recent' }))
-    [TrayCheck]::ShowWindow([TrayCheck]::Titled($process.Id, 'Projects & Recent'), 6) | Out-Null
+    Test-That 'Settings opens the settings' ((Select-Line 'Settings*') -and (Wait-Until 5 { (Get-Tab (Get-Window)) -eq 'Settings' }))
+    Test-That 'the menu''s Projects & Recent opens that tab of the same window' ((Select-Line 'Projects*') -and
+        (Wait-Until 5 { (Get-Tab (Get-Window)) -eq 'Projects & Recent' }))
+    [TrayCheck]::ShowWindow((Get-Window), 6) | Out-Null
     Test-That 'the left button brings Projects & Recent back to the front' ((Push-Icon $false) -and
-        (Wait-Until 5 { $projects = [TrayCheck]::Titled($process.Id, 'Projects & Recent'); [TrayCheck]::GetForegroundWindow() -eq $projects -and -not [TrayCheck]::IsIconic($projects) }))
+        (Wait-Until 5 { $projects = Get-Window; [TrayCheck]::GetForegroundWindow() -eq $projects -and -not [TrayCheck]::IsIconic($projects) }))
+
+    # Closing the window quits nothing, whichever way it is closed.
+    Test-That 'the window''s cross puts it away and leaves the app at its icon' ((Push-Cross) -and (Test-InTray))
+    Test-That 'the icon opens it again' ((Push-Icon $false) -and (Wait-Until 5 { (Get-Tab (Get-Window)) -eq 'Projects & Recent' }))
+    $closed = Push-CloseWindow
+    Test-That "Close window on the taskbar puts it away and leaves the app at its icon $menu" ($closed -and (Test-InTray))
+    Test-That 'the widget stays through both' (Test-Open 'Agent Watch widget')
+    Test-That 'the menu opens the settings after them' ((Select-Line 'Settings*') -and (Wait-Until 5 { (Get-Tab (Get-Window)) -eq 'Settings' }))
 
     Test-That 'Start at Login writes this program, in quotes' ((Select-Line 'Start at Login') -and
         (Wait-Until 5 { (Get-ItemProperty $loginKey -ErrorAction SilentlyContinue).'Agent Watch' -eq "`"$App`"" }))
@@ -216,7 +272,7 @@ try {
         Wait-Until 5 { -not (Get-ItemProperty $loginKey -ErrorAction SilentlyContinue).'Agent Watch' })
 
     $null = $process.Handle
-    Test-That 'Quit ends the app' ((Select-Line 'Quit Agent Watch') -and $process.WaitForExit(5000) -and $process.ExitCode -eq 0)
+    Test-That 'Quit Agent Watch Completely ends the app' ((Select-Line 'Quit Agent Watch Completely') -and $process.WaitForExit(5000) -and $process.ExitCode -eq 0)
 } finally {
     foreach ($started in $process, $console) {
         if ($started -and -not $started.HasExited) { Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue }

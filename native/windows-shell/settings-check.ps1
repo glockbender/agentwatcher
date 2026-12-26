@@ -255,22 +255,29 @@ function Wait-Text($start) {
     }
     $null
 }
-# The page the right side shows, by its title: the first text the window has after the sidebar's.
+# The page the right side shows, by its name in the row across the top: the uppermost text of the
+# window. The settings alone have a page; on the other tab the row says that tab's name.
 function Get-Title {
-    # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
-    # Appearance before Widget: its group of the widget's size is headed Widget.
-    # Appearance before Your Themes and Edit Theme, Edit Theme before Timing, Timing before Widget:
-    # a page's link to another has that page's name as its title, and Timing's first group is
-    # headed Widget.
-    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Edit Theme', 'Timing', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection', 'Working Copies', 'Resources') {
-        $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Text))) |
+        Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -First 1 | ForEach-Object { $_.Current.Name }
+}
+# The tab open in the app's window, by the name a screen reader hears; nothing without the window.
+function Get-Tab([IntPtr]$window) {
+    if ($window -eq [IntPtr]::Zero) { return $null }
+    foreach ($tab in [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-                [System.Windows.Automation.ControlType]::Text))) |
-            Where-Object { $_.Current.Name -eq $name -and $_.Current.BoundingRectangle.X -gt ($root.Current.BoundingRectangle.X + 150) }
-        if ($titled) { return $name }
+                [System.Windows.Automation.ControlType]::TabItem)))) {
+        if ($tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $tab.Current.Name }
     }
-    $null
+}
+function Open-Tab($name) {
+    (Find-Element $name ([System.Windows.Automation.ControlType]::TabItem)).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 800
 }
 # The sidebar entry a screen reader hears as selected.
 function Get-Marked {
@@ -447,8 +454,8 @@ $start.EnvironmentVariables['PATH'] = "$standInFolder;$env:PATH"
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 2500
-    $settings = [SettingsCheck]::Titled($process.Id, 'Agent Watch Settings')
-    Test-That 'a debug copy started with --settings opens the settings window' ($settings -ne [IntPtr]::Zero)
+    $settings = [SettingsCheck]::Titled($process.Id, 'Agent Watch')
+    Test-That 'a debug copy started with --settings opens the window on the settings' ((Get-Tab $settings) -eq 'Settings')
     if ($settings -eq [IntPtr]::Zero) { exit 1 }
     $style = [SettingsCheck]::GetWindowLong($settings, -20)
     Test-That 'the window is an ordinary one, on the taskbar: WS_EX_APPWINDOW and not WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE' (
@@ -1098,7 +1105,7 @@ try {
     function Lamps-Json($look) { (Read-Theme).$look.lamps | ConvertTo-Json -Compress -Depth 4 }
     $button = [System.Windows.Automation.ControlType]::Button
     $slider = [System.Windows.Automation.ControlType]::Slider
-    Show-Element 'Session closed' $button -5 | Out-Null
+    Show-Element 'Session closed' $button -4 | Out-Null
     # A phase's explanation is said under the table while the pointer is over its name.
     $waitingName = Find-Element 'Waiting for you' ([System.Windows.Automation.ControlType]::Text)
     $waitingHelp = $null
@@ -1764,6 +1771,33 @@ try {
     Send-Combination ([byte[]](0x1B))
     Test-That "Escape stops listening and keeps the shortcut: $((Read-Settings).toggleWidgetVirtualKeyShortcut)" (
         (Read-Settings).toggleWidgetVirtualKeyShortcut -eq 'ctrl+shift+K' -and (Get-Recorder 'Ctrl+Shift+K'))
+    # The sidebar's edge under a hand: 60 points to the right, then further left than it goes.
+    function Move-Edge([int]$by) {
+        $box = (Find-Element 'General' ([System.Windows.Automation.ControlType]::ListItem)).Current.BoundingRectangle
+        $x = [int]($box.Right + 10); $y = [int]($box.Y + 400)
+        Set-Pointer $x $y
+        Start-Sleep -Milliseconds 300
+        [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($step in 1..10) { Set-Pointer ([int]($x + $by * $step / 10)) $y; Start-Sleep -Milliseconds 40 }
+        [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 600
+        [int](Find-Element 'General' ([System.Windows.Automation.ControlType]::ListItem)).Current.BoundingRectangle.Width
+    }
+    $widths = @([int](Find-Element 'General' ([System.Windows.Automation.ControlType]::ListItem)).Current.BoundingRectangle.Width, (Move-Edge 60), (Move-Edge -200))
+    Test-That "the sidebar's edge follows a drag and stops at 160 points: $($widths -join ', ')" (
+        $widths[1] -eq $widths[0] + 60 -and $widths[2] -eq $widths[0] - 45)
+    # The other tab ends a recording as another page does: the shortcut works again at once.
+    Start-Recording 'Ctrl+Shift+K'
+    $asked = $null -ne (Get-Recorder "Press a combination$([char]0x2026)")
+    Open-Tab 'Projects & Recent'
+    $other = "$(Get-Tab $settings), $(Get-Title)"
+    Send-Combination $controlShiftK
+    $hidden = (Get-Widget) -eq [IntPtr]::Zero
+    Send-Combination $controlShiftK
+    Open-Tab 'Settings'
+    Test-That "the other tab ends a recording, and the settings come back on their page: $asked, $other, $hidden, $(Get-Title)" (
+        $asked -and $other -eq 'Projects & Recent, Projects & Recent' -and $hidden -and (Get-Widget) -ne [IntPtr]::Zero -and
+        (Get-Title) -eq 'General' -and (Get-Marked) -eq 'General' -and (Get-Recorder 'Ctrl+Shift+K'))
     $clear = Find-Element 'Clear' ([System.Windows.Automation.ControlType]::Button)
     if ($clear -and $clear.Current.IsEnabled) { Press 'Clear' }
     Test-That "Clear writes no shortcut and the note says so: '$((Read-Settings).toggleWidgetVirtualKeyShortcut)'" (
@@ -1851,7 +1885,14 @@ try {
         -not (Get-Text 'Report the session') -and -not (Test-Path $trustedFile) -and
         (Find-Element $trustName ([System.Windows.Automation.ControlType]::Button)))
     Press $trustName
-    $null = Wait-Text 'Report the session to the widget'
+    # The person looks at the chats before Codex has answered: the question waits for them.
+    Open-Tab 'Projects & Recent'
+    Start-Sleep -Seconds 4
+    $elsewhere = Get-Text 'Report the session to the widget'
+    Open-Tab 'Settings'
+    Test-That "Codex's answer waits on the settings while the other tab is open" (
+        -not $elsewhere -and (Wait-Text 'Report the session to the widget') -and
+        (Get-Text 'Open Codex and accept its trust prompts'))
     Press 'Trust Hooks'
     $said = Wait-Text $trustedText
     $trusted = if (Test-Path $trustedFile) { @(Get-Content $trustedFile) } else { @() }
@@ -1990,6 +2031,12 @@ try {
         Start-Sleep -Milliseconds 500
     }
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-git-editor.png'))
+    # A link or the icon's menu may turn the window to the other tab over an open editor.
+    Open-Tab 'Projects & Recent'
+    Open-Tab 'Settings'
+    $field = Find-Element 'Branch pattern' ([System.Windows.Automation.ControlType]::Edit)
+    $typed = if ($field) { $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    Test-That "an open editor and what was typed in it wait on the settings: '$typed'" ($typed -eq 'release/* hotfix/*')
     Press 'Add Rule'
     $rules = Read-Rules
     Test-That 'a typed pattern becomes a deletion rule, named by its patterns, at the level the editor offered' (
@@ -2120,9 +2167,9 @@ try {
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
     Start-Sleep -Milliseconds 800
-    Test-That 'closing the settings window leaves the app running and its widget shown' (
+    Test-That 'closing the window leaves the app running and its widget shown' (
         -not $process.HasExited -and (Get-Widget) -ne [IntPtr]::Zero -and
-        [SettingsCheck]::Titled($process.Id, 'Agent Watch Settings') -eq [IntPtr]::Zero)
+        [SettingsCheck]::Titled($process.Id, 'Agent Watch') -eq [IntPtr]::Zero)
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

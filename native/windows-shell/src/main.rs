@@ -16,6 +16,7 @@ compile_error!("agent-watch-windows-shell builds on Windows only");
 mod agent_icons;
 #[cfg(test)]
 mod app_icon;
+mod app_window;
 mod background;
 mod beacon;
 mod card;
@@ -35,7 +36,7 @@ mod models;
 mod overflow;
 mod place;
 mod projects;
-mod projects_window;
+mod projects_page;
 mod question;
 mod reads;
 mod records;
@@ -110,9 +111,7 @@ use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{
-    Band, Beacon, Card, EventLogWindow, MenuLine, ProjectsWindow, SettingsWindow, Tray, Widget,
-};
+use ui::{AppWindow, Band, Beacon, Card, EventLogWindow, MenuLine, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -139,9 +138,9 @@ struct App {
     settings: Settings,
     /// The support folder, which holds the settings file; `None` when there is no home.
     support: Option<std::path::PathBuf>,
-    /// The settings window, made when it is first asked for, and its page and history, which
-    /// outlive its closing.
-    settings_window: Option<SettingsWindow>,
+    /// The app's window, made when it is first asked for, and the page and the history of its
+    /// settings, which outlive its closing.
+    window: Option<AppWindow>,
     history: SettingsHistory,
     /// The Rows page's list: every part in the order a person arranged them, the ones switched
     /// off included. Kept here and not in the file, as Swift's `SettingsModel` keeps it: the row
@@ -192,8 +191,7 @@ struct App {
     waiting: WaitingChats,
     /// The waiting beacon's windows.
     beacons: beacon::Beacons,
-    /// The Projects & Recent window, made when it is first asked for, and what it shows.
-    projects_window: Option<ProjectsWindow>,
+    /// What the Projects & Recent tab shows.
     projects: projects::Projects,
     hover: i32,
     /// The rows on screen while the pointer is over the widget, which keep their places
@@ -706,7 +704,7 @@ fn main() -> Result<(), slint::PlatformError> {
             listed_parts: listed_parts(&settings.layout),
             settings,
             support: support_folder(DEBUG),
-            settings_window: None,
+            window: None,
             history: SettingsHistory::new(),
             rows: live_rows::LiveRows::new(&widget),
             views: Vec::new(),
@@ -737,7 +735,6 @@ fn main() -> Result<(), slint::PlatformError> {
             card: card::HoverCard::new(card_window),
             waiting: WaitingChats::default(),
             beacons: beacon::Beacons::default(),
-            projects_window: None,
             projects: projects::Projects::default(),
             hover: -1,
             held: None,
@@ -821,8 +818,8 @@ fn open_asked_window() {
 /// Opens the page an `agentwatch://` link names.
 fn go_to(destination: WatchDestination) {
     match destination {
-        WatchDestination::Projects => projects_window::show_projects(),
-        WatchDestination::Waiting => projects_window::show_waiting(None),
+        WatchDestination::Projects => projects_page::show_projects(),
+        WatchDestination::Waiting => projects_page::show_waiting(None),
         WatchDestination::Settings => settings_pages::open_settings(),
     }
 }
@@ -974,7 +971,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     }
     widget_frame::wire_drag(&widget);
     widget.on_row_clicked(click_row);
-    widget.on_projects_clicked(projects_window::show_projects);
+    widget.on_projects_clicked(projects_page::show_projects);
     widget.on_settings_clicked(settings_pages::open_settings);
     // The guide at its first step, wherever it was left, as Swift's `showSetupGuide`.
     widget.on_connect_clicked(|| {
@@ -1013,7 +1010,7 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
         let _ = slint::quit_event_loop();
     });
     tray.on_toggle_widget(toggle_widget);
-    tray.on_open_projects(projects_window::show_projects);
+    tray.on_open_projects(projects_page::show_projects);
     tray.on_open_settings(settings_pages::open_settings);
     // Starting at login is the registry's, read once here and after each change.
     if let Ok(executable) = std::env::current_exe() {
@@ -1067,7 +1064,7 @@ fn make_beacon() -> Option<Beacon> {
     let beacon = beacon.ok()?;
     beacon.on_orbit(beacon::orbit);
     beacon.set_settings_item(agent_watch_core::waiting_beacon::SETTINGS_ITEM.into());
-    beacon.on_reset_asked(projects_window::reset_every_beacon);
+    beacon.on_reset_asked(projects_page::reset_every_beacon);
     beacon.on_settings_asked(|| {
         settings_pages::open_settings();
         settings_pages::walk(|history| {
@@ -1077,7 +1074,7 @@ fn make_beacon() -> Option<Beacon> {
     let clicked = beacon.as_weak();
     beacon.on_clicked(move || {
         let at = clicked.upgrade().map(|beacon| beacon.window().position());
-        projects_window::show_waiting(at.map(|at| (at.x, at.y)));
+        projects_page::show_waiting(at.map(|at| (at.x, at.y)));
     });
     Some(beacon)
 }
@@ -1314,7 +1311,7 @@ fn refresh() {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
-            return (Heard::default(), None, projects_window::Reads::default());
+            return (Heard::default(), None, projects_page::Reads::default());
         };
         let now = now();
         drop_expired(app, now);
@@ -1401,7 +1398,7 @@ fn refresh() {
             fill_menu(app, &ordered, rows::summary(&snapshots), shows, now);
         }
         settings_pages::fill_settings_window(app);
-        let listed = projects_window::fill(app, now);
+        let listed = projects_page::fill(app, now);
         show_widget(app, shows);
         (heard, reads::due_usage_read(app, now), listed)
     });
@@ -1409,7 +1406,7 @@ fn refresh() {
     for note in &heard.notes {
         log_event(note);
     }
-    projects_window::start(listed);
+    projects_page::start(listed);
     reads::run_transcript_steps(heard.transcripts);
     reads::run_resource_steps(heard.resources);
     if heard.reads_records {

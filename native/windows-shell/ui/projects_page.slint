@@ -1,11 +1,10 @@
-// The Projects & Recent window, Swift's `ProjectBrowserWindow`: the sidebar of recent chats, usage
+// The Projects & Recent tab, Swift's `ProjectBrowserWindow`: the sidebar of recent chats, usage
 // by profile and the projects, and beside it the chats a filter and a search leave, the chats
 // waiting for a reply, or what is left of each agent folder's quota. It only draws: the words and
 // the lists come from the core through `src/projects.rs`.
 
 import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
 import { Segments } from "form.slint";
-import { Tip } from "tip.slint";
 
 // A line of the sidebar: Recent, Usage profiles, a project with its folder, or the chats of no
 // known project.
@@ -177,24 +176,14 @@ component Profile inherits VerticalLayout {
     if line.tokens != "": Small { text: line.tokens; color: Palette.foreground; }
 }
 
-export component ProjectsWindow inherits Window {
-    in property <string> window-title;
-    title: window-title;
-
-    preferred-width: 840px;
-    preferred-height: 540px;
-    min-width: 700px;
-    min-height: 370px;
-    background: Palette.background;
-    forward-focus: search-field;
-
+// What the page shows and what is pressed on it. A global, so that the window that holds the page
+// does not repeat every line of it.
+export global Projects {
     in property <string> projects-heading;
     in property <[ProjectPlace]> places;
     in property <int> selected;
     callback place-chosen(int);
 
-    in property <string> settings-text;
-    callback open-settings();
     in property <string> refresh-text;
     callback refresh();
 
@@ -219,126 +208,125 @@ export component ProjectsWindow inherits Window {
     in property <string> profiles-title;
     in property <string> profiles-note;
     in property <[ProfileLine]> profiles;
+    // Where the list of chats was scrolled to, kept while the other tab is open.
+    in-out property <length> scrolled;
+}
 
-    FocusScope {
-        key-pressed(event) => {
-            if (event.modifiers.control && (event.text == "r" || event.text == "R")) {
-                root.refresh();
-                return accept;
-            }
-            reject
+export component ProjectsPage inherits FocusScope {
+    in property <bool> sidebar-shown;
+    in property <length> sidebar-width;
+    // What the pointer rests on, for the window's tooltip.
+    callback hinted(bool, string, length, length);
+    init => { search-field.focus(); }
+
+    key-pressed(event) => {
+        if (event.modifiers.control && (event.text == "r" || event.text == "R")) {
+            Projects.refresh();
+            return accept;
         }
-        HorizontalLayout {
-            Rectangle {
-                width: 205px;
-                background: Palette.alternate-background;
-                ScrollView {
-                    VerticalLayout {
-                        padding: 10px;
-                        spacing: 2px;
-                        alignment: start;
-                        for place[i] in places: VerticalLayout {
-                            SidebarLine {
-                                place: place;
-                                selected: i == root.selected;
-                                chosen => { root.place-chosen(i); }
-                                hovered(on, text, x, y) => { tip.follow(on, text, x, y); }
-                            }
-                            // Under the two pages that are no project's, projects or not.
-                            if i == 1: Text {
-                                text: projects-heading;
-                                font-size: 11px;
-                                font-weight: 600;
-                                height: 28px;
-                                vertical-alignment: bottom;
-                                color: Palette.foreground.with-alpha(0.65);
-                                accessible-role: text;
-                            }
+        reject
+    }
+    HorizontalLayout {
+        if root.sidebar-shown: Rectangle {
+            width: root.sidebar-width;
+            background: Palette.alternate-background;
+            ScrollView {
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 2px;
+                    alignment: start;
+                    for place[i] in Projects.places: VerticalLayout {
+                        SidebarLine {
+                            place: place;
+                            selected: i == Projects.selected;
+                            chosen => { Projects.place-chosen(i); }
+                            hovered(on, text, x, y) => { root.hinted(on, text, x, y); }
+                        }
+                        // Under the two pages that are no project's, projects or not.
+                        if i == 1: Text {
+                            text: Projects.projects-heading;
+                            font-size: 11px;
+                            font-weight: 600;
+                            height: 28px;
+                            vertical-alignment: bottom;
+                            color: Palette.foreground.with-alpha(0.65);
+                            accessible-role: text;
                         }
                     }
                 }
             }
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                HorizontalLayout {
-                    spacing: 8px;
-                    if shows-profiles: Text {
-                        text: profiles-title;
-                        font-size: 20px;
-                        font-weight: 600;
-                        horizontal-stretch: 1;
-                        color: Palette.foreground;
-                        accessible-role: text;
-                    }
-                    search-field := LineEdit {
-                        visible: !shows-profiles;
-                        min-width: shows-profiles ? 0px : 160px;
-                        max-width: shows-profiles ? 0px : 10000px;
-                        horizontal-stretch: 1;
-                        placeholder-text: search-prompt;
-                        accessible-label: search-prompt;
-                        text <=> root.search;
-                        edited(text) => { root.searched(text); }
-                    }
-                    Button {
-                        text: refresh-text;
-                        horizontal-stretch: 0;
-                        clicked => { root.refresh(); }
-                    }
-                    Button {
-                        text: settings-text;
-                        horizontal-stretch: 0;
-                        clicked => { root.open-settings(); }
-                    }
-                }
-                if !shows-profiles: Segments {
-                    titles: filters;
-                    index: filter;
-                    chosen(index) => { root.filter-chosen(index); }
-                }
-                if !shows-profiles && chats.length == 0: Text {
-                    text: empty-text;
-                    vertical-stretch: 1;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                    color: Palette.foreground.with-alpha(0.65);
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                if Projects.shows-profiles: Text {
+                    text: Projects.profiles-title;
+                    font-size: 20px;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
                     accessible-role: text;
                 }
-                if !shows-profiles && chats.length > 0: ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        alignment: start;
-                        padding-right: 12px;
-                        for chat[i] in chats: Chat {
-                            line: chat;
-                            reset-text: root.reset-text;
-                            chosen => { root.chat-chosen(i); }
-                            reset => { root.chat-reset(i); }
-                            hovered(on, text, x, y) => { tip.follow(on, text, x, y); }
-                        }
+                search-field := LineEdit {
+                    visible: !Projects.shows-profiles;
+                    min-width: Projects.shows-profiles ? 0px : 160px;
+                    max-width: Projects.shows-profiles ? 0px : 10000px;
+                    horizontal-stretch: 1;
+                    placeholder-text: Projects.search-prompt;
+                    accessible-label: Projects.search-prompt;
+                    text <=> Projects.search;
+                    edited(text) => { Projects.searched(text); }
+                }
+                Button {
+                    text: Projects.refresh-text;
+                    horizontal-stretch: 0;
+                    clicked => { Projects.refresh(); }
+                }
+            }
+            if !Projects.shows-profiles: Segments {
+                titles: Projects.filters;
+                index: Projects.filter;
+                chosen(index) => { Projects.filter-chosen(index); }
+            }
+            if !Projects.shows-profiles && Projects.chats.length == 0: Text {
+                text: Projects.empty-text;
+                vertical-stretch: 1;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                color: Palette.foreground.with-alpha(0.65);
+                accessible-role: text;
+            }
+            if !Projects.shows-profiles && Projects.chats.length > 0: ScrollView {
+                content-y <=> Projects.scrolled;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    padding-right: 12px;
+                    for chat[i] in Projects.chats: Chat {
+                        line: chat;
+                        reset-text: Projects.reset-text;
+                        chosen => { Projects.chat-chosen(i); }
+                        reset => { Projects.chat-reset(i); }
+                        hovered(on, text, x, y) => { root.hinted(on, text, x, y); }
                     }
                 }
-                if !shows-profiles && message != "": Small { text: message; }
-                if !shows-profiles && note != "": Small { text: note; }
-                if shows-profiles: Small { text: profiles-note; }
-                if shows-profiles: ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        alignment: start;
-                        padding-right: 12px;
-                        for line in profiles: Profile {
-                            line: line;
-                        }
+            }
+            if !Projects.shows-profiles && Projects.message != "": Small { text: Projects.message; }
+            if !Projects.shows-profiles && Projects.note != "": Small { text: Projects.note; }
+            if Projects.shows-profiles: Small { text: Projects.profiles-note; }
+            if Projects.shows-profiles: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    padding-right: 12px;
+                    for line in Projects.profiles: Profile {
+                        line: line;
                     }
                 }
             }
         }
-    }
-
-    tip := Tip {
-        width: root.width;
-        height: root.height;
     }
 }

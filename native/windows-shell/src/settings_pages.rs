@@ -1,9 +1,10 @@
-//! The settings window opened, filled and wired: every page but Tooling, Git Protection, Working
-//! Copies and the theme's. What a page says is worked out in `settings_window`.
+//! The settings tab of the app's window opened, filled and wired: every page but Tooling, Git
+//! Protection, Working Copies and the theme's. What a page says is worked out in
+//! `settings_window`.
 
 use std::time::Duration;
 
-use agent_watch_core::settings_pages::SettingsHistory;
+use agent_watch_core::settings_pages::{SettingsHistory, SettingsPage};
 use agent_watch_core::settings_window::{
     OrderDemo, listed_parts, row_layout_writes, synced_listed_parts,
 };
@@ -20,30 +21,26 @@ use crate::settings::Settings;
 use crate::style::WidgetStyle;
 use crate::themes_page::{wire_beacon_page, wire_themes_page};
 use crate::tooling_page::{tooling_page_opened, wire_tooling_page};
-use crate::ui::{PlacedRow, SettingsWindow};
+use crate::ui::{AppTab, AppWindow, PlacedRow};
 use crate::widget_frame::{fit_size, reset_position};
 use crate::{
-    APP, App, NOT_WRITTEN, SETTINGS_NOTE, fit, git_protection, hide_widget, refresh, reveal,
-    reveal_if_off, rows, settings_window, shortcut, system, theme_editor, toggle_event_log, update,
-    working_copies, write_settings,
+    APP, App, NOT_WRITTEN, SETTINGS_NOTE, app_window, codex_trust, fit, git_protection,
+    hide_widget, refresh, reveal, reveal_if_off, rows, settings_window, shortcut, system,
+    theme_editor, toggle_event_log, update, working_copies, write_settings,
 };
 
-/// The settings window's number, for a dialog to belong to it.
+/// The app window's number, for a dialog to belong to it.
 pub fn settings_owner() -> Option<isize> {
     APP.with(|app| {
         let app = app.borrow();
-        system::window_number(app.as_ref()?.settings_window.as_ref()?.window())
+        system::window_number(app.as_ref()?.window.as_ref()?.window())
     })
 }
 
 /// The settings window's made-up rows, which follow the template and the theme as the widget
 /// does: the Widget page's two samples and the Order page's list.
 pub fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, pixels: u32) {
-    let Some(window) = app
-        .settings_window
-        .as_ref()
-        .filter(|window| window.window().is_visible())
-    else {
+    let Some(window) = app_window::shown(app.window.as_ref(), AppTab::Settings) else {
         app.demo_timer.stop();
         return;
     };
@@ -75,15 +72,15 @@ pub fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: boo
 }
 
 /// How wide a sample row is in the settings window: what the sidebar, the page's and the group's
-/// margins and the panel's own leave (`ui/settings.slint`).
-fn sample_room(window: &SettingsWindow) -> f64 {
+/// margins and the panel's own leave (`ui/app_window.slint`).
+fn sample_room(window: &AppWindow) -> f64 {
     f64::from(window.get_sample_room())
 }
 
 /// The Order page's made-up list as it now stands, each row at its place so that a move slides;
 /// started over when the order or the blocks changed, and played while the page is in sight.
 pub fn fill_order_demo(app: &mut App, look: &Look, colours: &TextColours, dark: bool, pixels: u32) {
-    let Some(window) = &app.settings_window else {
+    let Some(window) = &app.window else {
         return;
     };
     let wanted = (app.settings.order, app.settings.blocks.clone());
@@ -131,7 +128,7 @@ pub fn fill_order_demo(app: &mut App, look: &Look, colours: &TextColours, dark: 
         window.set_placed_rows(model);
     }
     let plays = settings_window::demo_plays(
-        window.window().is_visible(),
+        app_window::shown(Some(window), AppTab::Settings).is_some(),
         app.history.page(),
         app.settings.order,
     );
@@ -164,11 +161,7 @@ pub fn fill_settings_window(app: &mut App) {
     // The list read again when the row was changed from somewhere else, the file by hand
     // included; kept as it is otherwise, so a part switched off stays where a drag put it.
     app.listed_parts = synced_listed_parts(&app.listed_parts, &app.settings.layout);
-    let Some(window) = app
-        .settings_window
-        .as_ref()
-        .filter(|window| window.window().is_visible())
-    else {
+    let Some(window) = app_window::shown(app.window.as_ref(), AppTab::Settings) else {
         return;
     };
     let faulted_sessions = app
@@ -217,42 +210,35 @@ pub fn fill_settings_window(app: &mut App) {
     );
 }
 
-/// The icon's `Settings…`: opens the settings window, or brings it forward.
+/// The icon's `Settings…`: opens the window on the settings, or brings it forward.
 pub fn open_settings() {
-    let made = APP.with(|app| {
-        let mut app = app.borrow_mut();
-        let app = app.as_mut()?;
-        if app.settings_window.is_none() {
-            let window = SettingsWindow::new().ok()?;
-            settings_window::label(&window);
-            wire_settings(&window);
-            window.on_samples_resized(refresh);
-            // Closing the window stops the recorder, which would otherwise keep the shortcut let go.
-            window.window().on_close_requested(|| {
-                with_shortcuts(shortcut::Shortcuts::stop_recording);
-                refresh();
-                slint::CloseRequestResponse::HideWindow
-            });
-            app.settings_window = Some(window);
-        }
-        app.settings_window.as_ref().map(ComponentHandle::as_weak)
-    });
-    // The settings file and the themes folder read again, as Swift's `present` does: either may
-    // have been changed by hand since the last write.
+    let Some(window) = app_window::made() else {
+        return;
+    };
+    let was_shown = app_window::shown(Some(&window), AppTab::Settings).is_some();
+    app_window::turn_to(&window, AppTab::Settings);
+    read_again(!was_shown);
+    app_window::bring_forward(&window, false, None);
+}
+
+/// The tab was chosen in the window: the page it was left on comes back.
+pub fn came_forward() {
+    read_again(true);
+    refresh();
+}
+
+/// The settings file and the themes folder read again, as Swift's `present` does: either may have
+/// been changed by hand since the last write. So are the files of a page that comes on screen.
+fn read_again(page_comes: bool) {
     write_settings(&[]);
-    if let Some(window) = made.and_then(|weak| weak.upgrade()) {
-        if !window.window().is_visible()
-            && let Some(page) = APP.with(|app| app.borrow().as_ref().map(|app| app.history.page()))
-        {
-            page_opened(page);
-        }
-        crate::bring_forward(&window);
-        // The window is filled only while it is on the screen.
-        refresh();
+    if page_comes
+        && let Some(page) = APP.with(|app| app.borrow().as_ref().map(|app| app.history.page()))
+    {
+        page_opened(page);
     }
 }
 
-pub fn wire_settings(window: &SettingsWindow) {
+pub fn wire_settings(window: &AppWindow) {
     window.on_switched(
         |index, is_on| match settings_window::Switch::from_index(index) {
             // The widget's own switch: on shows it at once, as the icon's menu does; off hides
@@ -359,7 +345,7 @@ pub fn wire_settings(window: &SettingsWindow) {
 
 /// The General page's recorder: listening lets the combination go, a press is heard from the
 /// window's messages and written, and Clear writes none.
-pub fn wire_shortcut(window: &SettingsWindow) {
+pub fn wire_shortcut(window: &AppWindow) {
     let watched = window.as_weak();
     window.on_shortcut_record_started(move || {
         // The recorder hears each key from the window's own messages. Asked here, where the
@@ -427,7 +413,7 @@ pub fn write_from_settings(write: impl FnOnce(&Settings) -> Option<SettingWrite>
 }
 
 /// The Rows page: each change writes the whole template, as Swift does.
-pub fn wire_rows_page(window: &SettingsWindow) {
+pub fn wire_rows_page(window: &AppWindow) {
     use settings_window::RowsEdit;
     let line = |index: i32| usize::try_from(index).ok();
     window.on_part_switched(move |index, is_on| {
@@ -507,6 +493,9 @@ pub fn walk(step: impl FnOnce(&mut SettingsHistory)) {
         Some(app.history.page())
     });
     if let Some(page) = page {
+        if matches!(page, SettingsPage::Tooling | SettingsPage::GitProtection) {
+            codex_trust::left();
+        }
         page_opened(page);
     }
     // A page that shows themes reads their folder again, as Swift's does: a file dropped in or
@@ -520,8 +509,7 @@ pub fn walk(step: impl FnOnce(&mut SettingsHistory)) {
 
 /// A page came on screen, by a walk to it or with the window: one that shows files reads them
 /// again, since they may have been changed by hand meanwhile.
-pub fn page_opened(page: agent_watch_core::settings_pages::SettingsPage) {
-    use agent_watch_core::settings_pages::SettingsPage;
+pub fn page_opened(page: SettingsPage) {
     match page {
         SettingsPage::Tooling => tooling_page_opened(),
         SettingsPage::GitProtection => git_protection::opened(),

@@ -1,8 +1,9 @@
 // The widget and the notification-area icon. They only draw: what each row says, and in what
 // order, comes from the core through `src/rows.rs`.
 
-export { SettingsWindow } from "settings.slint";
-export { ChatLine, ProfileLine, ProjectPlace, ProjectsWindow } from "projects_window.slint";
+export { AppWindow } from "app_window.slint";
+export { AppTab } from "tab_row.slint";
+export { ChatLine, ProfileLine, ProjectPlace, Projects } from "projects_page.slint";
 export { EventLogWindow } from "event_log_window.slint";
 export { NoteLine, UpdateWindow } from "update_window.slint";
 export { KindLine, PartLine, VariantSet } from "rows_page.slint";
@@ -1020,7 +1021,7 @@ export component Tray inherits SystemTrayIcon {
             activated => { toggle-login(); }
         }
         MenuItem {
-            title: "Quit Agent Watch";
+            title: "Quit Agent Watch Completely";
             activated => { quit(); }
         }
     }

@@ -22,6 +22,9 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
 - **The icon** is in the notification area, at the right end of the taskbar. It is always the
   sphere, and it does not move. A left click opens **Projects & Recent**, a right click the menu. Its
   settings are on the **Tray Icon** page.
+- **One window** holds **Projects & Recent** and **Settings**: the clock and the gear at its top
+  switch between them, and the button beside them hides the sidebar. Closing the window leaves the
+  app running at its icon; **Quit Agent Watch Completely** in the icon's menu ends it.
 
   <img src="../images/windows-projects.png" alt="Projects & Recent on Windows: five desktop chats of Claude and Codex, each with its state, branch and folder, and three projects in the sidebar" width="700">
 

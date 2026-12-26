@@ -1,5 +1,5 @@
 //! The settings window's words and choices, as the core gives them, put into the window; and what
-//! each of its controls writes into the settings file — on the Rows page, the whole template. The window itself is `ui/settings.slint`;
+//! each of its controls writes into the settings file — on the Rows page, the whole template. The window itself is `ui/app_window.slint`;
 //! opening and wiring it are `settings_pages`', writing and applying a write `main.rs`'s, which
 //! holds the app.
 
@@ -39,8 +39,8 @@ use crate::models::{refreshed, strings};
 use crate::settings::Settings;
 use crate::theme_editor::{self, Edited, EditorShown, HeldNumber, beacon_lines};
 use crate::ui::{
-    KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, SettingsWindow, StateLine,
-    ThemeLine, VariantSet,
+    AppWindow, KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, StateLine, ThemeLine,
+    VariantSet,
 };
 
 /// The app's icon lives in the notification area, so its page is `Tray Icon`.
@@ -67,7 +67,7 @@ pub const fn link_target(index: i32) -> Option<SettingsPage> {
     }
 }
 
-/// Which page the window's right side shows, as `ui/settings.slint` numbers them.
+/// Which page the window's right side shows, as `ui/app_window.slint` numbers them.
 const fn page_shown(page: SettingsPage) -> i32 {
     match page {
         SettingsPage::Widget => 1,
@@ -403,7 +403,7 @@ fn index_of<T: PartialEq>(offered: &[T], value: &T) -> i32 {
 }
 
 /// The words that never change, said once when the window is made.
-pub fn label(window: &SettingsWindow) {
+pub fn label(window: &AppWindow) {
     window.set_pages(strings(
         SIDEBAR.iter().map(|page| page.title_for(ICON_HOME)),
     ));
@@ -496,7 +496,7 @@ pub fn label(window: &SettingsWindow) {
 }
 
 /// The General page's Updates group and the Diagnostics page's row.
-fn label_updates_and_diagnostics(window: &SettingsWindow) {
+fn label_updates_and_diagnostics(window: &AppWindow) {
     window.set_updates_heading(general::UPDATES.into());
     window.set_version_label(general::VERSION.into());
     window.set_check_now_text(general::CHECK_NOW.into());
@@ -506,7 +506,7 @@ fn label_updates_and_diagnostics(window: &SettingsWindow) {
 }
 
 /// The Appearance and Your Themes pages' words, the core's.
-fn label_appearance(window: &SettingsWindow) {
+fn label_appearance(window: &AppWindow) {
     window.set_theme_heading(appearance::THEME.into());
     window.set_theme_text(appearance::THEME.into());
     window.set_mode_text(appearance::MODE.into());
@@ -591,7 +591,7 @@ pub struct Shown<'a> {
     pub version: Option<&'a str>,
 }
 
-pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
+pub fn fill(window: &AppWindow, shown: &Shown<'_>) {
     let page = shown.history.page();
     window.set_selected(index_of(&SIDEBAR, &page.parent()));
     window.set_page_title(page.title_for(ICON_HOME).into());
@@ -664,7 +664,7 @@ fn breakable(text: &str) -> String {
 
 /// The Resources page as the settings and the latest report say, in the core's words for a PC.
 /// The lines are the same whatever the state, so nothing moves when watching is switched.
-fn fill_resources(window: &SettingsWindow, settings: &Settings, now: ResourcesNow<'_>) {
+fn fill_resources(window: &AppWindow, settings: &Settings, now: ResourcesNow<'_>) {
     let ResourcesNow { report, is_reading } = now;
     let shown = window.global::<ResourcesShown>();
     let is_on = settings.watches_resources();
@@ -705,7 +705,7 @@ fn fill_resources(window: &SettingsWindow, settings: &Settings, now: ResourcesNo
 
 /// The Menu Bar page as the settings say. The lists are refreshed in place, so a switch a hand
 /// holds stays through the clock's refresh each second.
-fn fill_menu_bar(window: &SettingsWindow, settings: &Settings) {
+fn fill_menu_bar(window: &AppWindow, settings: &Settings) {
     window.set_lists_sessions(settings.lists_sessions());
     if let Some(lines) = refreshed(&window.get_icon_states(), icon_state_lines(settings)) {
         window.set_icon_states(lines);
@@ -717,7 +717,7 @@ fn fill_menu_bar(window: &SettingsWindow, settings: &Settings) {
 
 /// The Appearance page as the settings and the themes folder say. The theme shown is the one in
 /// use, which is the built-in one when the file names a theme the folder does not hold.
-fn fill_appearance(window: &SettingsWindow, settings: &Settings, problem: &str) {
+fn fill_appearance(window: &AppWindow, settings: &Settings, problem: &str) {
     let names: Vec<SharedString> = settings
         .shelf
         .themes()
@@ -768,7 +768,7 @@ pub fn kept_note(problem: &str) -> &str {
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
 /// to their ranges, as the beacon draws them.
-fn fill_beacon(window: &SettingsWindow, settings: &Settings, held: Option<HeldNumber>) {
+fn fill_beacon(window: &AppWindow, settings: &Settings, held: Option<HeldNumber>) {
     window.set_shows_beacon(settings.beacon.is_some());
     window.set_scope_index(index_of(
         &WaitingBeaconScope::ALL,
@@ -789,7 +789,7 @@ fn fill_beacon(window: &SettingsWindow, settings: &Settings, held: Option<HeldNu
 /// The Order page's controls as the settings say: the chosen order, the blocks in their order,
 /// the footnote for the order and the theme's step, and how long a row of the made-up list takes
 /// to slide.
-fn fill_order(window: &SettingsWindow, settings: &Settings) {
+fn fill_order(window: &AppWindow, settings: &Settings) {
     let timing = &settings.theme.timing.widget;
     window.set_chosen_order(index_of(&SessionOrder::ALL, &settings.order));
     window.set_order_caption(order::caption(settings.order, timing.order_example_step).into());
@@ -863,12 +863,7 @@ pub fn places(fixed: &[&str], ordered: &[&str]) -> Vec<i32> {
         .collect()
 }
 
-fn fill_rows(
-    window: &SettingsWindow,
-    listed: &[RowPart],
-    layout: &RowLayout,
-    watches_resources: bool,
-) {
+fn fill_rows(window: &AppWindow, listed: &[RowPart], layout: &RowLayout, watches_resources: bool) {
     let lines = part_lines(listed, layout, watches_resources);
     if let Some(model) = refreshed(&window.get_parts(), lines) {
         window.set_parts(model);

@@ -24,7 +24,7 @@ use agent_watch_windows::agent_programs::{self, Places};
 use agent_watch_windows::codex_trust::Question;
 use slint::ComponentHandle;
 
-use crate::ui::{CodexTrust, SettingsWindow};
+use crate::ui::{AppWindow, CodexTrust};
 use crate::{APP, log_event};
 
 /// A question on the screen: what Codex was asked about, and the hooks shown.
@@ -95,8 +95,10 @@ pub fn problem() -> Option<(PathBuf, String)> {
     with_state(|state| state.problem.clone())
 }
 
-/// A page with the press came on screen: an earlier visit's failure is forgotten.
-pub fn page_opened() {
+/// The person left for a page with the press, or closed the window: a question still open and an
+/// earlier failure are forgotten. A turn to the other tab is not leaving: Codex may answer
+/// meanwhile, and the answer waits for the way back.
+pub fn left() {
     with_state(|state| {
         state.problem = None;
         state.shown = None;
@@ -260,11 +262,13 @@ fn redraw() {
 fn draw_question() {
     APP.with(|app| {
         let app = app.borrow();
-        let window = app.as_ref().and_then(|app| app.settings_window.as_ref());
+        let window = app.as_ref().and_then(|app| app.window.as_ref());
         with_state(|state| {
-            let Some(window) = window else {
-                // Nobody is there to answer.
+            // With the window closed nobody is there to answer.
+            if window.is_none_or(|window| !window.window().is_visible()) {
                 state.shown = None;
+            }
+            let Some(window) = window else {
                 return;
             };
             let page = window.global::<CodexTrust>();
@@ -279,7 +283,7 @@ fn draw_question() {
     });
 }
 
-pub fn wire(window: &SettingsWindow) {
+pub fn wire(window: &AppWindow) {
     let page = window.global::<CodexTrust>();
     page.on_confirmed(confirmed);
     page.on_cancelled(|| {

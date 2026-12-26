@@ -80,13 +80,30 @@ function Get-InstalledVersion {
     $manifest = Join-Path $current 'sq.version'
     if (Test-Path $manifest) { ([xml](Get-Content -Raw $manifest)).package.metadata.version } else { $null }
 }
-# The installed copy with its settings window open.
+# The tab open in the app's window, by the name a screen reader hears; nothing without the window.
+function Get-Tab([IntPtr]$window) {
+    if ($window -eq [IntPtr]::Zero) { return $null }
+    foreach ($tab in [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::TabItem)))) {
+        if ($tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $tab.Current.Name }
+    }
+}
+# The window of `$id` with this tab open. A version before the tabs had a window for each.
+function Get-AppWindow($id, $tab) {
+    $window = [UpdateCheck]::Titled($id, 'Agent Watch')
+    if ((Get-Tab $window) -eq $tab) { return $window }
+    [UpdateCheck]::Titled($id, $(if ($tab -eq 'Settings') { 'Agent Watch Settings' } else { $tab }))
+}
+# The installed copy with its settings open.
 function Start-Settings {
     $script:app = Start-Process (Join-Path $current 'AgentWatch.exe') -ArgumentList '--settings' -PassThru
     $script:settings = [IntPtr]::Zero
     for ($try = 0; $try -lt 40 -and $script:settings -eq [IntPtr]::Zero; $try++) {
         Start-Sleep -Milliseconds 500
-        $script:settings = [UpdateCheck]::Titled($script:app.Id, 'Agent Watch Settings')
+        $script:settings = Get-AppWindow $script:app.Id 'Settings'
     }
 }
 function Find-Element($name, $type) {
@@ -185,10 +202,10 @@ Test-That "Installed apps lists it: $($entry.DisplayName) $($entry.DisplayVersio
 Stop-App
 
 # A link starts the app at its page; a second link reaches the copy that runs.
-function Wait-AppWindow($title) {
+function Wait-AppWindow($tab) {
     for ($try = 0; $try -lt 40; $try++) {
         foreach ($one in Get-App) {
-            if ([UpdateCheck]::Titled($one.Id, $title) -ne [IntPtr]::Zero) { return $one.Id }
+            if ((Get-AppWindow $one.Id $tab) -ne [IntPtr]::Zero) { return $one.Id }
         }
         Start-Sleep -Milliseconds 500
     }
@@ -198,7 +215,7 @@ Start-Process 'agentwatch://projects'
 $linked = Wait-AppWindow 'Projects & Recent'
 Test-That 'a link starts the app with its page open' ($linked -ne 0)
 Start-Process 'agentwatch://settings'
-$again = Wait-AppWindow 'Agent Watch Settings'
+$again = Wait-AppWindow 'Settings'
 Start-Sleep -Seconds 1
 Test-That 'a second link opens its page in the copy that runs' ($again -ne 0 -and $again -eq $linked -and @(Get-App).Count -eq 1)
 Stop-App

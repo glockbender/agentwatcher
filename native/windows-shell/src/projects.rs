@@ -2,7 +2,7 @@
 //! chats of the desktop clients by project, the chats waiting for a reply, and each agent
 //! folder's quota. Which chats a choice leaves, in what order and in what words, and when the
 //! disk is worth reading again are the core's (`project_catalog`, `waiting_chats`,
-//! `usage_profiles`); this keeps what was read, hands the reads to threads of `src/projects_window.rs` and
+//! `usage_profiles`); this keeps what was read, hands the reads to threads of `src/projects_page.rs` and
 //! draws.
 //!
 //! Nothing is read while the window is closed, and closing it forgets what was read.
@@ -28,10 +28,10 @@ use agent_watch_core::wire::AgentSource;
 use agent_watch_windows::codex_profiles::CodexTranscriptIndex;
 use agent_watch_windows::project_sessions::ChatFolders;
 use agent_watch_windows::{date_and_time_text, git_working_copy, project_sessions};
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::models::change_in_place;
-use crate::ui::{ChatLine, ProfileLine, ProjectPlace, ProjectsWindow};
+use crate::ui::{AppWindow, ChatLine, ProfileLine, ProjectPlace, Projects as ProjectsGlobal};
 
 /// What the window says when Windows started nothing for a chat's link.
 const NOT_OPENED: &str = "Windows could not open this chat.";
@@ -362,26 +362,27 @@ impl Projects {
     /// Draws the window for `now`.
     pub fn draw(
         &mut self,
-        window: &ProjectsWindow,
+        window: &AppWindow,
         sessions: &[SessionSnapshot],
         waiting: &WaitingChats,
         claude: Option<&AgentUsageLimits>,
         now: Moment,
     ) {
-        window.set_places(ModelRc::from(self.models.places.clone()));
-        window.set_chats(ModelRc::from(self.models.chats.clone()));
-        window.set_profiles(ModelRc::from(self.models.profiles.clone()));
-        self.draw_places(window);
-        window.set_filter(position(
+        let page = window.global::<ProjectsGlobal>();
+        page.set_places(ModelRc::from(self.models.places.clone()));
+        page.set_chats(ModelRc::from(self.models.chats.clone()));
+        page.set_profiles(ModelRc::from(self.models.profiles.clone()));
+        self.draw_places(&page);
+        page.set_filter(position(
             CatalogFilter::ALL
                 .iter()
                 .position(|filter| *filter == self.choice.filter),
         ));
-        if window.get_search() != self.choice.search.as_str() {
-            window.set_search(self.choice.search.as_str().into());
+        if page.get_search() != self.choice.search.as_str() {
+            page.set_search(self.choice.search.as_str().into());
         }
         let shows_profiles = self.choice.scope == Some(CatalogScope::Profiles);
-        window.set_shows_profiles(shows_profiles);
+        page.set_shows_profiles(shows_profiles);
         let lines = if shows_profiles {
             self.profile_lines(sessions, claude)
         } else {
@@ -395,9 +396,9 @@ impl Projects {
         };
         self.chats = ids;
         change_in_place(&self.models.chats, lines);
-        window.set_empty_text(empty.into());
+        page.set_empty_text(empty.into());
         let of_catalog = !self.choice.shows_waiting_chats();
-        window.set_message(
+        page.set_message(
             self.choice
                 .message
                 .as_deref()
@@ -405,14 +406,14 @@ impl Projects {
                 .unwrap_or_default()
                 .into(),
         );
-        window.set_note(if of_catalog {
+        page.set_note(if of_catalog {
             catalog::note().into()
         } else {
             slint::SharedString::default()
         });
     }
 
-    fn draw_places(&mut self, window: &ProjectsWindow) {
+    fn draw_places(&mut self, page: &ProjectsGlobal<'_>) {
         let place = |title: &str, path: &str| ProjectPlace {
             title: title.into(),
             path: path.into(),
@@ -439,7 +440,7 @@ impl Projects {
         let selected = scopes
             .iter()
             .position(|scope| Some(scope) == self.choice.scope.as_ref());
-        window.set_selected(position(selected));
+        page.set_selected(position(selected));
         self.places = scopes;
         change_in_place(&self.models.places, lines);
     }
@@ -664,21 +665,22 @@ fn position(index: Option<usize>) -> i32 {
 }
 
 /// The window's fixed words.
-pub fn label(window: &ProjectsWindow) {
-    window.set_window_title(catalog::WINDOW_TITLE.into());
-    window.set_projects_heading(catalog::PROJECTS.into());
-    window.set_settings_text("Settings".into());
-    window.set_refresh_text(profile_words::REFRESH.into());
-    window.set_search_prompt(catalog::SEARCH_PROMPT.into());
-    window.set_filters(ModelRc::new(VecModel::from(
+pub fn label(window: &AppWindow) {
+    window.set_projects_name(catalog::WINDOW_TITLE.into());
+    window.set_settings_name("Settings".into());
+    let page = window.global::<ProjectsGlobal>();
+    page.set_projects_heading(catalog::PROJECTS.into());
+    page.set_refresh_text(profile_words::REFRESH.into());
+    page.set_search_prompt(catalog::SEARCH_PROMPT.into());
+    page.set_filters(ModelRc::new(VecModel::from(
         CatalogFilter::ALL
             .iter()
             .map(|filter| filter.name().into())
             .collect::<Vec<slint::SharedString>>(),
     )));
-    window.set_reset_text(waiting_chats::RESET_BEACON_TITLE.into());
-    window.set_profiles_title(profile_words::TITLE.into());
-    window.set_profiles_note(profile_words::PROFILE_NOTE.into());
+    page.set_reset_text(waiting_chats::RESET_BEACON_TITLE.into());
+    page.set_profiles_title(profile_words::TITLE.into());
+    page.set_profiles_note(profile_words::PROFILE_NOTE.into());
 }
 
 #[cfg(test)]

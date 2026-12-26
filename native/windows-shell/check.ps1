@@ -345,6 +345,17 @@ function Get-Spoken($id, $kind, $name) {
         }
     }
 }
+# The tab open in the app's window, by the name a screen reader hears; nothing without the window.
+function Get-Tab([IntPtr]$window) {
+    if ($window -eq [IntPtr]::Zero) { return $null }
+    foreach ($tab in [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::TabItem)))) {
+        if ($tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $tab.Current.Name }
+    }
+}
 # Presses it as a screen reader does, with no mouse; false when it takes no press.
 function Invoke-Spoken($part) {
     $press = $null
@@ -451,7 +462,7 @@ $asking = [WidgetCheck]::Widest($process.Id, 300)
 Test-That 'with no agent connected the empty widget shows, asking for one' ($asking -ne [IntPtr]::Zero)
 if ($asking -ne [IntPtr]::Zero) {
     [WidgetCheck]::Shot($asking, ($EmptyPicture -replace '\.png$', '-connect.png'))
-    # A real click on it opens the settings window, on Tooling, as `Connect Agent` does on macOS.
+    # A real click on it opens the app's window with its settings, on Tooling, as `Connect Agent` does on macOS.
     $edges = New-Object WidgetCheck+RECT
     [WidgetCheck]::GetWindowRect($asking, [ref]$edges) | Out-Null
     [WidgetCheck]::SetCursorPos([int](($edges.L + $edges.R) / 2), [int](($edges.T + $edges.B) / 2)) | Out-Null
@@ -460,9 +471,10 @@ if ($asking -ne [IntPtr]::Zero) {
     $opened = [IntPtr]::Zero
     for ($wait = 0; $wait -lt 20 -and $opened -eq [IntPtr]::Zero; $wait++) {
         Start-Sleep -Milliseconds 250
-        $opened = [WidgetCheck]::Titled($process.Id, 'Agent Watch Settings')
+        $opened = [WidgetCheck]::Titled($process.Id, 'Agent Watch')
     }
-    Test-That 'a click on the asking widget opens the settings window' ($opened -ne [IntPtr]::Zero)
+    $tab = Get-Tab $opened
+    Test-That "a click on the asking widget opens the settings: $tab" ($tab -eq 'Settings')
     $process.Kill(); $process.WaitForExit()
     # The same by a screen reader's press, which names the button and starts the guide.
     $process = [System.Diagnostics.Process]::Start($start)
@@ -505,7 +517,7 @@ try {
     [IO.File]::WriteAllText($ta, "{`"type`":`"ai-title`",`"aiTitle`":`"Fix the flaky login test`",`"sessionId`":`"$a`"}`n", (New-Object System.Text.UTF8Encoding $false))
     [IO.File]::WriteAllText($tb, "{`"type`":`"ai-title`",`"aiTitle`":`"Migrate billing to v2`",`"sessionId`":`"$b`"}`n", (New-Object System.Text.UTF8Encoding $false))
     $ja = $ta.Replace('\', '\\'); $jb = $tb.Replace('\', '\\')
-    # Taken here, not at the start: the settings window the asking widget opened took the
+    # Taken here, not at the start: the window the asking widget opened took the
     # foreground and left it to whichever window Windows chose when it closed.
     $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Fix it`"}"
@@ -1315,9 +1327,9 @@ $form.Add_Shown({
         [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
         [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 1200
-        $list = [WidgetCheck]::Titled($process.Id, 'Projects & Recent')
+        $list = [WidgetCheck]::Titled($process.Id, 'Agent Watch')
         Test-That 'a click on the beacon opens the waiting chats and leaves the widget off' (
-            $list -ne [IntPtr]::Zero -and [WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -eq [IntPtr]::Zero)
+            (Get-Tab $list) -eq 'Projects & Recent' -and [WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -eq [IntPtr]::Zero)
         Test-That 'the waiting chats take the foreground' ([WidgetCheck]::GetForegroundWindow() -eq $list)
         Test-That 'and float over the full-screen window' ([bool]([WidgetCheck]::GetWindowLong($list, -20) -band 0x8))
         # A press on the full-screen window, in the bottom left corner the list does not reach.
@@ -1387,7 +1399,7 @@ $form.Add_Shown({
         # From the end: whether Down stops at a disabled line is the menu's business.
         [System.Windows.Forms.SendKeys]::SendWait('{UP}{ENTER}')
         Start-Sleep -Milliseconds 1500
-        $page = [WidgetCheck]::Titled($process.Id, 'Agent Watch Settings')
+        $page = [WidgetCheck]::Titled($process.Id, 'Agent Watch')
         $heading = if ($page -ne [IntPtr]::Zero) {
             [System.Windows.Automation.AutomationElement]::FromHandle($page).FindFirst(
                 [System.Windows.Automation.TreeScope]::Descendants,
@@ -1971,9 +1983,9 @@ $form.Add_Shown({
     [WidgetCheck]::Shot($widget, $LimitsPicture)
     "picture of the limits: $LimitsPicture"
 
-    # The buttons under the list, with a real click each: a press on one opens its window and
+    # The buttons under the list, with a real click each: a press on one opens its tab and
     # drags nothing.
-    foreach ($pair in @('Open Projects', 'Projects & Recent'), @('Open Settings', 'Agent Watch Settings')) {
+    foreach ($pair in @('Open Projects', 'Projects & Recent'), @('Open Settings', 'Settings')) {
         $before = Get-Frame
         $button = [System.Windows.Automation.AutomationElement]::FromHandle($widget).FindFirst(
             [System.Windows.Automation.TreeScope]::Descendants,
@@ -1981,9 +1993,9 @@ $form.Add_Shown({
         if (-not $button) { Test-That "the widget has the button $($pair[0])" $false; continue }
         $box = $button.Current.BoundingRectangle
         Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
-        $opened = [WidgetCheck]::Titled($process.Id, $pair[1])
+        $opened = [WidgetCheck]::Titled($process.Id, 'Agent Watch')
         Test-That "$($pair[0]) under the list opens $($pair[1]) in the foreground and moves nothing" (
-            $opened -ne [IntPtr]::Zero -and [WidgetCheck]::GetForegroundWindow() -eq $opened -and "$(Get-Frame)" -eq "$before")
+            (Get-Tab $opened) -eq $pair[1] -and [WidgetCheck]::GetForegroundWindow() -eq $opened -and "$(Get-Frame)" -eq "$before")
     }
 
     # Agents no hook has spoken for (`src/discovery.rs`). The first runs before the app does and

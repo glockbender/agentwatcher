@@ -33,7 +33,7 @@ use slint::{ComponentHandle, SharedString, VecModel};
 
 use crate::codex_trust;
 use crate::models::strings;
-use crate::ui::{GitDefaultRow, GitProfile, GitProtection, GitRuleRow, SettingsWindow};
+use crate::ui::{AppWindow, GitDefaultRow, GitProfile, GitProtection, GitRuleRow};
 
 /// The executor's file beside the app's own, as the sender's (ADR-0056).
 pub const EXECUTOR_FILE: &str = "agent-watch-git.exe";
@@ -892,7 +892,7 @@ pub fn with_page(change: impl FnOnce(&mut GitPage)) {
             return;
         };
         change(&mut app.git_protection);
-        if let Some(window) = &app.settings_window {
+        if let Some(window) = &app.window {
             app.git_protection.draw(&window.global::<GitProtection>());
         }
     });
@@ -909,7 +909,6 @@ pub fn opened() {
         ))
     });
     if let Some((profiles, has_codex)) = profiles {
-        codex_trust::page_opened();
         with_page(|page| page.opened(profiles, has_codex));
     }
 }
@@ -970,7 +969,7 @@ fn index(value: i32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-pub fn wire(window: &SettingsWindow) {
+pub fn wire(window: &AppWindow) {
     let page = window.global::<GitProtection>();
     page.on_enabled_toggled(|on| with_page(|page| page.enabled_toggled(on)));
     page.on_program_toggled(|on| with_page(|page| page.program_toggled(on)));

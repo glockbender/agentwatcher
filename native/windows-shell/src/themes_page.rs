@@ -9,13 +9,13 @@ use slint::ComponentHandle;
 
 use crate::settings::Settings;
 use crate::settings_pages::{settings_owner, walk};
-use crate::ui::SettingsWindow;
+use crate::ui::AppWindow;
 use crate::{APP, note_kept, refresh, settings_window, theme_editor, write_settings};
 
 /// The Your Themes page: a theme added under a free name and put in use, as Swift's `ThemeStore`
 /// does; a delete asked first, then the file handed to the Recycle Bin; the folder opened in
 /// Explorer. Appearance's `Import…`, `Export…` and `New Theme` come here too.
-pub fn wire_themes_page(window: &SettingsWindow) {
+pub fn wire_themes_page(window: &AppWindow) {
     window.on_new_theme(|| {
         act_on_themes(|themes, shelf, _| {
             theme_files::add_theme(themes, shelf, shelf.new_theme(&Theme::standard(), NEW_NAME))
@@ -48,7 +48,7 @@ pub fn wire_themes_page(window: &SettingsWindow) {
             else {
                 return;
             };
-            if let Some(window) = app.settings_window.as_ref() {
+            if let Some(window) = app.window.as_ref() {
                 window.set_question_title(settings_window::delete_question(&name).into());
                 window.set_asking(true);
             }
@@ -168,7 +168,7 @@ pub fn end_question() -> Option<String> {
     APP.with(|app| {
         let mut app = app.borrow_mut();
         let app = app.as_mut()?;
-        if let Some(window) = app.settings_window.as_ref() {
+        if let Some(window) = app.window.as_ref() {
             window.set_asking(false);
         }
         app.deleting.take()
@@ -177,7 +177,7 @@ pub fn end_question() -> Option<String> {
 
 /// The Waiting Beacon page's theme controls: the corner and the sliders, which change the theme
 /// in use; a slider is held where the hand has it until it is let go.
-pub fn wire_beacon_page(window: &SettingsWindow) {
+pub fn wire_beacon_page(window: &AppWindow) {
     window.on_corner_chosen(|index| {
         if let Some(change) = settings_window::corner_change(index) {
             change_theme(change);

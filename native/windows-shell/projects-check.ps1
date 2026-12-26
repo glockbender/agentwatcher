@@ -1,4 +1,4 @@
-# Checks the Projects & Recent window of a debug build, in Windows Sandbox only: it gives the
+# Checks the Projects & Recent tab of a debug build's window, in Windows Sandbox only: it gives the
 # account a program of its own for claude:// and codex:// links, so that a click on a chat is seen
 # to open the chat's link and nothing else. sandbox-check.ps1 runs it; on any other account it refuses.
 #
@@ -135,6 +135,7 @@ $button = [System.Windows.Automation.ControlType]::Button
 $item = [System.Windows.Automation.ControlType]::ListItem
 $text = [System.Windows.Automation.ControlType]::Text
 $field = [System.Windows.Automation.ControlType]::Edit
+$tabItem = [System.Windows.Automation.ControlType]::TabItem
 function Get-Names($kind) { @(Get-Parts $kind | ForEach-Object { $_.Current.Name }) }
 function Test-Text($words) { (Get-Names $text) -contains $words }
 function Get-Part($kind, $name) { Get-Parts $kind | Where-Object { $_.Current.Name -eq $name } | Select-Object -First 1 }
@@ -153,6 +154,25 @@ function Set-Search($words) {
     $pattern = (Get-Parts $field | Select-Object -First 1).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
     $pattern.SetValue($words)
     Start-Sleep -Milliseconds 400
+}
+# The tab open in the app's window, by the name a screen reader hears; nothing without the window.
+function Get-Tab([IntPtr]$window) {
+    if ($window -eq [IntPtr]::Zero) { return $null }
+    foreach ($tab in [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::TabItem)))) {
+        if ($tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $tab.Current.Name }
+    }
+}
+# Where the row's parts stand in the window: they have to stay under the pointer on both tabs.
+function Get-Row-Places {
+    $left = [System.Windows.Automation.AutomationElement]::FromHandle($script:window).Current.BoundingRectangle.X
+    @('Hide Sidebar', 'Projects & Recent', 'Settings' | ForEach-Object {
+        $name = $_
+        Get-Parts $(if ($name -eq 'Hide Sidebar') { $button } else { $tabItem }) | Where-Object { $_.Current.Name -eq $name } |
+            ForEach-Object { "$($_.Current.BoundingRectangle.X - $left)" } }) -join ','
 }
 function Test-Chat($name) { (Get-Names $button) -contains $name }
 
@@ -267,9 +287,9 @@ function Test-RowClick($client, $scheme, $name, $link) {
 $agents = @()
 $process = Start-App 'agentwatch-dev://projects/'
 try {
-    $title = 'Projects & Recent'
-    Test-That 'a copy started with agentwatch-dev://projects/ opens the window' (
-        Wait-Until 10 { [ProjectsCheck]::Titled($process.Id, $title) -ne [IntPtr]::Zero })
+    $title = 'Agent Watch'
+    Test-That 'a copy started with agentwatch-dev://projects/ opens the window on this tab' (
+        Wait-Until 10 { (Get-Tab ([ProjectsCheck]::Titled($process.Id, $title))) -eq 'Projects & Recent' })
     $window = [ProjectsCheck]::Titled($process.Id, $title)
     if ($window -eq [IntPtr]::Zero) { exit 1 }
     # WM_GETICON, the small one and the large one: Windows answers with nothing for its stand-in.
@@ -374,14 +394,40 @@ try {
     # A second copy started with a link hands its page to this one and leaves.
     $second = Start-App 'agentwatch-dev://settings/'
     Test-That 'a second copy with a link leaves by itself' ($second.WaitForExit(10000))
-    $settings = [IntPtr]::Zero
-    Test-That 'and the running copy opens the page the link names, in the foreground' (Wait-Until 10 {
-        $script:settings = [ProjectsCheck]::Titled($process.Id, 'Agent Watch Settings')
-        $script:settings -ne [IntPtr]::Zero -and [ProjectsCheck]::GetForegroundWindow() -eq $script:settings
+    Test-That 'and the running copy opens the tab the link names, in the foreground' (Wait-Until 10 {
+        (Get-Tab $window) -eq 'Settings' -and [ProjectsCheck]::GetForegroundWindow() -eq $window
     })
+
+    # The tabs: each keeps its own page, and the row above them does not move.
+    $places = Get-Row-Places
+    Test-That 'the other tab leaves nothing of itself behind' (
+        (Get-Part $item 'Tooling') -and -not (Get-Part $item 'Recent') -and (Get-Part $button 'Back') -and (Test-Text 'General'))
+    Invoke-Part (Get-Part $item 'Diagnostics')
+    Invoke-Part (Get-Part $tabItem 'Projects & Recent')
+    Test-That 'the tab comes back on the page it was left on' (
+        (Get-Tab $window) -eq 'Projects & Recent' -and (Test-Text 'Usage by profile') -and -not (Get-Part $button 'Back'))
+    Test-That "the row's buttons stand where they stood: $places" ($places.Split(',').Count -eq 3 -and (Get-Row-Places) -eq $places)
+    Invoke-Part (Get-Part $item 'Recent')
+    # The filter was left on the waiting chats.
+    Invoke-Part (Get-Part $item 'All')
+    Set-Search 'pear'
+    Invoke-Part (Get-Part $button 'Hide Sidebar')
+    $hidden = -not (Get-Part $item 'Recent')
+    Invoke-Part (Get-Part $tabItem 'Settings')
+    Test-That 'a sidebar hidden on one tab is hidden on the other, and the settings kept their page' (
+        $hidden -and -not (Get-Part $item 'Tooling') -and (Test-Text 'Diagnostics'))
+    [ProjectsCheck]::Shot($window, (Join-Path $Pictures 'window-sidebar-hidden.png'))
+    Invoke-Part (Get-Part $button 'Show Sidebar')
+    Invoke-Part (Get-Part $tabItem 'Settings')
+    Test-That 'a press on the open tab changes nothing' ((Get-Tab $window) -eq 'Settings' -and (Get-Part $item 'Tooling') -and (Test-Text 'Diagnostics'))
+    Invoke-Part (Get-Part $tabItem 'Projects & Recent')
+    Test-That 'the chats are there at once, with the search as it was' (
+        (Test-Chat 'Prune the pear trees') -and
+        (Get-Parts $field | Select-Object -First 1).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq 'pear')
+
     $second = Start-App 'agentwatch-dev://waiting/'
-    Test-That 'a link to the waiting chats brings this window back with their list' (
-        $second.WaitForExit(10000) -and (Wait-Until 10 { [ProjectsCheck]::GetForegroundWindow() -eq $window }) -and
+    Test-That 'a link to the waiting chats opens this tab with their list' (
+        $second.WaitForExit(10000) -and (Wait-Until 10 { (Get-Tab $window) -eq 'Projects & Recent' -and [ProjectsCheck]::GetForegroundWindow() -eq $window }) -and
         (Wait-Until 5 { Test-Text 'All caught up. No chats are waiting for a reply.' }))
 
     # Closed, the window is put away; the app stays.

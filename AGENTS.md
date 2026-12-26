@@ -146,8 +146,8 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   - It has to build off Windows too: a rule that needs no Windows is tested on every system.
   - The `#[ignore]`d cases open a console or start a signed-in agent: read one before you run it by hand.
 - `windows-shell` — the Windows app itself, on Slint with the software renderer (ADR-0034).
-  - What it does is written in `docs/widget-windows.md`, `docs/settings-windows.md`,
-    `docs/projects-windows.md`, `docs/session-focus-windows.md` and `docs/distribution-windows.md`.
+  - What it does is written in `docs/widget-windows.md`, `docs/app-window-windows.md`,
+    `docs/settings-windows.md`, `docs/projects-windows.md`, `docs/session-focus-windows.md` and `docs/distribution-windows.md`.
   - It is a package of its own because Cargo resolves a whole lock before it builds anything: in
     `windows-app` Slint's 549 crates would have to be in every Mac's cargo cache. macOS only checks
     its formatting; on Windows the gates build, lint and test it, and its `target/` grows to 4 GB.

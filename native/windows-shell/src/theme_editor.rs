@@ -21,9 +21,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use agent_watch_core::theme_look::{ColourSource, IconCell, PhaseCounts, icon_cells, phases_of};
 
-use crate::ui::{
-    LampLine, NumberLine, RoleLine, SettingsWindow, StateColourLine, ThemeEditorShown,
-};
+use crate::ui::{AppWindow, LampLine, NumberLine, RoleLine, StateColourLine, ThemeEditorShown};
 
 /// The app's icon lives in the notification area.
 const ICON_HOME: IconHome = IconHome::Tray;
@@ -308,7 +306,7 @@ pub fn beacon_lines(theme: &Theme, held: Option<HeldNumber>) -> Vec<NumberLine> 
 }
 
 /// The lines a group's sliders are drawn from.
-fn model_of(window: &SettingsWindow, group: NumberGroup) -> ModelRc<NumberLine> {
+fn model_of(window: &AppWindow, group: NumberGroup) -> ModelRc<NumberLine> {
     match group {
         NumberGroup::Widget => window.global::<ThemeEditorShown>().get_widget_lines(),
         NumberGroup::Icon => window.global::<ThemeEditorShown>().get_icon_lines(),
@@ -320,7 +318,7 @@ fn model_of(window: &SettingsWindow, group: NumberGroup) -> ModelRc<NumberLine> 
 }
 
 /// A lamp's cycle moving: the seconds said beside it as they will be written.
-fn lamp_moved(window: &SettingsWindow, index: i32, value: f32) {
+fn lamp_moved(window: &AppWindow, index: i32, value: f32) {
     let Ok(row) = usize::try_from(index) else {
         return;
     };
@@ -383,7 +381,7 @@ fn rgb_spelling(spelling: &str) -> String {
 }
 
 /// A slider moving: its number said beside it as it will be written, before anything is.
-pub fn moved(window: &SettingsWindow, group: NumberGroup, index: i32, value: f32) {
+pub fn moved(window: &AppWindow, group: NumberGroup, index: i32, value: f32) {
     let Ok(row) = usize::try_from(index) else {
         return;
     };
@@ -416,7 +414,7 @@ pub struct EditorShown<'a> {
 }
 
 /// The Edit Theme and Timing pages as the theme in use says, in the core's words.
-pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
+pub fn fill(window: &AppWindow, shown: &EditorShown<'_>) {
     let editor = window.global::<ThemeEditorShown>();
     let theme = shown.theme;
     editor.set_editable(shown.editable);
@@ -690,7 +688,7 @@ pub fn scope_at(index: i32) -> Option<ThemeScope> {
 }
 
 /// What the pages' controls do.
-pub fn wire(window: &SettingsWindow) {
+pub fn wire(window: &AppWindow) {
     let editor = window.global::<ThemeEditorShown>();
     editor.on_renamed(|name| {
         let name = name.to_string();
@@ -909,7 +907,7 @@ fn choose_look_colour(
 /// The Edit Theme page's sample rows, in the look it shows, as the widget would draw them in it:
 /// the look's background at its opacity, and the text the core picks for that background.
 pub fn panel_samples(
-    window: &SettingsWindow,
+    window: &AppWindow,
     settings: &crate::settings::Settings,
     edited: Edited,
     rows: impl FnOnce(&Look, &agent_watch_core::theme_look::TextColours) -> ModelRc<crate::ui::Row>,

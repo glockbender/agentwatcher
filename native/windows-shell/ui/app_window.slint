@@ -1,5 +1,6 @@
-// The settings window: the sidebar of the core's pages, back and forward, and the pages Windows
-// has so far. It only draws: every word comes from the core through `src/settings_window.rs`,
+// The app's window: the row with its two tabs, and under it the open one, Projects &
+// Recent of `ui/projects_page.slint` or the settings with the sidebar of the core's pages. It
+// only draws: every word of the settings comes from the core through `src/settings_window.rs`,
 // and every change goes back there to be written into the settings file.
 
 import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint";
@@ -18,20 +19,39 @@ import { GitProtectionOverlays, GitProtectionPage } from "git_protection_page.sl
 import { WorkingCopiesPage } from "working_copies_page.slint";
 import { ResourcesPage } from "resources_page.slint";
 import { Tip } from "tip.slint";
+import { AppTab, TabRow } from "tab_row.slint";
+import { ProjectsPage } from "projects_page.slint";
 
-export component SettingsWindow inherits Window {
-    title: "Agent Watch Settings";
-    preferred-width: 680px;
+export component AppWindow inherits Window {
+    title: "Agent Watch";
+    preferred-width: 840px;
     preferred-height: 640px;
-    min-width: 520px;
-    min-height: 360px;
+    min-width: 640px;
+    min-height: 370px;
     background: Palette.background;
+
+    // The tab that is open. The other one is not there at all: it draws nothing, holds no focus
+    // and a screen reader does not find it.
+    in-out property <AppTab> open-tab: AppTab.projects;
+    callback tab-chosen(AppTab);
+    in property <string> projects-name;
+    in property <string> settings-name;
+    in property <string> icon-font: "Segoe Fluent Icons";
+    // Both tabs' sidebars are as wide and hidden together.
+    property <bool> sidebar-shown: true;
+    property <length> sidebar-width: 205px;
+    // No wider than leaves a page its room in a window made narrow.
+    property <length> sidebar-room: sidebar-shown ? min(sidebar-width, root.width - 400px) : 0px;
+    property <length> row-height: 42px;
+
     // How wide a sample row is: what the sidebar, the page's margins, the scroll bar's lane, the
     // group's margins and the panel's leave. `src/fit.rs` fits the samples to it.
-    out property <length> sample-room: root.width - 190px - 2 * 16px - 12px - 2 * 12px - 2 * 6px;
+    out property <length> sample-room: root.width - sidebar-room - 2 * 16px - 12px - 2 * 12px - 2 * 6px;
     callback samples-resized();
     changed sample-room => {
-        root.samples-resized();
+        if (root.open-tab == AppTab.settings) {
+            root.samples-resized();
+        }
     }
 
     in property <[string]> pages;
@@ -244,32 +264,43 @@ export component SettingsWindow inherits Window {
     callback block-moved(int, int);
     callback restore-order();
 
-
-    HorizontalLayout {
-        Rectangle {
-            width: 190px;
+    TabRow {
+        y: 0px;
+        width: root.width;
+        height: root.row-height;
+        icon-font: root.icon-font;
+        page-name: root.open-tab == AppTab.projects ? root.projects-name : root.page-title;
+        projects-name: root.projects-name;
+        settings-name: root.settings-name;
+        open-tab: root.open-tab;
+        sidebar-shown: root.sidebar-shown;
+        can-go-back: root.can-go-back;
+        can-go-forward: root.can-go-forward;
+        sidebar-toggled => { root.sidebar-shown = !root.sidebar-shown; }
+        tab-chosen(tab) => { root.tab-chosen(tab); }
+        go-back => { root.go-back(); }
+        go-forward => { root.go-forward(); }
+        hinted(on, text, x, y) => { row-tip.follow(on, text, x, y); }
+    }
+    if root.open-tab == AppTab.projects: ProjectsPage {
+        y: root.row-height;
+        width: root.width;
+        height: root.height - root.row-height;
+        sidebar-shown: root.sidebar-shown;
+        sidebar-width: root.sidebar-room;
+        hinted(on, text, x, y) => { tip.follow(on, text, x, y); }
+    }
+    if root.open-tab == AppTab.settings: HorizontalLayout {
+        y: root.row-height;
+        width: root.width;
+        height: root.height - root.row-height;
+        if root.sidebar-shown: Rectangle {
+            width: root.sidebar-room;
             background: Palette.alternate-background;
             VerticalLayout {
                 padding: 10px;
                 spacing: 2px;
                 alignment: start;
-                HorizontalLayout {
-                    spacing: 4px;
-                    alignment: start;
-                    padding-bottom: 8px;
-                    Button {
-                        text: "‹";
-                        enabled: can-go-back;
-                        accessible-label: "Back";
-                        clicked => { root.go-back(); }
-                    }
-                    Button {
-                        text: "›";
-                        enabled: can-go-forward;
-                        accessible-label: "Forward";
-                        clicked => { root.go-forward(); }
-                    }
-                }
                 for entry[i] in pages: Rectangle {
                     height: 28px;
                     border-radius: 5px;
@@ -301,13 +332,6 @@ export component SettingsWindow inherits Window {
         VerticalLayout {
             padding: 16px;
             spacing: 12px;
-            Text {
-                text: page-title;
-                font-size: 20px;
-                font-weight: 600;
-                color: Palette.foreground;
-                accessible-role: text;
-            }
             if root.settings-note != "": Text {
                 text: root.settings-note-shown;
                 wrap: word-wrap;
@@ -725,16 +749,30 @@ export component SettingsWindow inherits Window {
         }
     }
 
+    if root.sidebar-shown: TouchArea {
+        x: root.sidebar-room - 3px;
+        y: root.row-height;
+        width: 6px;
+        height: root.height - root.row-height;
+        mouse-cursor: ew-resize;
+        moved => {
+            root.sidebar-width = max(160px, min(320px, self.x + 3px + self.mouse-x - self.pressed-x));
+        }
+    }
     tip := Tip {
         width: root.width;
         height: root.height;
-        allowed: root.page-shown == 2 || root.page-shown == 3;
+        allowed: root.open-tab == AppTab.projects || root.page-shown == 2 || root.page-shown == 3;
     }
-    if root.page-shown == 10: GitProtectionOverlays {
+    row-tip := Tip {
         width: root.width;
         height: root.height;
     }
-    if CodexTrust.asking: Question {
+    if root.open-tab == AppTab.settings && root.page-shown == 10: GitProtectionOverlays {
+        width: root.width;
+        height: root.height;
+    }
+    if root.open-tab == AppTab.settings && CodexTrust.asking: Question {
         width: root.width;
         height: root.height;
         title: CodexTrust.title;
@@ -744,7 +782,7 @@ export component SettingsWindow inherits Window {
         confirmed => { CodexTrust.confirmed(); }
         cancelled => { CodexTrust.cancelled(); }
     }
-    if root.asking: Question {
+    if root.open-tab == AppTab.settings && root.asking: Question {
         width: root.width;
         height: root.height;
         title: root.question-title;

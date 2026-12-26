@@ -1,0 +1,184 @@
+// The row across the top of the app's window: the open page's name, the button that
+// hides the sidebar, a thin line and the two tabs, then back and forward while the settings are
+// open. macOS holds the same parts in its title bar; Windows' own bar stays above this row, so
+// the system's buttons and its snap layouts work as in any window.
+
+import { Palette } from "std-widgets.slint";
+
+export enum AppTab { projects, settings }
+
+// A symbol that is pressed. The keyboard reaches it too; a ring says so.
+component RowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> icon-font;
+    in property <string> label;
+    in property <bool> enabled: true;
+    // Filled with the accent colour: the open tab.
+    in property <bool> filled;
+    callback pressed();
+    callback hinted(bool, string, length, length);
+    width: 36px;
+    height: 28px;
+    border-radius: 6px;
+    background: filled ? Palette.accent-background
+        : touch.has-hover && enabled ? Palette.foreground.with-alpha(0.08) : transparent;
+    border-width: keys.has-focus ? 2px : 0px;
+    border-color: filled ? Palette.accent-foreground : Palette.foreground.with-alpha(0.7);
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.pressed();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.hinted(false, "", 0px, 0px);
+            root.pressed();
+        }
+        changed has-hover => {
+            root.hinted(self.has-hover, label, root.absolute-position.x, root.absolute-position.y + root.height);
+        }
+    }
+    Text {
+        text: glyph;
+        // Said by the button's own name.
+        accessible-role: none;
+        font-family: icon-font;
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: filled ? Palette.accent-foreground
+            : Palette.foreground.with-alpha(enabled ? 0.85 : 0.3);
+    }
+}
+
+export component TabRow inherits Rectangle {
+    in property <string> icon-font: "Segoe Fluent Icons";
+    in property <string> page-name;
+    in property <string> projects-name;
+    in property <string> settings-name;
+    in property <AppTab> open-tab;
+    in property <bool> sidebar-shown;
+    in property <bool> can-go-back;
+    in property <bool> can-go-forward;
+    callback sidebar-toggled();
+    callback tab-chosen(AppTab);
+    callback go-back();
+    callback go-forward();
+    callback hinted(bool, string, length, length);
+
+    background: Palette.background;
+    Rectangle {
+        y: parent.height - self.height;
+        height: 1px;
+        background: Palette.foreground.with-alpha(0.12);
+    }
+    // As wide on both tabs and with any page's name, so the tabs stay under the pointer.
+    Text {
+        x: 16px;
+        width: 170px;
+        text: page-name;
+        font-size: 15px;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+        color: Palette.foreground;
+        accessible-role: text;
+    }
+    HorizontalLayout {
+        x: 190px;
+        width: self.preferred-width;
+        alignment: start;
+        spacing: 10px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        RowButton {
+            glyph: "\u{E90C}";
+            icon-font: root.icon-font;
+            label: sidebar-shown ? "Hide Sidebar" : "Show Sidebar";
+            accessible-role: button;
+            accessible-label: self.label;
+            accessible-action-default => { root.sidebar-toggled(); }
+            pressed => { root.sidebar-toggled(); }
+            hinted(on, text, x, y) => { root.hinted(on, text, x, y); }
+        }
+        VerticalLayout {
+            padding-top: 5px;
+            padding-bottom: 5px;
+            Rectangle {
+                width: 1px;
+                background: Palette.foreground.with-alpha(0.2);
+            }
+        }
+        Rectangle {
+            border-radius: 7px;
+            background: Palette.foreground.with-alpha(0.06);
+            accessible-role: tab-list;
+            HorizontalLayout {
+                RowButton {
+                    glyph: "\u{E81C}";
+                    icon-font: root.icon-font;
+                    label: projects-name;
+                    filled: open-tab == AppTab.projects;
+                    accessible-role: tab;
+                    accessible-label: self.label;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: self.filled;
+                    accessible-action-default => { root.tab-chosen(AppTab.projects); }
+                    pressed => { root.tab-chosen(AppTab.projects); }
+                    hinted(on, text, x, y) => { root.hinted(on, text, x, y); }
+                }
+                RowButton {
+                    glyph: "\u{E713}";
+                    icon-font: root.icon-font;
+                    label: settings-name;
+                    filled: open-tab == AppTab.settings;
+                    accessible-role: tab;
+                    accessible-label: self.label;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: self.filled;
+                    accessible-action-default => { root.tab-chosen(AppTab.settings); }
+                    pressed => { root.tab-chosen(AppTab.settings); }
+                    hinted(on, text, x, y) => { root.hinted(on, text, x, y); }
+                }
+            }
+        }
+    }
+    if open-tab == AppTab.settings: HorizontalLayout {
+        x: root.width - self.width - 12px;
+        width: self.preferred-width;
+        spacing: 2px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        RowButton {
+            glyph: "\u{E76B}";
+            icon-font: root.icon-font;
+            label: "Back";
+            enabled: can-go-back;
+            accessible-role: button;
+            accessible-label: self.label;
+            accessible-enabled: self.enabled;
+            accessible-action-default => { root.go-back(); }
+            pressed => { root.go-back(); }
+            hinted(on, text, x, y) => { root.hinted(on, text, x, y); }
+        }
+        RowButton {
+            glyph: "\u{E76C}";
+            icon-font: root.icon-font;
+            label: "Forward";
+            enabled: can-go-forward;
+            accessible-role: button;
+            accessible-label: self.label;
+            accessible-enabled: self.enabled;
+            accessible-action-default => { root.go-forward(); }
+            pressed => { root.go-forward(); }
+            hinted(on, text, x, y) => { root.hinted(on, text, x, y); }
+        }
+    }
+}

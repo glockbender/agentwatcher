@@ -9,13 +9,12 @@ use slint::ComponentHandle;
 
 use crate::models::strings;
 use crate::settings_pages::settings_owner;
-use crate::ui::{AgentChoice, SettingsWindow, Tooling, ToolingAction, ToolingRow, ToolingSection};
+use crate::ui::{AgentChoice, AppWindow, Tooling, ToolingAction, ToolingRow, ToolingSection};
 use crate::{APP, App, agent_icons, codex_trust, log_event, system, tooling, write_settings};
 
 /// The Tooling page came on screen: the disk read again, and the guide started when nothing is
 /// connected.
 pub fn tooling_page_opened() {
-    codex_trust::page_opened();
     with_tooling(tooling::Tooling::page_opened);
 }
 
@@ -98,7 +97,7 @@ pub fn add_agent_folder(source: AgentSource) {
     });
 }
 
-pub fn wire_tooling_page(window: &SettingsWindow) {
+pub fn wire_tooling_page(window: &AppWindow) {
     codex_trust::wire(window);
     let page = window.global::<Tooling>();
     page.on_pressed(|index| {
@@ -135,7 +134,7 @@ thread_local! {
 /// The Tooling page drawn from the reading in hand. Only after a change, never on the clock: a
 /// list made again under a press would lose the press.
 pub fn fill_tooling(app: &mut App) {
-    let Some(window) = &app.settings_window else {
+    let Some(window) = &app.window else {
         return;
     };
     let shortcut = app

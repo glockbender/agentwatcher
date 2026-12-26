@@ -274,8 +274,8 @@ try {
     }
 
     $second = Start-Process $App -ArgumentList 'agentwatch-dev://projects/' -PassThru
-    $title = 'Projects & Recent'
-    Test-That "$title opens" (Wait-Until 10 { [Pictures]::Titled($process.Id, $title) -ne [IntPtr]::Zero })
+    $title = 'Agent Watch'
+    Test-That 'Projects & Recent opens' (Wait-Until 10 { [Pictures]::Titled($process.Id, $title) -ne [IntPtr]::Zero })
     $window = [Pictures]::Titled($process.Id, $title)
     Wait-Until 10 { @(Get-Parts $window $kinds::ListItem | Where-Object { $_.Current.Name -in 'checkout-api', 'search', 'web-app' }).Count -eq 3 } | Out-Null
     Start-Sleep -Seconds 1
@@ -285,8 +285,7 @@ try {
     [Pictures]::Shot($window, "$Pictures\windows-projects.png")
 
     $third = Start-Process $App -ArgumentList 'agentwatch-dev://settings/' -PassThru
-    Test-That 'the settings open' (Wait-Until 10 { [Pictures]::Titled($process.Id, 'Agent Watch Settings') -ne [IntPtr]::Zero })
-    $window = [Pictures]::Titled($process.Id, 'Agent Watch Settings')
+    Test-That 'the settings open in the same window' (Wait-Until 10 { Get-Parts $window $kinds::ListItem | Where-Object { $_.Current.Name -eq 'General' } })
     $page = $null
     Wait-Until 5 { $script:page = Get-Parts $window $kinds::ListItem | Where-Object { $_.Current.Name -eq 'Git Protection' } | Select-Object -First 1; $script:page } | Out-Null
     $page.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()

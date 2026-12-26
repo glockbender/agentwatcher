@@ -15,7 +15,7 @@ use agent_watch_windows::worktree_report::{self, WorktreeDiskReport};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::models::strings;
-use crate::ui::{SettingsWindow, WorkingCopies, WorkingCopy, WorkingCopyFolder};
+use crate::ui::{AppWindow, WorkingCopies, WorkingCopy, WorkingCopyFolder};
 
 /// The longest a scan runs, as Swift's.
 const SCAN_LIMIT: Duration = Duration::from_secs(60);
@@ -191,7 +191,7 @@ fn with_page(change: impl FnOnce(&mut WorkingCopiesPage)) {
             return;
         };
         change(&mut app.working_copies);
-        if let Some(window) = &app.settings_window {
+        if let Some(window) = &app.window {
             app.working_copies.draw(&window.global::<WorkingCopies>());
         }
     });
@@ -254,7 +254,7 @@ fn show(path: &str) {
         .spawn();
 }
 
-pub fn wire(window: &SettingsWindow) {
+pub fn wire(window: &AppWindow) {
     let page = window.global::<WorkingCopies>();
     page.on_choose_folder(choose_folder);
     page.on_scan(scan);
