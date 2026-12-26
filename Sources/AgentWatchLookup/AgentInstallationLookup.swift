@@ -34,7 +34,8 @@ public enum AgentInstallationLookup {
     }
 
     /// The choice without the programs that are not sound. Only one about to be started is asked
-    /// about: the check reads all of it, and an older version beside it is never started.
+    /// about: the check reads all of it, and an older version beside it is never started. What is
+    /// refused goes with every link to it, or a link would stand in the list as a second program.
     static func choice(
         for source: AgentSource, chosen: String?, found: ToolingCore.FoundPrograms, isSound: (String) -> Bool
     ) -> ToolingCore.ProgramChoice? {
@@ -42,10 +43,14 @@ public enum AgentInstallationLookup {
         var refused: Set<String> = []
         while true {
             let left = ToolingCore.FoundPrograms(
-                desktop: found.desktop.filter { !refused.contains($0.path) },
-                others: found.others.filter { !refused.contains($0.path) })
+                desktop: found.desktop.filter { !refused.contains($0.key) },
+                others: found.others.filter { !refused.contains($0.key) })
             let choice = ToolingCore.programChoice(for: source, found: left, chosen: chosen)
-            guard let used = choice?.used, !isSound(used), refused.insert(used).inserted else { return choice }
+            guard let used = choice?.used, !isSound(used),
+                let key = left.desktop.first(where: { $0.path == used })?.key
+                    ?? left.others.first(where: { $0.path == used })?.key
+            else { return choice }
+            refused.insert(key)
         }
     }
 

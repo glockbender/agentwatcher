@@ -94,7 +94,7 @@ final class AgentInstallationLookupTests: XCTestCase {
         }
         let found = ToolingCore.FoundPrograms(
             desktop: [desktop("1"), desktop("3"), desktop("2")],
-            others: [.init(path: "/bin/claude", key: "/app/3"), .init(path: "/brew/claude", key: "/brew/claude")])
+            others: [.init(path: "/brew/claude", key: "/brew/claude"), .init(path: "/bin/claude", key: "/app/3")])
         var asked: [String] = []
         func used(without refused: Set<String>, chosen: String? = nil) -> String? {
             asked = []
@@ -107,8 +107,11 @@ final class AgentInstallationLookupTests: XCTestCase {
         XCTAssertEqual(asked, ["/app/3"])
         XCTAssertEqual(used(without: ["/app/3"]), "/app/2")
         XCTAssertEqual(used(without: ["/brew/claude"], chosen: "/brew/claude"), "/app/3")
-        XCTAssertNil(used(without: ["/app/1", "/app/2", "/app/3", "/bin/claude", "/brew/claude"]))
-        XCTAssertEqual(asked.count, 5)
+        XCTAssertNil(used(without: ["/app/1", "/app/2", "/app/3", "/brew/claude"]))
+        XCTAssertEqual(asked, ["/app/3", "/app/2", "/app/1", "/brew/claude"])
+
+        let choice = AgentInstallationLookup.choice(for: .claude, chosen: nil, found: found) { $0 != "/app/3" }
+        XCTAssertEqual(choice?.options.map(\.stored), ["desktop", "/brew/claude"], "nor is a link to it offered")
     }
 
     // MARK: - The signature
