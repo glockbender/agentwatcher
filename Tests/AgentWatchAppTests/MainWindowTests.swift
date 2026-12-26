@@ -155,6 +155,34 @@ final class MainWindowTests: XCTestCase {
         XCTAssertEqual(window.settings.workingCopies.selectedFolder, folder)
     }
 
+    /// The beacon turns the open settings to the waiting chats, and the window closes once one is
+    /// chosen.
+    func testTheSettingsComeBackAfterAWaitingChatIsChosen() throws {
+        _ = NSApplication.shared
+        let window = try makeWindow()
+        window.window = WindowNeverShown(
+            contentRect: NSRect(x: 0, y: 0, width: 840, height: 560), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.choose(.settings)
+
+        window.presentProjects(filter: .waiting, on: nil)
+        XCTAssertEqual(window.tabs.current, .projects)
+        window.presentProjects(filter: .waiting, on: nil)
+        window.returnToSettings()
+        XCTAssertEqual(window.tabs.current, .settings, "the beacon pressed twice")
+
+        window.presentProjects(filter: .waiting, on: nil)
+        window.choose(.settings)
+        window.choose(.projects)
+        window.returnToSettings()
+        XCTAssertEqual(window.tabs.current, .projects, "the person turned the tab since")
+
+        window.choose(.settings)
+        window.presentProjects(filter: .all, on: nil)
+        window.returnToSettings()
+        XCTAssertEqual(window.tabs.current, .projects, "asked for by the person, not by the beacon")
+    }
+
     private func settle() {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
@@ -164,4 +192,11 @@ final class MainWindowTests: XCTestCase {
 private final class WindowWithAnEditor: NSWindow {
     var editor: NSWindow? = NSWindow()
     override var attachedSheet: NSWindow? { editor }
+}
+
+/// A window that counts as open and never comes on screen.
+private final class WindowNeverShown: NSWindow {
+    override var isVisible: Bool { true }
+    override func makeKeyAndOrderFront(_ sender: Any?) {}
+    override func orderFront(_ sender: Any?) {}
 }
