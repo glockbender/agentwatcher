@@ -457,6 +457,9 @@ New-Item -ItemType Directory -Force $standInFolder | Out-Null
 [IO.File]::WriteAllText((Join-Path $standInFolder 'codex.cmd'),
     "@powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$standIn`"`r`n")
 $start.EnvironmentVariables['PATH'] = "$standInFolder;$env:PATH"
+# Where the agents' desktop apps unpack their programs: a folder of the check's own.
+$localProfile = Join-Path $support 'local'
+$start.EnvironmentVariables['LOCALAPPDATA'] = $localProfile
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 2500
@@ -2002,6 +2005,147 @@ try {
     Choose $listName $firstCodex
     Test-That "the program that is there can be chosen in its place, and the list goes: $((Read-Settings).codexProgram)" (
         (Read-Settings).codexProgram -eq $firstCodex -and $null -eq (Find-Element $listName $combo))
+
+    # The agents' desktop apps are updated while Agent Watch runs. In Windows Sandbox only: the
+    # packages are registered for the account, under Codex's own name. No agent is started: the
+    # desktop Codex is a program that notes its folder and hands over to the stand-in.
+    if ($env:USERNAME -eq 'WDAGUtilityAccount') {
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        $builds = Join-Path $support 'builds'
+        New-Item -ItemType Directory -Force $builds | Out-Null
+        $build = Join-Path $builds 'program.exe'
+        Add-Type -OutputType ConsoleApplication -OutputAssembly $build -TypeDefinition @"
+using System; using System.Diagnostics; using System.IO; using System.Reflection;
+static class Program {
+    static int Main() {
+        string home = Environment.GetEnvironmentVariable("CODEX_HOME");
+        if (String.IsNullOrEmpty(home)) { return 0; }
+        string folder = Path.GetFileName(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
+        File.AppendAllText(Path.Combine(home, "started"), folder + "\n");
+        ProcessStartInfo start = new ProcessStartInfo("powershell.exe",
+            "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + @"$standIn" + "\"");
+        start.UseShellExecute = false;
+        using (Process server = Process.Start(start)) { server.WaitForExit(); return server.ExitCode; }
+    }
+}
+"@
+        # A registered folder stands for an installed package, which Windows allows in developer mode.
+        $unlock = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+        New-Item -Force $unlock | Out-Null
+        Set-ItemProperty $unlock AllowDevelopmentWithoutDevLicense 1 -Type DWord
+        # Gives the package's folder. $written is the date of the build it brings.
+        function Install-StandIn($name, $publisher, $version, $written) {
+            $folder = Join-Path $builds "$name-$version"
+            $program = Join-Path $folder 'app\resources\codex.exe'
+            New-Item -ItemType Directory -Force (Split-Path $program -Parent) | Out-Null
+            Copy-Item $build $program
+            (Get-Item $program).LastWriteTime = $written
+            [IO.File]::WriteAllBytes((Join-Path $folder 'logo.png'), [Convert]::FromBase64String(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='))
+            $manifest = Join-Path $folder 'AppxManifest.xml'
+            [IO.File]::WriteAllText($manifest, @"
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
+  <Identity Name="$name" Publisher="$publisher" Version="$version" ProcessorArchitecture="x64" />
+  <Properties><DisplayName>Stand-in</DisplayName><PublisherDisplayName>Agent Watch</PublisherDisplayName><Logo>logo.png</Logo></Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" /></Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications><Application Id="App" Executable="app\resources\codex.exe" EntryPoint="Windows.FullTrustApplication">
+    <uap:VisualElements DisplayName="Stand-in" Description="Stand-in" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+  </Application></Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>
+"@, $utf8)
+            Add-AppxPackage -Register $manifest
+            $folder
+        }
+        # The folder of the Codex that a press of Trust in Codex starts. Its question is left.
+        $startedFile = Join-Path $support '.codex\started'
+        function Get-Started {
+            if (Test-Path $startedFile) { Remove-Item $startedFile }
+            Show-Element $trustName ([System.Windows.Automation.ControlType]::Button) 5 | Out-Null
+            Press $trustName
+            if (-not (Wait-Text 'Report the session to the widget')) { $script:notes += 'Codex did not answer' }
+            Press 'Cancel'
+            if (Test-Path $startedFile) { (Get-Content $startedFile) -join '+' } else { 'none' }
+        }
+        function Copy-Build($from, $to) {
+            New-Item -ItemType Directory -Force $to | Out-Null
+            Copy-Item (Join-Path $from 'app\resources\codex.exe') $to
+        }
+        # The hooks the stand-in has been told to trust, put aside so that it asks again.
+        Move-Item $trustedFile "$trustedFile.aside"
+        $publisher = 'CN=50BDFD77-8903-4850-9FFE-6E8522F64D5B'
+        $copies = Join-Path $localProfile 'OpenAI\Codex\bin'
+        $old = Install-StandIn 'OpenAI.Codex' $publisher '1.0.0.0' (Get-Date).AddHours(-1)
+        Copy-Build $old (Join-Path $copies '0ld')
+        Open-Page 'General'
+        Open-Page 'Tooling'
+        Show-Element $listName $combo -5 | Out-Null
+        Choose $listName 'Desktop app'
+        $began = Get-Started
+        Test-That "the desktop app's Codex is kept as a word and started: $((Read-Settings).codexProgram), $began" (
+            (Read-Settings).codexProgram -eq 'desktop' -and $began -eq '0ld')
+        # The update brings a build of an earlier date, and is caught in the middle of the copy.
+        $new = Install-StandIn 'OpenAI.Codex' $publisher '2.0.0.0' (Get-Date).AddDays(-2)
+        $staging = Join-Path $copies '.staging-0new-aBcDeF'
+        New-Item -ItemType Directory -Force $staging | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $staging 'codex.exe'), [byte[]](0x4D, 0x5A))
+        $began = Get-Started
+        Test-That "while the new Codex is being unpacked the old one is started: $began" ($began -eq '0ld')
+        Copy-Build $new $staging
+        Rename-Item $staging '0new'
+        $began = Get-Started
+        Test-That "the unpacked one is started at once, though the old one is there and dated later: $began" ($began -eq '0new')
+        Remove-Item (Join-Path $copies '0ld\codex.exe')
+        Open-Page 'General'
+        Open-Page 'Tooling'
+        Show-Element $listName $combo -5 | Out-Null
+        Test-That "the choice outlives the update: $((Read-Settings).codexProgram), $(Get-Choice $listName)" (
+            (Read-Settings).codexProgram -eq 'desktop' -and (Get-Choice $listName) -eq 'Desktop app')
+        Get-AppxPackage OpenAI.Codex | Remove-AppxPackage
+        Open-Page 'General'
+        Open-Page 'Tooling'
+        Show-Element $listName $combo -5 | Out-Null
+        Test-That "without the desktop app its choice is named as gone: $(Get-Choice $listName)" (
+            (Get-Choice $listName).StartsWith('Desktop app') -and (Get-Choice $listName).EndsWith('not available') -and
+            (Read-Settings).codexProgram -eq 'desktop')
+        Choose $listName $firstCodex
+        if (Test-Path $trustedFile) { Remove-Item $trustedFile }
+        Move-Item "$trustedFile.aside" $trustedFile
+
+        # Claude's program names its version, and a file beside it says that it is whole.
+        Install-StandIn 'AgentWatch.Claude' 'CN=AgentWatch' '1.0.0.0' (Get-Date) | Out-Null
+        $family = (Get-AppxPackage AgentWatch.Claude).PackageFamilyName
+        $versions = Join-Path $localProfile "Claude-Data\$family\claude-code"
+        $otherClaude = Join-Path $support '.local\bin\claude.exe'
+        function Add-Claude($version) {
+            $folder = Join-Path $versions "$version\hash"
+            New-Item -ItemType Directory -Force $folder | Out-Null
+            Copy-Item $build (Join-Path $folder 'claude.exe')
+            $folder
+        }
+        function Get-ClaudeChoice {
+            Open-Page 'General'
+            Open-Page 'Tooling'
+            if (Show-Element $listName $combo 5) { Get-Choice $listName } else { 'no list' }
+        }
+        Copy-Item $build $otherClaude
+        [IO.File]::WriteAllText((Join-Path (Add-Claude '2.1.99') '.verified'), '')
+        $first = Get-ClaudeChoice
+        $next = Add-Claude '2.1.100'
+        $during = Get-ClaudeChoice
+        [IO.File]::WriteAllText((Join-Path $next '.verified'), '')
+        $then = Get-ClaudeChoice
+        Test-That "an update of the desktop app's Claude is followed once it is whole: $first; $during; $then" (
+            $first.EndsWith('2.1.99') -and $during -eq $first -and $then.EndsWith('2.1.100'))
+        [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-updated.png'))
+        Remove-Item $otherClaude
+        Get-AppxPackage AgentWatch.Claude | Remove-AppxPackage
+        Open-Page 'General'
+        Open-Page 'Tooling'
+        Show-Element $listName $combo -5 | Out-Null
+    }
     Press-Codex 'Remove'
     [IO.File]::WriteAllText($codexHooks, $left, (New-Object System.Text.UTF8Encoding $false))
 

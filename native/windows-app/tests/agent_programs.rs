@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use agent_watch_core::AgentSource;
-use agent_watch_windows::agent_programs::{Places, choice, find};
+use agent_watch_windows::agent_programs::{PackageFolder, Places, choice, find};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -43,7 +43,7 @@ fn places(root: &Path, search: &[&str]) -> Places {
         home: Some(root.join("home")),
         roaming: Some(root.join("roaming")),
         local: Some(root.join("local")),
-        has_package: |_| true,
+        package: Box::new(|_| Some(PathBuf::from("no package here"))),
     }
 }
 
@@ -112,12 +112,55 @@ fn the_codex_desktop_app_s_newest_program_comes_first() {
     assert_eq!(find(AgentSource::Codex, &places, None), Some(new));
     assert_eq!(find(AgentSource::Claude, &places, None), None);
 
-    places.has_package = |family| family != "OpenAI.Codex_2p2nqsd0c76g0";
+    places.package = no_package("OpenAI.Codex_2p2nqsd0c76g0");
     assert_eq!(
         find(AgentSource::Codex, &places, None),
         Some(root.0.join("roaming\\npm\\codex.cmd")),
         "the app is gone, and what it left is not updated"
     );
+}
+
+/// Every package but this one.
+fn no_package(gone: &'static str) -> PackageFolder {
+    Box::new(move |family| (family != gone).then(PathBuf::new))
+}
+
+/// An update of the Codex app while Agent Watch runs, step by step: the new program is copied
+/// under a passing name, then takes its own. The build it brings is dated before the old one, as
+/// after a return to an earlier build.
+#[test]
+fn an_updated_codex_desktop_app_is_followed_by_the_program_its_package_holds() {
+    let root = scratch();
+    let bin = root.0.join("local\\OpenAI\\Codex\\bin");
+    let old = bin.join("0ld\\codex.exe");
+    let package = root.0.join("package");
+    let packaged = package.join("app\\resources\\codex.exe");
+    let mut places = places(&root.0, &[]);
+    places.package = Box::new(move |_| Some(package.clone()));
+    let used = || find(AgentSource::Codex, &places, Some("desktop"));
+
+    put(&old);
+    std::fs::create_dir_all(packaged.parent().unwrap()).unwrap();
+    std::fs::copy(&old, &packaged).unwrap();
+    assert_eq!(used(), Some(old.clone()));
+
+    put_earlier(&packaged);
+    assert_eq!(used(), Some(old.clone()), "the app has not started yet");
+
+    let staging = bin.join(".staging-0new-aBcDeF");
+    std::fs::create_dir_all(&staging).unwrap();
+    std::fs::copy(&packaged, staging.join("codex.exe")).unwrap();
+    assert_eq!(used(), Some(old.clone()), "the copy may not be whole");
+
+    std::fs::rename(&staging, bin.join("0new")).unwrap();
+    let new = Some(bin.join("0new\\codex.exe"));
+    assert_eq!(
+        used(),
+        new,
+        "the old one is still there, with the later date"
+    );
+    std::fs::remove_dir_all(bin.join("0ld")).unwrap();
+    assert_eq!(used(), new);
 }
 
 #[test]
@@ -150,7 +193,7 @@ fn the_claude_desktop_app_s_highest_whole_version_comes_first() {
         ]
     );
 
-    places.has_package = |family| family != "Claude_family";
+    places.package = no_package("Claude_family");
     assert_eq!(
         find(AgentSource::Claude, &places, None),
         Some(root.0.join("bin\\claude.exe"))

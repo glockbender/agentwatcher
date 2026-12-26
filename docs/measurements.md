@@ -330,6 +330,9 @@
 | --- | --- | --- |
 | Codex Desktop 26.1218.6710.0 | - Процессы самого приложения Windows открывает с `PROCESS_VM_READ`: они идут от учётной записи человека. | [0040-windows-reads-no-other-processs-environment-for-now.md, «Подтверждено после 0.8.0»](adr/0040-windows-reads-no-other-processs-environment-for-now.md#подтверждено-после-080) |
 | Codex Desktop 26.1218.6710.0 | Всё приложение без идущих команд держит около 1,5 ГБ выделенной памяти, из них на хост с его помощниками приходится около 190 МБ. | [0040-windows-reads-no-other-processs-environment-for-now.md, «Подтверждено после 0.8.0»](adr/0040-windows-reads-no-other-processs-environment-for-now.md#подтверждено-после-080) |
+| Codex Desktop 26.1218.6710.0 | Версии в пути нет, а дата у копии — от сборки, та же, что в пакете. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
+| Codex Desktop 26.1218.6710.0 | Measured on Codex Desktop 26.1218.6710.0. | `native/windows-app/src/agent_programs.rs` |
+| Codex Desktop 26.1218.6710.0 | Measured on Codex Desktop 26.1218.6710.0. | `native/windows-app/src/agent_programs.rs` |
 | Codex Desktop 26.1218.6710.0 | Measured on Codex Desktop 26.1218.6710.0. | `native/windows-app/src/agent_programs.rs` |
 | Codex Desktop 26.1218.5643.0 | - **Codex Desktop по папке приложения — да, по папке пакета над `codex`.** Над хуком стоит общий хост всех тредов, `codex.exe app-server` из `%LOCALAPPDATA%\OpenAI\Codex\bin\<хеш>\`, над ним — служебный `ChatGPT.exe` из папки пакета… | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | Codex Desktop 26.1218.5643.0 | По ссылке на убранный в архив тред Codex показывает этот тред и предлагает его разархивировать. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
@@ -340,7 +343,6 @@
 | Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621: the `codex` that holds the threads is outside the package. | `native/core/tests/agent_process_rules.rs` |
 | Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621. | `native/lookup/tests/resource_sampler.rs` |
 | Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621. | `native/sender/src/machine.rs` |
-| Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0. | `native/windows-app/src/agent_programs.rs` |
 | Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0: `sessions` of `~/.codex`, by day. | `native/windows-app/tests/project_sessions.rs` |
 | Codex Desktop 26.1201.5006.0 | Codex Desktop объявляет `codex`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Codex Desktop 26.1201.5006.0 | Рядом, прямо под главным, идёт второй `codex.exe` с `exec-server`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
@@ -1022,6 +1024,7 @@
 | 10.0.22621 | 173 из 173 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | «Сохранить» так закрывается, ничего не записав, — путь в нём набирается с клавиатуры, как рукой; | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | Без этого свойства Slint 1.19.1 отдаёт пункту только `Invoke`, и выбранную страницу диктор не слышит. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
+| 10.0.22621 | Версии в пути нет, а дата у копии — от сборки, та же, что в пакете. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Настольная у Claude лежит в `%LOCALAPPDATA%\Claude-Data\<семейство пакета>\claude-code\<версия>\<хеш>`, и берётся только та, рядом с которой есть файл `.verified`: по имени он значит, что программа скачана целиком. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Не меню Windows: родное меню Slint показывает галочки, но UI Automation не находит в нём ни одного пункта, и диктор не смог бы снять вид. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Прокрутка страницы не видна UI Automation: у `ScrollView` Slint 1.19.1 нет `Scroll`, а элемент вне вида не попадает в дерево. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |

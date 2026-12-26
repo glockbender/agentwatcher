@@ -13,7 +13,7 @@
 //! Which of them is started is the core's rule (`agent_program`, ADR-0074).
 
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::AgentSource;
 use agent_watch_core::agent_program::{AgentPrograms, DesktopProgram, ProgramPath};
@@ -26,17 +26,18 @@ const ENDINGS: [&str; 2] = ["exe", "cmd"];
 /// The Codex desktop app's package. Measured on Codex Desktop 26.1218.6710.0.
 const CODEX_PACKAGE: &str = "OpenAI.Codex_2p2nqsd0c76g0";
 
+/// The folder of the account's package of a family, or none when it has no such package.
+pub type PackageFolder = Box<dyn Fn(&str) -> Option<PathBuf>>;
+
 /// Where to look, read from the account: the search path as `PATH` holds it, the home folder,
 /// and the roaming profile (`%APPDATA%`), where npm's global folder is.
-#[derive(Debug, Clone)]
 pub struct Places {
     pub search_path: std::ffi::OsString,
     pub home: Option<PathBuf>,
     pub roaming: Option<PathBuf>,
     /// The local profile (`%LOCALAPPDATA%`), where the desktop apps unpack their programs.
     pub local: Option<PathBuf>,
-    /// Whether the account has a package of this family.
-    pub has_package: fn(&str) -> bool,
+    pub package: PackageFolder,
 }
 
 impl Places {
@@ -47,7 +48,7 @@ impl Places {
             home,
             roaming: std::env::var_os("APPDATA").map(PathBuf::from),
             local: std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
-            has_package: |family| crate::system::package_folder(family).is_some(),
+            package: Box::new(crate::system::package_folder),
         }
     }
 }
@@ -88,29 +89,47 @@ fn desktop(source: AgentSource, places: &Places) -> Vec<DesktopProgram> {
         return Vec::new();
     };
     match source {
-        AgentSource::Claude => claude_desktop(local, places.has_package),
-        AgentSource::Codex if (places.has_package)(CODEX_PACKAGE) => {
-            // Each version is in a folder named by a hash. One of them may hold other programs.
-            // Measured on Codex Desktop 26.1218.5643.0.
-            folders_in(&local.join("OpenAI\\Codex\\bin"))
-                .iter()
-                .filter_map(|folder| desktop_program(&folder.join("codex.exe"), None))
-                .collect()
-        }
-        AgentSource::Codex => Vec::new(),
+        AgentSource::Claude => claude_desktop(local, &places.package),
+        AgentSource::Codex => (places.package)(CODEX_PACKAGE)
+            .map(|package| codex_desktop(local, &package))
+            .unwrap_or_default(),
     }
+}
+
+/// `OpenAI\Codex\bin\<hash>\codex.exe`, copied out of the package by the app when it starts after
+/// an update. The hash names no version, and the copy keeps the date of its build, which says
+/// nothing of what is installed: a build made later may be an older one. So the copy of the
+/// program the installed package holds is taken, known by the size and the date they share. Until
+/// the app has made that copy, every one counts, and the core takes the one dated last. One of
+/// the folders holds another program. Measured on Codex Desktop 26.1218.6710.0.
+fn codex_desktop(local: &Path, package: &Path) -> Vec<DesktopProgram> {
+    let mut copies: Vec<PathBuf> = folders_in(&local.join("OpenAI\\Codex\\bin"))
+        .iter()
+        .map(|folder| folder.join("codex.exe"))
+        .collect();
+    let installed = size_and_date(&package.join("app\\resources\\codex.exe"));
+    let is_installed = |copy: &PathBuf| installed.is_some() && size_and_date(copy) == installed;
+    if copies.iter().any(is_installed) {
+        copies.retain(is_installed);
+    }
+    copies
+        .iter()
+        .filter_map(|copy| desktop_program(copy, None))
+        .collect()
+}
+
+fn size_and_date(file: &Path) -> Option<(u64, SystemTime)> {
+    let about = std::fs::metadata(file).ok()?;
+    Some((about.len(), about.modified().ok()?))
 }
 
 /// `Claude-Data\<package family>\claude-code\<version>\<hash>\claude.exe`, with a `.verified`
 /// beside a program that has been downloaded whole. Measured on Claude.app 20.3155.1.0.
-fn claude_desktop(local: &Path, has_package: fn(&str) -> bool) -> Vec<DesktopProgram> {
+fn claude_desktop(local: &Path, package_of: &PackageFolder) -> Vec<DesktopProgram> {
     let mut found = Vec::new();
     for package in folders_in(&local.join("Claude-Data")) {
-        if !package
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(has_package)
-        {
+        let family = package.file_name().and_then(|name| name.to_str());
+        if family.and_then(package_of).is_none() {
             continue;
         }
         for version in folders_in(&package.join("claude-code")) {
@@ -142,11 +161,16 @@ fn desktop_program(path: &Path, version: Option<&str>) -> Option<DesktopProgram>
     })
 }
 
+/// The folders of `folder`, but not one whose name starts with a dot: Codex fills
+/// `.staging-<hash>-<letters>` and renames it once the copy is whole. Measured on Codex Desktop
+/// 26.1218.6710.0.
 fn folders_in(folder: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(folder)
         .into_iter()
         .flatten()
-        .filter_map(|entry| Some(entry.ok()?.path()))
+        .flatten()
+        .filter(|entry| !entry.file_name().as_encoded_bytes().starts_with(b"."))
+        .map(|entry| entry.path())
         .filter(|path| path.is_dir())
         .collect()
 }
