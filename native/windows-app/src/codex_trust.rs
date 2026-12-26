@@ -24,9 +24,11 @@ use agent_watch_core::codex_trust::{
 use crate::claude_usage_probe::environment;
 use crate::system::ProcessGroup;
 
-/// How long one whole exchange may take. The slow case is the first start in a folder, where
-/// Codex makes its databases.
-pub const TIMEOUT: Duration = Duration::from_secs(15);
+/// How long one whole exchange may take. The slow cases are the first start in a folder, where
+/// Codex makes its databases, and the first start after an update, where the system may inspect
+/// the new program: on macOS that took 40 seconds in a virtual machine. A Codex that ends is
+/// reported at once, so only one that hangs is waited for this long.
+pub const TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How long a server is given to end by itself once its input is closed.
 const GRACE: Duration = Duration::from_secs(2);
