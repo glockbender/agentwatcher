@@ -126,7 +126,8 @@ final class CodexTrustTests: XCTestCase {
 
     func testAProgramThatIsGoneIsTold() throws {
         let question = CodexTrustQuestion(
-            program: home.appendingPathComponent("gone").path, home: home, folder: codex, isDefaultFolder: true,
+            program: { [home] in home.appendingPathComponent("gone").path }, home: home, folder: codex,
+            isDefaultFolder: true,
             senderPath: sender, gitScript: "")
         XCTAssertEqual(problem(question.look()), "didNotStart")
     }
@@ -137,13 +138,15 @@ final class CodexTrustTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["AGENT_WATCH_REAL_CODEX"] != nil else {
             throw XCTSkip("Set AGENT_WATCH_REAL_CODEX=1 to ask the Codex of this Mac")
         }
-        let program = try XCTUnwrap(CodexTrust.program(home: FileManager.default.homeDirectoryForCurrentUser))
+        let program = try XCTUnwrap(
+            AgentInstallationLookup.startable(
+                .codex, chosen: nil, home: FileManager.default.homeDirectoryForCurrentUser))
         try installHooks(in: work)
         try FileManager.default.removeItem(at: codex)
         try FileManager.default.createSymbolicLink(at: codex, withDestinationURL: work)
         for folder in [work, codex] {
             var asked = question(folder)
-            asked.program = program
+            asked.program = { program }
             let started = Date()
             let hooks = try asked.look().get()
             print(program, folder.lastPathComponent, hooks.count, Date().timeIntervalSince(started), hooks[0].key)
@@ -219,22 +222,7 @@ final class CodexTrustTests: XCTestCase {
         XCTAssertNil(trust.problem(in: codex))
     }
 
-    /// A Codex inside an application bundle is never started, so nothing is offered for it. A link
-    /// to it is the same program.
-    func testACodexInsideAnApplicationIsNotAsked() throws {
-        let bundled = home.appendingPathComponent("Codex.app/Contents/Resources/codex")
-        let link = home.appendingPathComponent("bin/codex")
-        let own = home.appendingPathComponent("own/codex")
-        for file in [bundled, link, own] {
-            try FileManager.default.createDirectory(
-                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        }
-        for file in [bundled, own] { try Data("#!/bin/sh\n".utf8).write(to: file) }
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: bundled)
-
-        XCTAssertTrue(AgentInstallationLookup.isInsideApplication(bundled.path))
-        XCTAssertTrue(AgentInstallationLookup.isInsideApplication(link.path))
-        XCTAssertFalse(AgentInstallationLookup.isInsideApplication(own.path))
+    func testWithoutACodexNothingIsOffered() {
         XCTAssertEqual(CodexTrust.unavailable().offer(for: codex, .reporting), .unavailable)
     }
 
@@ -331,7 +319,7 @@ final class CodexTrustTests: XCTestCase {
         let coordinator = ToolingCoordinator(
             installer: ToolingInstaller(home: home), heard: AgentHeardStore(directoryURL: home),
             sender: SenderLink(directoryURL: home), executableURL: build.appendingPathComponent("AgentWatch"),
-            gitHook: git, codexProgram: { program })
+            gitHook: git, programs: { _ in .init(used: program) }, codexToStart: { { program } })
         coordinator.press(.defaultHooks(.codex))
         XCTAssertEqual(coordinator.facts.codexTrust, [codex.path: .ask])
 
@@ -382,7 +370,7 @@ final class CodexTrustTests: XCTestCase {
 
     private func question(_ folder: URL) -> CodexTrustQuestion {
         CodexTrustQuestion(
-            program: home.appendingPathComponent("codex").path, home: home, folder: folder,
+            program: { [home] in home.appendingPathComponent("codex").path }, home: home, folder: folder,
             isDefaultFolder: folder == codex, senderPath: sender, gitScript: git.script)
     }
 

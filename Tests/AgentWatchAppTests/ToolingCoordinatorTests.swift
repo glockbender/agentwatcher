@@ -525,6 +525,44 @@ final class ToolingCoordinatorTests: XCTestCase {
         var gitHook: GitHookInstaller!
     }
 
+    /// The choice goes to the settings and comes back with the next reading; one that could not be
+    /// saved is said on the page.
+    func testAChosenProgramIsStoredAndStarted() throws {
+        let settings = WidgetSettingsStore(preferences: try isolatedPreferences())
+        var canBeSaved = true
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let found = ToolingCore.FoundPrograms(
+            desktop: [.init(path: "/app/codex", key: "/app/codex", version: "0.180.0", modified: nil)],
+            others: [.init(path: "/opt/homebrew/bin/codex", key: "/opt/homebrew/bin/codex")])
+        let coordinator = ToolingCoordinator(
+            installer: ToolingInstaller(home: home), heard: AgentHeardStore(directoryURL: home),
+            sender: SenderLink(directoryURL: home), executableURL: home.appendingPathComponent("AgentWatch"),
+            programs: { source in
+                ToolingCore.programChoice(
+                    for: source, found: found,
+                    chosen: settings.agentProgram(for: source).map { .init(path: $0, key: $0) })
+            },
+            setProgram: { canBeSaved && settings.setAgentProgram($1, for: $0) })
+        var changes = 0
+        coordinator.onChange = { changes += 1 }
+        XCTAssertEqual(coordinator.facts.programs[.codex]?.used, "/app/codex")
+        XCTAssertEqual(coordinator.facts.programs[.codex]?.selected, "desktop")
+
+        coordinator.chooseProgram("/opt/homebrew/bin/codex", for: .codex)
+        XCTAssertEqual(settings.agentProgram(for: .codex), "/opt/homebrew/bin/codex")
+        XCTAssertNil(settings.agentProgram(for: .claude))
+        XCTAssertEqual(coordinator.facts.programs[.codex]?.used, "/opt/homebrew/bin/codex")
+        XCTAssertEqual(coordinator.facts.programs[.claude]?.used, "/app/codex", "each agent has its own")
+        XCTAssertEqual(changes, 1)
+
+        canBeSaved = false
+        coordinator.chooseProgram("desktop", for: .codex)
+        XCTAssertEqual(coordinator.facts.programs[.codex]?.used, "/opt/homebrew/bin/codex")
+        XCTAssertEqual(
+            coordinator.facts.lastError,
+            "Could not change the integration: Agent Watch could not save which program to start.")
+    }
+
     private func makeFolderCoordinator() throws -> (ToolingCoordinator, URL, FolderList) {
         let home = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

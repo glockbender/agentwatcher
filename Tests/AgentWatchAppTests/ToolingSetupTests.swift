@@ -200,7 +200,7 @@ final class ToolingSetupTests: XCTestCase {
             hooksPath: { $0 == .claude ? "~/.claude/skills/agent-watch/hooks/hooks.json" : "~/.codex/hooks.json" },
             senderPath: "AgentWatchSend",
             senderIsTiedToThisBuild: senderIsTiedToThisBuild,
-            agentPaths: [.claude: "~/.local/bin/claude", .codex: "/opt/homebrew/bin/codex"],
+            programs: [.claude: .init(used: "~/.local/bin/claude"), .codex: .init(used: "/opt/homebrew/bin/codex")],
             receivedSources: hooks == .installed ? [.claude, .codex] : [])
     }
 

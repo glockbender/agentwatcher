@@ -303,6 +303,16 @@ final class WidgetSettingsStore: PreferenceDefaults {
         return [.claude: values.claudeFolders, .codex: values.codexFolders]
     }
 
+    /// Which program of the agent a person chose to have started, as the core reads it (ADR-0074).
+    func agentProgram(for source: AgentSource) -> String? {
+        source == .claude ? values.claudeProgram : values.codexProgram
+    }
+
+    @discardableResult
+    func setAgentProgram(_ stored: String, for source: AgentSource) -> Bool {
+        apply(.agentProgram(source: source.rawValue, stored: stored), countsUnsaved: false)
+    }
+
     /// Whether the list was saved. One that was not does not count: hooks installed into a folder
     /// that leaves the list at the next launch would stay there with no row to remove them.
     @discardableResult

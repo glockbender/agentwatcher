@@ -720,6 +720,9 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
     func toolingFacts() -> ToolingFacts { toolingReading }
     func pressTooling(_ press: ToolingPress) { calls.append("pressTooling") }
     func forgetToolingError() { calls.append("forgetToolingError") }
+    func chooseProgram(_ stored: String, for source: AgentSource) {
+        calls.append("chooseProgram \(source.rawValue) \(stored)")
+    }
     func toggleEventDebug() { calls.append("toggleEventDebug") }
     func checkForUpdates() { calls.append("checkForUpdates") }
     func resetWidgetPosition() { calls.append("resetWidgetPosition") }

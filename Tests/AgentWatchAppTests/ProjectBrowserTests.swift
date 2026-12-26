@@ -297,6 +297,8 @@ final class ProjectBrowserTests: XCTestCase {
             id: SessionSnapshot.id(source: .codex, sessionLabel: HookCaptureRedactor.label(forRawIdentifier: id)),
             source: .codex, arrivalIndex: 0, phase: .executing, lastObservedAt: now, clientKind: .desktop)
         let model = ProjectBrowserModel()
+        // The limit is not the subject here, and a busy machine takes longer than the window waits.
+        model.readCopy = { GitWorkingCopy.read(in: $0, timeout: 60) }
         defer { model.stop() }
         func setReading(_ enabled: Bool) async throws {
             model.update([row], folders: folders, claudeUsage: nil, readsTranscripts: enabled)

@@ -39,6 +39,9 @@ pub mod key {
     pub const SHOWS_HEADLESS_RUNS: &str = "showsHeadlessRuns";
     pub const CLAUDE_FOLDERS: &str = "claudeFolders";
     pub const CODEX_FOLDERS: &str = "codexFolders";
+    /// Which program of the agent the app starts (`agent_program`). Absent until a person chooses.
+    pub const CLAUDE_PROGRAM: &str = "claudeProgram";
+    pub const CODEX_PROGRAM: &str = "codexProgram";
     pub const RESOURCES_ENABLED: &str = "resources.enabled";
     pub const RESOURCES_IN_MENU: &str = "resources.showsInMenu";
     pub const RESOURCES_IN_CARD: &str = "resources.showsInCard";
@@ -448,6 +451,22 @@ pub const fn folder_key(source: AgentSource) -> &'static str {
     }
 }
 
+/// The program of the agent a person chose, as the file holds it, or `None` when the app takes the
+/// first there is. `agent_program` says what it means.
+pub fn agent_program(settings: &BTreeMap<String, JsonValue>, source: AgentSource) -> Option<&str> {
+    settings
+        .get(program_key(source))
+        .and_then(JsonValue::as_str)
+        .filter(|stored| !stored.is_empty())
+}
+
+const fn program_key(source: AgentSource) -> &'static str {
+    match source {
+        AgentSource::Claude => key::CLAUDE_PROGRAM,
+        AgentSource::Codex => key::CODEX_PROGRAM,
+    }
+}
+
 /// Whether the agents' processes are watched at all.
 pub fn watches_resources(settings: &BTreeMap<String, JsonValue>) -> bool {
     flag_or(settings, key::RESOURCES_ENABLED, false)
@@ -619,6 +638,10 @@ pub fn set_extra_folders(source: AgentSource, paths: &[&str]) -> SettingWrite {
         folder_key(source),
         JsonValue::Array(paths.iter().map(|path| JsonValue::string(path)).collect()),
     )
+}
+
+pub fn set_agent_program(source: AgentSource, stored: &str) -> SettingWrite {
+    SettingWrite::new(program_key(source), JsonValue::string(stored))
 }
 
 fn toggled(

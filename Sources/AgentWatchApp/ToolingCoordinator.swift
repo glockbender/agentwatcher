@@ -26,6 +26,10 @@ final class ToolingCoordinator {
     private let extraFolders: () -> [AgentSource: [String]]
     /// Writes the list, and says whether it was saved.
     private let setExtraFolders: (AgentSource, [String]) -> Bool
+    /// The programs of an agent and the one to start (ADR-0074).
+    private let programs: (AgentSource) -> ToolingCore.ProgramChoice?
+    /// Writes which one a person chose, and says whether it was saved.
+    private let setProgram: (AgentSource, String) -> Bool
     /// Asks the person for a folder. Injected because it is a window, and because a test has
     /// to be able to answer it.
     private let chooseFolder: (AgentSource) -> URL?
@@ -44,7 +48,9 @@ final class ToolingCoordinator {
         setExtraFolders: @escaping (AgentSource, [String]) -> Bool = { _, _ in true },
         chooseFolder: @escaping (AgentSource) -> URL? = { _ in nil },
         gitHook: GitHookInstaller = GitHookInstaller(bundle: Bundle.main.bundleURL),
-        codexProgram: @escaping () -> String? = { CodexTrust.program() }
+        programs: @escaping (AgentSource) -> ToolingCore.ProgramChoice? = { _ in nil },
+        codexToStart: @escaping () -> @Sendable () -> String? = { { nil } },
+        setProgram: @escaping (AgentSource, String) -> Bool = { _, _ in true }
     ) {
         self.installer = installer
         self.heard = heard
@@ -53,15 +59,16 @@ final class ToolingCoordinator {
         self.setExtraFolders = setExtraFolders
         self.chooseFolder = chooseFolder
         self.gitHook = gitHook
+        self.programs = programs
+        self.setProgram = setProgram
         let executableURL =
             (executableURL ?? Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
             .resolvingSymlinksInPath()
         self.executableURL = executableURL
-        codexTrust = CodexTrust(hasProgram: { codexProgram() != nil }) { folder in
-            guard let program = codexProgram() else { return nil }
+        codexTrust = CodexTrust(hasProgram: { programs(.codex)?.used != nil }) { folder in
             let folders = installer.agentFolders(extra: extraFolders())
             return CodexTrustQuestion(
-                program: program,
+                program: codexToStart(),
                 home: folders.home,
                 folder: folder,
                 isDefaultFolder: folders.isDefault(folder, for: .codex),
@@ -102,9 +109,7 @@ final class ToolingCoordinator {
             hooksPath: { [installer] in installer.hooksPath(for: $0).path },
             senderPath: sender.path,
             senderIsTiedToThisBuild: { if case .tiedToThisBuild = sender { true } else { false } }(),
-            agentPaths: AgentSource.allCases.reduce(into: [:]) { paths, source in
-                paths[source] = AgentInstallationLookup.executable(for: source)
-            },
+            programs: AgentSource.allCases.reduce(into: [:]) { $0[$1] = programs($1) },
             folders: folderReadings,
             codexTrust: Dictionary(
                 uniqueKeysWithValues: folders.folders(for: .codex).map {
@@ -219,6 +224,13 @@ final class ToolingCoordinator {
                 heard.forgetInstall(source, folder: key)
                 log(.hooksRemoved(folder: listed), about: source)
             }
+        }
+    }
+
+    /// Starts this program of the agent from now on. Nothing is started here.
+    func chooseProgram(_ stored: String, for source: AgentSource) {
+        perform {
+            guard setProgram(source, stored) else { throw ProgramChoiceNotSaved() }
         }
     }
 

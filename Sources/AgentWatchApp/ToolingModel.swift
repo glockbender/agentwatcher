@@ -16,6 +16,7 @@ final class ToolingModel: ObservableObject {
     private let facts: () -> ToolingFacts
     private let act: (ToolingPress) -> Void
     private let forgetLastError: () -> Void
+    private let choosesProgram: (AgentSource, String) -> Void
 
     @Published private(set) var reading = ToolingFacts.unavailable
     @Published private(set) var journey: SetupJourney?
@@ -23,11 +24,13 @@ final class ToolingModel: ObservableObject {
     init(
         facts: @escaping () -> ToolingFacts,
         act: @escaping (ToolingPress) -> Void,
-        forgetLastError: @escaping () -> Void = {}
+        forgetLastError: @escaping () -> Void = {},
+        chooseProgram: @escaping (AgentSource, String) -> Void = { _, _ in }
     ) {
         self.facts = facts
         self.act = act
         self.forgetLastError = forgetLastError
+        choosesProgram = chooseProgram
     }
 
     /// The page came on screen. A failure belongs to the attempt that produced it, so a new
@@ -65,6 +68,12 @@ final class ToolingModel: ObservableObject {
     /// A button on one of the overview's rows.
     func press(_ press: ToolingPress) {
         act(press)
+    }
+
+    /// Another program of the agent chosen from the list; `stored` is the option's.
+    func chooseProgram(_ stored: String, for source: AgentSource) {
+        guard stored != reading.programs[source]?.selected else { return }
+        choosesProgram(source, stored)
     }
 
     // MARK: - The guide
@@ -149,7 +158,7 @@ struct ToolingFacts {
     /// The link could not be made, so the entries name this build's own binary. See
     /// `SenderLink`.
     let senderIsTiedToThisBuild: Bool
-    var agentPaths: [AgentSource: String] = [:]
+    var programs: [AgentSource: ToolingCore.ProgramChoice] = [:]
     /// Every folder of each agent, the default first, and where its hooks stand there.
     var folders: [AgentSource: [ToolingFolderReading]] = [:]
     /// What each of Codex's folders offers about its trust in our hooks.

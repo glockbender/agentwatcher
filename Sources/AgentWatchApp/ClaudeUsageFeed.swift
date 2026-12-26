@@ -14,21 +14,35 @@ import Foundation
 /// which account's limits a second folder's line would be is a question nobody has asked yet.
 @MainActor
 final class ClaudeUsageFeed {
+    /// A Claude Code to start. One that was updated in place is another one.
+    struct Program: Equatable, Sendable {
+        let path: String
+        var written: Date?
+    }
+
+    /// The program to start, from the one a person chose, as the settings hold it.
+    typealias Find = @Sendable (_ chosen: String?) -> Program?
     /// One run: what Claude Code replied, or `nil` when nothing usable came back in time.
-    typealias Ask = @Sendable () -> ClaudeUsageReply?
+    typealias Ask = @Sendable (Program) -> ClaudeUsageReply?
 
     private let configFile: URL
     private let modificationDate: @Sendable (URL) -> Date?
     private let readFile: @Sendable (URL) -> Data?
+    private let chosenProgram: @MainActor () -> String?
+    private let find: Find
     private let ask: Ask
     private let now: () -> Date
     private var policy = ClaudeUsageProbePolicy()
+    /// The program whose answer stopped the runs.
+    private var refused: Program?
     private var readModificationDate: Date?
     private(set) var reading = false
     private(set) var probing = false
 
     init(
         configFile: URL,
+        chosenProgram: @escaping @MainActor () -> String? = { nil },
+        find: @escaping Find,
         ask: @escaping Ask,
         now: @escaping () -> Date = Date.init,
         modificationDate: @escaping @Sendable (URL) -> Date? = { url in
@@ -37,27 +51,28 @@ final class ClaudeUsageFeed {
         readFile: @escaping @Sendable (URL) -> Data? = { try? Data(contentsOf: $0) }
     ) {
         self.configFile = configFile
+        self.chosenProgram = chosenProgram
+        self.find = find
         self.ask = ask
         self.now = now
         self.modificationDate = modificationDate
         self.readFile = readFile
     }
 
-    /// The feed for this Mac: `home/.claude.json`, and the Claude Code `AgentInstallationLookup`
-    /// finds, started with `home` as its own.
-    static func live(home: URL) -> ClaudeUsageFeed {
-        ClaudeUsageFeed(configFile: home.appendingPathComponent(".claude.json")) {
+    /// The feed for this Mac: `home/.claude.json`, and the Claude Code to start (ADR-0074), with
+    /// `home` as its own.
+    static func live(home: URL, chosenProgram: @escaping @MainActor () -> String?) -> ClaudeUsageFeed {
+        ClaudeUsageFeed(
+            configFile: home.appendingPathComponent(".claude.json"), chosenProgram: chosenProgram,
             // Looked for before each run, so Claude Code installed after the app is found.
-            // Never one inside an application bundle: launching that is what raises
-            // Gatekeeper's "damaged" warning on the person's screen. Links are not followed:
-            // Claude Code's own installer keeps the ordinary command in a bundle, behind one.
-            guard let executable = AgentInstallationLookup.executable(for: .claude, home: home),
-                !executable.contains(".app/")
-            else {
-                return nil
-            }
-            return ClaudeUsageProbe.ask(executable: executable, home: home)
-        }
+            find: {
+                AgentInstallationLookup.startable(.claude, chosen: $0, home: home).map { path in
+                    let file = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                    let about = try? FileManager.default.attributesOfItem(atPath: file)
+                    return Program(path: path, written: about?[.modificationDate] as? Date)
+                }
+            },
+            ask: { ClaudeUsageProbe.ask(executable: $0.path, home: home) })
     }
 
     /// One sweep: reads the snapshot if the file changed, then starts a run if the policy says so.
@@ -85,6 +100,9 @@ final class ClaudeUsageFeed {
         let readFile = readFile
         let moment = now()
         let lastRead = readModificationDate
+        let find = find
+        let chosen = chosenProgram()
+        let refused = refused
         reading = true
         DispatchQueue.global(qos: .utility).async {
             let modified = modificationDate(file)
@@ -98,8 +116,14 @@ final class ClaudeUsageFeed {
                     settled = lastRead
                 }
             }
+            // The refusal was one program's: another one chosen, or an update, is asked in its turn.
+            let isAnother = refused.map { find(chosen) != $0 } ?? false
             Task { @MainActor in
                 self.reading = false
+                if isAnother, self.refused == refused {
+                    self.refused = nil
+                    self.policy.resume()
+                }
                 self.readModificationDate = settled
                 if let limits {
                     deliver(limits)
@@ -126,17 +150,22 @@ final class ClaudeUsageFeed {
         }
         policy.recordAttempt(at: moment)
         probing = true
+        let find = find
         let ask = ask
+        let chosen = chosenProgram()
         // A dispatch queue, not a task: the run blocks for up to fourteen seconds, and a task
         // would hold one of the few threads Swift's concurrency shares out for that long.
         DispatchQueue.global(qos: .utility).async {
-            let reply = ask()
+            let program = find(chosen)
+            let reply = program.flatMap(ask)
             Task { @MainActor in
                 self.probing = false
                 switch reply {
                 case let .limits(limits)?:
                     deliver(limits)
-                case .endsAsking?: self.policy.stop()
+                case .endsAsking?:
+                    self.policy.stop()
+                    self.refused = program
                 case .notThisTime?, .unrecognised?, nil: break
                 }
             }

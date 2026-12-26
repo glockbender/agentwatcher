@@ -19,7 +19,8 @@ struct CodexTrustQuestion: Sendable {
     /// How long a server is given to end by itself once its input is closed.
     static let defaultGrace: TimeInterval = 2
 
-    var program: String
+    /// Finds the Codex to start. Asked off the main thread, because it checks a signature.
+    var program: @Sendable () -> String?
     /// The account's home folder.
     let home: URL
     /// The folder of Codex's the hooks are in.
@@ -100,12 +101,13 @@ struct CodexTrustQuestion: Sendable {
         private var nextID: UInt32 = 1
 
         init(_ question: CodexTrustQuestion) throws(Problem) {
+            guard let program = question.program() else { throw CodexTrustCore.problem(.noProgram) }
             deadline = .now() + question.timeout
             grace = question.grace
-            process.executableURL = URL(fileURLWithPath: question.program)
+            process.executableURL = URL(fileURLWithPath: program)
             process.arguments = CodexTrustCore.words.arguments
             process.currentDirectoryURL = question.folder
-            var environment = ClaudeUsageProbe.environment(home: question.home, executable: question.program)
+            var environment = ClaudeUsageProbe.environment(home: question.home, executable: program)
             if !question.isDefaultFolder {
                 environment["CODEX_HOME"] = question.folder.path
             }
