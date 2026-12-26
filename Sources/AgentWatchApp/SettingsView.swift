@@ -71,7 +71,7 @@ struct SettingsDetail: View {
                     profiles: AgentFolders(
                         home: AgentWatchPaths.homeDirectory(), extra: model.settings.extraAgentFolders),
                     codexTrust: model.codexTrust)
-            case .worktreeDisk: WorktreeDiskView(activeFolders: model.worktreeSessionFolders)
+            case .worktreeDisk: WorktreeDiskView(model: model.workingCopies)
             case .diagnostics: DiagnosticsPane(model: model)
             }
         }

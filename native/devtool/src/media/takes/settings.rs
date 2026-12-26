@@ -183,7 +183,7 @@ pub(super) fn folders(s: &Scene) -> Result {
     let (window, _) = s
         .windows()?
         .into_iter()
-        .find(|(_, title)| title == "Tooling")
+        .find(|(_, title)| title.ends_with("Tooling"))
         .ok_or("No Tooling window")?;
     sleep(1.0);
     let take = Take::begin(s, "folders", stage)?;

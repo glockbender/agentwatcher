@@ -49,6 +49,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     let projects = ProjectBrowserModel()
     let tabs = MainWindowTabs()
     private let waitingChats: WaitingChatsModel
+    /// The beacon turned the open settings to the waiting chats.
+    private var waitingTookTheSettings = false
     /// Reads the chats and their working copies again.
     var refreshProjects: () -> Void = {}
     /// The person came to the settings: perhaps from editing their file, or from giving it its
@@ -81,8 +83,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// A press on a tab's button.
     func choose(_ tab: MainWindowTab) {
-        guard tab != tabs.current else { return }
-        turn(to: tab)
+        guard tab != tabs.current, turn(to: tab) else { return }
         switch tab {
         case .projects: refreshProjects()
         case .settings:
@@ -91,12 +92,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func turn(to tab: MainWindowTab) {
+    /// Whether the tab is open now. A link or the beacon does not turn the page under a question or
+    /// an editor that stands on it: what was typed there would be gone.
+    private func turn(to tab: MainWindowTab) -> Bool {
+        guard tab == tabs.current || window?.attachedSheet == nil else { return false }
         // The chats stay listed, for the way back; `followsProjects` stops the reading of them. And
         // the window stays over a full screen it was opened on: it goes among the others once it
         // is left (`windowDidResignKey`).
         if tab == .projects { settingsDisappear() }
         tabs.current = tab
+        waitingTookTheSettings = false
+        return true
+    }
+
+    /// The waiting chats came over the open settings, and the window closed after one was chosen:
+    /// the next opening finds the settings as they were left.
+    func returnToSettings() {
+        if waitingTookTheSettings { tabs.current = .settings }
+        waitingTookTheSettings = false
     }
 
     private func settingsAppear() {
@@ -123,8 +136,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// Opens the settings, or brings them forward. Not a toggle: the window is closed with its own
     /// close button.
     func presentSettings() {
-        turn(to: .settings)
-        settingsAppear()
+        if turn(to: .settings) { settingsAppear() }
         buildPages()
         if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         showWindow(nil)
@@ -138,11 +150,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func presentProjects(filter: ProjectBrowserFilter, on preferredScreen: NSScreen?) {
         guard let window else { return }
-        turn(to: .projects)
+        let showsWaiting = filter == .waiting
+        let tookTheSettings = window.isVisible && (tabs.current == .settings || waitingTookTheSettings)
+        if turn(to: .projects) { waitingTookTheSettings = showsWaiting && tookTheSettings }
         projects.showRecent(filter: filter)
         buildPages()
         let wasKey = window.isKeyWindow
-        let showsWaiting = filter == .waiting
         let targetScreen = showsWaiting ? Self.waitingScreen(preferredScreen) : nil
 
         // Waiting can open from another app's full-screen Space, including Split View.
@@ -187,6 +200,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         settings.stopRecordingShortcut()
+        // Asked a moment later: the focus may have gone to a question or an editor of the window's own.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let window = self?.window, window.attachedSheet == nil, !window.isKeyWindow else { return }
+                self?.joinOrdinaryWindows()
+            }
+        }
+    }
+
+    /// Off the full screen it was opened over, now that the person has left it.
+    func joinOrdinaryWindows() {
         guard let window, window.level == .floating else { return }
         window.level = .normal
         window.collectionBehavior = [.moveToActiveSpace]

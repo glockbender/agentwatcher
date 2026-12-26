@@ -109,7 +109,59 @@ final class MainWindowTests: XCTestCase {
         XCTAssertTrue(own.collectionBehavior.contains(.fullScreenAuxiliary))
 
         window.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
+        settle()
         XCTAssertEqual(own.level, .normal)
         XCTAssertEqual(own.collectionBehavior, [.moveToActiveSpace])
     }
+
+    /// The editor of a rule takes the focus from the window it belongs to.
+    func testAnEditorOfItsOwnKeepsTheWindowOverTheFullScreen() throws {
+        let window = try makeWindow()
+        let own = WindowWithAnEditor()
+        window.window = own
+        own.level = .floating
+        window.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
+        settle()
+        XCTAssertEqual(own.level, .floating)
+
+        window.joinOrdinaryWindows()
+        XCTAssertEqual(own.level, .normal, "the person went to another app")
+    }
+
+    /// What was typed in an editor is gone with the page under it.
+    func testATabDoesNotTurnUnderAnOpenEditor() throws {
+        let window = try makeWindow()
+        window.choose(.settings)
+        let own = WindowWithAnEditor()
+        window.window = own
+        window.choose(.projects)
+        XCTAssertEqual(window.tabs.current, .settings)
+        XCTAssertTrue(window.settings.isShown)
+        XCTAssertEqual(refreshed, 0)
+
+        own.editor = nil
+        window.choose(.projects)
+        XCTAssertEqual(window.tabs.current, .projects)
+    }
+
+    /// The scan outlives the page: its report is there on the way back.
+    func testTheWorkingCopiesKeepTheirScan() throws {
+        let window = try makeWindow()
+        window.choose(.settings)
+        let folder = FileManager.default.temporaryDirectory
+        window.settings.workingCopies.choose(.success(folder))
+        window.choose(.projects)
+        window.choose(.settings)
+        XCTAssertEqual(window.settings.workingCopies.selectedFolder, folder)
+    }
+
+    private func settle() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+}
+
+/// A window with a sheet on it, without showing either.
+private final class WindowWithAnEditor: NSWindow {
+    var editor: NSWindow? = NSWindow()
+    override var attachedSheet: NSWindow? { editor }
 }

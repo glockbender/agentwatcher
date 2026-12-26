@@ -724,7 +724,7 @@
 | 26.6.2 | The process that draws permission dialogs (measured on macOS 26.6.2). | `.claude/skills/readme-media/scripts/aw-media.swift` |
 | 26.6.2 | A window shown over another app's full screen waits with it until the person goes to another app: for an app in the Dock macOS switches to the desktop instead of showing the window there (measured on macOS 26.6.2). | `Sources/AgentWatchApp/DockPresence.swift` |
 | 26.6.2 | An app that has just become an ordinary one is activated without its menu bar: the one of the app before stays, whatever the order and the pauses between the calls (measured on macOS 26.6.2). | `Sources/AgentWatchApp/DockPresence.swift` |
-| 26.6.2 | The request names the program that sent it, and at log-out that is not the Dock (measured on macOS 26.6.2: the Dock's own request carries the Dock's process). | `Sources/AgentWatchApp/DockPresence.swift` |
+| 26.6.2 | The request names the program that sent it (measured on macOS 26.6.2 for the Dock's own request). | `Sources/AgentWatchApp/DockPresence.swift` |
 | 26.6.2 | Either is enough: measured on macOS 26.6.2, there are no icons when Finder is told not to draw them. | `Sources/AgentWatchApp/FullScreenDot.swift` |
 | 26.6.2 | Without this macOS takes the person to the desktop the window was last on (measured on macOS 26.6.2). | `Sources/AgentWatchApp/MainWindowController.swift` |
 | 26.6.2 | Measured on macOS 26.6.2: a small SwiftUI form marked with the macOS 27 SDK draws them, the same one marked with 14.0 does not; the widget's own panel draws them although the app is marked 14.0. | `Sources/AgentWatchApp/WidgetBackdrop.swift` |

@@ -185,8 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         focus: { [weak self] id in
             guard let self else { return .nothingRaised }
             let click = supervisor.focusSession(id: id, requireDesktopLink: true)
-            if click == .raised {
-                dock.finished(mainWindow.window)
+            if click == .raised, dock.finished(mainWindow.window) {
+                mainWindow.returnToSettings()
             }
             return click
         },
@@ -247,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         dock.onEmpty = { [weak self] in self?.updater.showHeldOffer() }
+        dock.onLeft = { [weak self] in self?.mainWindow.joinOrdinaryWindows() }
         NSApplication.shared.mainMenu = MainMenu.make(settings: #selector(openSettings), target: self)
         // Wired here rather than at construction: the collaborators it reaches are built
         // lazily, and a write during start-up would otherwise build them out of order.

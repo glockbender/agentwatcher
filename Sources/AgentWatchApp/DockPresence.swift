@@ -22,6 +22,8 @@ final class DockPresence: NSObject {
     private var inDock = false
     /// Said a moment after the last of the windows has closed, with the app out of the Dock again.
     var onEmpty: (@MainActor () -> Void)?
+    /// The person went to another app from a window over a full screen.
+    var onLeft: (@MainActor () -> Void)?
     private var returning: (window: NSWindow, until: Date)?
 
     init(
@@ -75,16 +77,17 @@ final class DockPresence: NSObject {
         apply(wanted ? .regular : .accessory)
     }
 
-    /// A chat was chosen in this window. Over a full screen the window would keep covering it.
-    func finished(_ window: NSWindow?) {
-        if let overlay, overlay === window {
-            overlay.close()
-        }
+    /// A chat was chosen in this window. Over a full screen the window would keep covering it: it is
+    /// closed, and the answer says so.
+    func finished(_ window: NSWindow?) -> Bool {
+        guard let overlay, overlay === window else { return false }
+        overlay.close()
+        return true
     }
 
     /// Whether this request to quit came from the Dock: Quit in the icon's menu, or Q in ⌘Tab. The
-    /// request names the program that sent it, and at log-out that is not the Dock (measured on
-    /// macOS 26.6.2: the Dock's own request carries the Dock's process).
+    /// request names the program that sent it (measured on macOS 26.6.2 for the Dock's own request).
+    /// Any other sender is obeyed, the log-out among them.
     static func isAskedByTheDock(_ event: NSAppleEventDescriptor?) -> Bool {
         guard let event else { return false }
         let sender = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value
@@ -98,10 +101,11 @@ final class DockPresence: NSObject {
     }
 
     /// Closes the windows the icon stands for. One that offers no close button, such as an update
-    /// being installed, is left to finish.
+    /// being installed, is left to finish. Each window is asked first, as its own close button does:
+    /// Sparkle ends an offer in that question, and unasked it would never check for updates again.
     func closeWindows() {
         for window in open where window.styleMask.contains(.closable) {
-            window.close()
+            if window.delegate?.windowShouldClose?(window) ?? true { window.close() }
         }
     }
 
@@ -147,6 +151,7 @@ final class DockPresence: NSObject {
             overlay = nil
             staysOut = false
             update()
+            onLeft?()
         }
     }
 
@@ -155,6 +160,8 @@ final class DockPresence: NSObject {
         open.removeAll { $0 === window }
         update()
         left()
+        // Said by the last of them alone: Quit in the Dock closes several at once.
+        guard open.isEmpty else { return }
         // Later, for the reason `left` gives: a window shown for it now would lose the focus.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             if let self, open.isEmpty {
