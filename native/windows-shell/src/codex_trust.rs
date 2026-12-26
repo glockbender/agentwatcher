@@ -19,6 +19,7 @@ use agent_watch_core::codex_trust::{
     TrustProblem, question_text, reporting_hooks, windows_git_hook,
 };
 use agent_watch_core::git_rules::CANCEL;
+use agent_watch_core::widget_settings::agent_program;
 use agent_watch_windows::agent_install::command_form;
 use agent_watch_windows::agent_programs::{self, Places};
 use agent_watch_windows::codex_trust::Question;
@@ -67,11 +68,12 @@ fn own_hooks(sender: &str, executor: &str) -> Vec<OwnHook> {
     own
 }
 
-/// Whether the person has a Codex that can be asked.
-pub fn codex_program(home: Option<&Path>) -> Option<PathBuf> {
+/// The Codex to ask: the one a person chose, as the settings hold it, or the first there is.
+pub fn codex_program(home: Option<&Path>, chosen: Option<&str>) -> Option<PathBuf> {
     agent_programs::find(
         AgentSource::Codex,
         &Places::of_this_account(home.map(Path::to_owned)),
+        chosen,
     )
 }
 
@@ -124,13 +126,17 @@ pub fn pressed(folder: PathBuf, purpose: Purpose) {
     let asked = APP.with(|app| {
         let app = app.borrow();
         let app = app.as_ref()?;
-        Some((app.tooling.home()?.to_owned(), app.tooling.sender_path()))
+        Some((
+            app.tooling.home()?.to_owned(),
+            app.tooling.sender_path(),
+            agent_program(app.settings.values(), AgentSource::Codex).map(str::to_owned),
+        ))
     });
-    let Some((home, sender)) = asked else {
+    let Some((home, sender, chosen)) = asked else {
         return;
     };
     let executor = crate::git_protection::executor();
-    let Some(program) = codex_program(Some(&home)) else {
+    let Some(program) = codex_program(Some(&home), chosen.as_deref()) else {
         failed(folder, &TrustProblem::NoProgram);
         redraw();
         return;

@@ -280,8 +280,14 @@ impl ClaudeUsageProbePolicy {
         self.last_attempt_at = Some(moment);
     }
 
+    /// A run showed that asking the same program again cannot help.
     pub fn stop(&mut self) {
         self.stopped = true;
+    }
+
+    /// Another program would be asked now. The last attempt still counts.
+    pub fn resume(&mut self) {
+        self.stopped = false;
     }
 
     /// A moment after `now` is closer than any interval, as the Swift app counts it.

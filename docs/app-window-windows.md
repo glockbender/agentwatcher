@@ -6,6 +6,8 @@
 [настройки на Windows](settings-windows.md); виджет, маяк и значок в трее —
 [виджет на Windows](widget-windows.md).
 
+Почему окно одно на оба раздела — [ADR-0073](adr/0073-one-window-with-tabs.md).
+
 ## Из чего оно состоит
 
 Окно называется `Agent Watch` и рисуется в `ui/app_window.slint`; открывает, переключает и закрывает

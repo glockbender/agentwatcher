@@ -281,11 +281,15 @@ fn an_attempt_holds_the_next_one_for_the_whole_interval() {
 }
 
 #[test]
-fn a_stopped_policy_never_asks_again() {
+fn a_stopped_policy_asks_again_only_once_resumed() {
     let mut policy = ClaudeUsageProbePolicy::new();
+    policy.record_attempt(start());
     policy.stop();
     let much_later = start().after(seconds(24 * 60 * 60));
     assert!(!policy.should_probe(much_later, None, true));
+    policy.resume();
+    assert!(!policy.should_probe(start().after(seconds(60)), None, true));
+    assert!(policy.should_probe(much_later, None, true));
 }
 
 /// Both ends of the window a snapshot is trusted in are inside it.

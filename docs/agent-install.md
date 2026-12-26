@@ -322,7 +322,8 @@ socket слушает та копия, которая держит замок, �
 Наличие программы проверяется без её запуска: `AgentInstallationLookup` смотрит `PATH`, обычные
 каталоги установки (в том числе Homebrew, `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`,
 `~/.bun/bin`, `~/.nvm/versions/node/*/bin`), у Claude ещё `~/.claude/local/claude`. Каталоги выписаны
-явно, потому что приложению, запущенному из Finder, достаётся `PATH` от launchd, где их нет.
+явно, потому что приложению, запущенному из Finder, достаётся `PATH` от launchd, где их нет. Где
+ищет Windows, сказано в [настройках на Windows](settings-windows.md).
 Отдельно ищутся программы, которые принесли настольные приложения: Claude Desktop, `ChatGPT.app` и
 `Codex.app`. Когда программ больше одной, в разделе агента на странице `Tooling` стоит список
 `Program to start`: первой идёт настольная, выбор лежит в `settings.json` под `claudeProgram` и

@@ -33,35 +33,61 @@ pub struct UsageFeed {
     next_sweep: Option<Instant>,
     is_reading: bool,
     is_probing: bool,
+    /// The program whose answer stopped the runs.
+    refused: Option<Program>,
+}
+
+/// A Claude Code to start. One that was updated in place is another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Program {
+    path: PathBuf,
+    written: Option<SystemTime>,
+}
+
+impl Program {
+    /// The one to start now, from the one a person chose, as the settings hold it (ADR-0074).
+    /// Looked for before each run, so a Claude Code installed after the app is found.
+    fn find(home: &Path, chosen: Option<&str>) -> Option<Self> {
+        let places = Places::of_this_account(Some(home.to_owned()));
+        let path = agent_programs::find(AgentSource::Claude, &places, chosen)?;
+        let written = modified(&path);
+        Some(Self { path, written })
+    }
 }
 
 /// One read of the snapshot, for a thread to run.
 pub struct ReadJob {
+    home: PathBuf,
     file: PathBuf,
+    /// The program a person chose, and the one that refused when one did.
+    chosen: Option<String>,
+    refused: Option<Program>,
     last_read: Option<SystemTime>,
     now: Moment,
 }
 
 /// What a read brought: the limits, and the file's date when it need not be read again until it
 /// changes.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ReadOutcome {
     limits: Option<AgentUsageLimits>,
     modified: Option<SystemTime>,
+    /// The program that refused, when another one would be started now.
+    no_longer_refused: Option<Program>,
 }
 
 /// One run of Claude Code, for a thread to run.
 pub struct ProbeJob {
     home: PathBuf,
+    chosen: Option<String>,
 }
 
-/// What a run brought.
-#[derive(Debug, PartialEq)]
-pub enum ProbeOutcome {
-    /// There is no Claude Code to start.
-    NoProgram,
-    /// What it said, or nothing usable in time.
-    Said(Option<ClaudeUsageReply>),
+/// What a run brought: the program asked, when there was one, and what it said, or nothing usable
+/// in time.
+#[derive(Debug, Default, PartialEq)]
+pub struct ProbeOutcome {
+    program: Option<Program>,
+    reply: Option<ClaudeUsageReply>,
 }
 
 impl UsageFeed {
@@ -73,28 +99,38 @@ impl UsageFeed {
             next_sweep: None,
             is_reading: false,
             is_probing: false,
+            refused: None,
         }
     }
 
-    /// The sweep's read, when one is due at `at` and none is under way.
-    pub fn due_read(&mut self, at: Instant, now: Moment) -> Option<ReadJob> {
-        let file = self.home.as_ref()?.join(".claude.json");
+    /// The sweep's read, when one is due at `at` and none is under way. `chosen` is the program a
+    /// person chose, as the settings hold it.
+    pub fn due_read(&mut self, at: Instant, now: Moment, chosen: Option<&str>) -> Option<ReadJob> {
+        let home = self.home.clone()?;
         if self.is_reading || self.next_sweep.is_some_and(|next| at < next) {
             return None;
         }
         self.next_sweep = at.checked_add(MAINTENANCE_INTERVAL);
         self.is_reading = true;
         Some(ReadJob {
-            file,
+            file: home.join(".claude.json"),
+            home,
+            chosen: chosen.map(str::to_owned),
+            refused: self.refused.clone(),
             last_read: self.read_modified,
             now,
         })
     }
 
     /// The read is over: the limits it found, for the engine.
-    pub fn finish_read(&mut self, outcome: ReadOutcome) -> Option<AgentUsageLimits> {
+    pub fn finish_read(&mut self, outcome: &ReadOutcome) -> Option<AgentUsageLimits> {
         self.is_reading = false;
         self.read_modified = outcome.modified;
+        // The refusal was one program's: another one chosen, or an update, is asked in its turn.
+        if self.refused.is_some() && self.refused == outcome.no_longer_refused {
+            self.refused = None;
+            self.policy.resume();
+        }
         outcome.limits
     }
 
@@ -106,6 +142,7 @@ impl UsageFeed {
         now: Moment,
         known_observed_at: Option<Moment>,
         claude_is_working: bool,
+        chosen: Option<&str>,
     ) -> Option<ProbeJob> {
         let home = self.home.clone()?;
         if self.is_probing
@@ -117,19 +154,24 @@ impl UsageFeed {
         }
         self.policy.record_attempt(now);
         self.is_probing = true;
-        Some(ProbeJob { home })
+        Some(ProbeJob {
+            home,
+            chosen: chosen.map(str::to_owned),
+        })
     }
 
     /// The run is over: the limits it brought, for the engine. After an answer that will not
-    /// change — no Claude Code, no plan limits, or a Claude Code that does not know the request
-    /// or words its reply in a way the core cannot read — none is started until the app is.
-    pub fn finish_probe(&mut self, outcome: &ProbeOutcome) -> Option<AgentUsageLimits> {
+    /// change — no plan limits, or a Claude Code that does not know the request or words its reply
+    /// in a way the core cannot read — that program is not asked again.
+    pub fn finish_probe(&mut self, outcome: ProbeOutcome) -> Option<AgentUsageLimits> {
         self.is_probing = false;
-        match outcome {
-            ProbeOutcome::Said(Some(ClaudeUsageReply::Limits(limits))) => return Some(*limits),
-            ProbeOutcome::NoProgram => self.policy.stop(),
-            ProbeOutcome::Said(Some(reply)) if reply.ends_asking() => self.policy.stop(),
-            ProbeOutcome::Said(_) => {}
+        match outcome.reply? {
+            ClaudeUsageReply::Limits(limits) => return Some(limits),
+            reply if reply.ends_asking() => {
+                self.policy.stop();
+                self.refused = outcome.program;
+            }
+            _ => {}
         }
         None
     }
@@ -141,15 +183,20 @@ impl ReadJob {
         ReadOutcome {
             limits: None,
             modified: self.last_read,
+            no_longer_refused: None,
         }
     }
 
     pub fn run(&self) -> ReadOutcome {
+        let no_longer_refused = self.refused.clone().filter(|refused| {
+            Program::find(&self.home, self.chosen.as_deref()).as_ref() != Some(refused)
+        });
         let modified = modified(&self.file);
         if modified.is_none() || modified == self.last_read {
             return ReadOutcome {
                 limits: None,
                 modified,
+                no_longer_refused,
             };
         }
         let bytes = std::fs::read(&self.file).unwrap_or_default();
@@ -163,6 +210,7 @@ impl ReadJob {
             } else {
                 self.last_read
             },
+            no_longer_refused,
         }
     }
 }
@@ -174,19 +222,17 @@ fn modified(file: &Path) -> Option<SystemTime> {
 impl ProbeJob {
     /// Blocks for as long as the run takes: about a second, and at most twelve.
     pub fn run(&self, now: fn() -> Moment) -> ProbeOutcome {
-        let places = Places::of_this_account(Some(self.home.clone()));
-        agent_programs::find(AgentSource::Claude, &places).map_or(
-            ProbeOutcome::NoProgram,
-            |program| {
-                ProbeOutcome::Said(claude_usage_probe::ask(
-                    &program,
-                    &self.home,
-                    &std::env::temp_dir(),
-                    PROBE_TIMEOUT,
-                    now,
-                ))
-            },
-        )
+        let program = Program::find(&self.home, self.chosen.as_deref());
+        let reply = program.as_ref().and_then(|program| {
+            claude_usage_probe::ask(
+                &program.path,
+                &self.home,
+                &std::env::temp_dir(),
+                PROBE_TIMEOUT,
+                now,
+            )
+        });
+        ProbeOutcome { program, reply }
     }
 }
 
@@ -254,6 +300,20 @@ mod tests {
         UsageFeed::new(Some(PathBuf::from(r"C:\no such home")))
     }
 
+    fn program(name: &str) -> Program {
+        Program {
+            path: PathBuf::from(name),
+            written: None,
+        }
+    }
+
+    fn said(reply: ClaudeUsageReply) -> ProbeOutcome {
+        ProbeOutcome {
+            program: Some(program("one")),
+            reply: Some(reply),
+        }
+    }
+
     fn clock(_: Moment, _: ClockText) -> String {
         "14:05".to_owned()
     }
@@ -262,21 +322,21 @@ mod tests {
     fn one_read_runs_at_a_time_and_the_next_waits_for_the_sweep() {
         let mut feed = feed();
         let start = Instant::now();
-        let job = feed.due_read(start, at(0)).expect("the first read");
+        let job = feed.due_read(start, at(0), None).expect("the first read");
         assert!(
-            feed.due_read(start + MAINTENANCE_INTERVAL, at(15))
+            feed.due_read(start + MAINTENANCE_INTERVAL, at(15), None)
                 .is_none()
         );
-        assert_eq!(feed.finish_read(job.run()), None);
+        assert_eq!(feed.finish_read(&job.run()), None);
         assert!(
-            feed.due_read(start + Duration::from_secs(1), at(1))
+            feed.due_read(start + Duration::from_secs(1), at(1), None)
                 .is_none()
         );
         assert!(
-            feed.due_read(start + MAINTENANCE_INTERVAL, at(15))
+            feed.due_read(start + MAINTENANCE_INTERVAL, at(15), None)
                 .is_some()
         );
-        assert!(UsageFeed::new(None).due_read(start, at(0)).is_none());
+        assert!(UsageFeed::new(None).due_read(start, at(0), None).is_none());
     }
 
     /// The file is read when it changed, read again when it was caught half written, and left
@@ -287,7 +347,10 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let file = home.join(".claude.json");
         let job = |last_read| ReadJob {
+            home: home.clone(),
             file: file.clone(),
+            chosen: None,
+            refused: None,
             last_read,
             now: at(0),
         };
@@ -315,46 +378,102 @@ mod tests {
     #[test]
     fn a_run_is_started_while_claude_works_and_nothing_fresh_is_known() {
         let mut feed = feed();
-        assert!(feed.due_probe(at(0), None, false).is_none());
-        assert!(feed.due_probe(at(0), Some(at(-60)), true).is_none());
-        assert!(feed.due_probe(at(0), None, true).is_some());
-        assert!(feed.due_probe(at(3_600), None, true).is_none(), "one runs");
+        assert!(feed.due_probe(at(0), None, false, None).is_none());
+        assert!(feed.due_probe(at(0), Some(at(-60)), true, None).is_none());
+        assert!(feed.due_probe(at(0), None, true, None).is_some());
+        assert!(
+            feed.due_probe(at(3_600), None, true, None).is_none(),
+            "one runs"
+        );
         let found = limits(AgentSource::Claude, at(1));
-        let said = ProbeOutcome::Said(Some(ClaudeUsageReply::Limits(found)));
-        assert_eq!(feed.finish_probe(&said), Some(found));
+        let brought = said(ClaudeUsageReply::Limits(found));
+        assert_eq!(feed.finish_probe(brought), Some(found));
         // An attempt counts whether or not it brought anything.
-        assert!(feed.due_probe(at(60), None, true).is_none());
-        assert!(feed.due_probe(at(3_600), None, true).is_some());
+        assert!(feed.due_probe(at(60), None, true, None).is_none());
+        assert!(feed.due_probe(at(3_600), None, true, None).is_some());
     }
 
     #[test]
     fn an_answer_that_will_not_change_ends_the_runs() {
-        for (outcome, goes_on) in [
-            (ProbeOutcome::NoProgram, false),
-            (
-                ProbeOutcome::Said(Some(ClaudeUsageReply::NoPlanLimits)),
-                false,
-            ),
-            (ProbeOutcome::Said(Some(ClaudeUsageReply::Refused)), false),
-            (
-                ProbeOutcome::Said(Some(ClaudeUsageReply::UnknownShape)),
-                false,
-            ),
-            (
-                ProbeOutcome::Said(Some(ClaudeUsageReply::UnavailableNow)),
-                true,
-            ),
-            (ProbeOutcome::Said(None), true),
+        for (reply, goes_on) in [
+            (Some(ClaudeUsageReply::NoPlanLimits), false),
+            (Some(ClaudeUsageReply::Refused), false),
+            (Some(ClaudeUsageReply::UnknownShape), false),
+            (Some(ClaudeUsageReply::UnavailableNow), true),
+            (None, true),
         ] {
             let mut feed = feed();
-            assert!(feed.due_probe(at(0), None, true).is_some());
-            assert_eq!(feed.finish_probe(&outcome), None);
+            assert!(feed.due_probe(at(0), None, true, None).is_some());
+            let words = format!("{reply:?}");
+            let outcome = ProbeOutcome {
+                program: Some(program("one")),
+                reply,
+            };
+            assert_eq!(feed.finish_probe(outcome), None);
             assert_eq!(
-                feed.due_probe(at(3_600), None, true).is_some(),
+                feed.due_probe(at(3_600), None, true, None).is_some(),
                 goes_on,
-                "{outcome:?}"
+                "{words}"
             );
         }
+    }
+
+    /// Without a Claude Code the app looks again in its turn: one may have been installed.
+    #[test]
+    fn no_claude_code_is_not_a_refusal() {
+        let mut feed = feed();
+        assert!(feed.due_probe(at(0), None, true, None).is_some());
+        assert_eq!(feed.finish_probe(ProbeOutcome::default()), None);
+        assert!(feed.due_probe(at(60), None, true, None).is_none());
+        assert!(feed.due_probe(at(3_600), None, true, None).is_some());
+    }
+
+    /// The refusal is one program's. Another is asked when the half hour is up, and what a read
+    /// learnt of an earlier refusal does not lift a later one.
+    #[test]
+    fn a_refusal_ends_with_the_program_that_gave_it() {
+        let mut feed = feed();
+        let refuse = |feed: &mut UsageFeed, name: &str| {
+            feed.finish_probe(ProbeOutcome {
+                program: Some(program(name)),
+                reply: Some(ClaudeUsageReply::Refused),
+            })
+        };
+        let learnt = |name: &str| ReadOutcome {
+            limits: None,
+            modified: None,
+            no_longer_refused: Some(program(name)),
+        };
+        assert!(feed.due_probe(at(0), None, true, None).is_some());
+        assert_eq!(refuse(&mut feed, "one"), None);
+        feed.finish_read(&learnt("another"));
+        assert!(feed.due_probe(at(3_600), None, true, None).is_none());
+        feed.finish_read(&learnt("one"));
+        assert!(
+            feed.due_probe(at(60), None, true, None).is_none(),
+            "too early"
+        );
+        assert!(feed.due_probe(at(3_600), None, true, None).is_some());
+    }
+
+    /// Whatever Claude Code this machine has, it is not the one that refused.
+    #[test]
+    fn a_read_says_that_another_program_would_be_started() {
+        let mut feed = feed();
+        let start = Instant::now();
+        assert_eq!(
+            feed.due_read(start, at(0), None)
+                .unwrap()
+                .run()
+                .no_longer_refused,
+            None
+        );
+        feed.is_reading = false;
+        feed.refused = Some(program("one"));
+        let job = feed
+            .due_read(start + MAINTENANCE_INTERVAL, at(15), None)
+            .unwrap();
+        assert_eq!(job.run().no_longer_refused, Some(program("one")));
     }
 
     #[test]

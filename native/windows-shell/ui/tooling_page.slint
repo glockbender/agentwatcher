@@ -3,7 +3,7 @@
 // agent. `src/tooling.rs` fills the `Tooling` global from the core's `ToolingModel` and the disk,
 // and hears its presses; every word comes from there.
 
-import { Button, ScrollView, Palette } from "std-widgets.slint";
+import { Button, ComboBox, ScrollView, Palette } from "std-widgets.slint";
 import { Group } from "form.slint";
 
 export struct ToolingAction {
@@ -22,9 +22,20 @@ export struct ToolingRow {
     actions: [ToolingAction],
 }
 
+// Which of the agent's programs the app starts. No options when there is nothing to choose.
+export struct ProgramChoice {
+    title: string,
+    options: [string],
+    selected: int,
+    hint: string,
+    // What is started while the chosen one is not there.
+    note: string,
+}
+
 export struct ToolingSection {
     title: string,
     hint: string,
+    choice: ProgramChoice,
     rows: [ToolingRow],
 }
 
@@ -65,6 +76,8 @@ export global Tooling {
     in property <string> continue-text;
     in property <bool> can-continue;
     callback pressed(int);
+    // The section, and the line of its list.
+    callback program-chosen(int, int);
     callback start-setup();
     callback choose(int);
     callback connect();
@@ -141,6 +154,40 @@ component RowView inherits HorizontalLayout {
     }
 }
 
+component ChoiceView inherits VerticalLayout {
+    in property <ProgramChoice> choice;
+    callback chosen(int);
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 16px;
+        Text {
+            text: choice.title;
+            font-weight: 600;
+            vertical-alignment: center;
+            color: Palette.foreground;
+        }
+        // A path is longer than the page has room for: the list takes what is left of the row.
+        ComboBox {
+            horizontal-stretch: 1;
+            min-width: 0;
+            model: choice.options;
+            current-index: choice.selected;
+            accessible-label: choice.title;
+            selected => { root.chosen(self.current-index); }
+        }
+    }
+    Text {
+        text: choice.hint;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+    }
+    if choice.note != "": Text {
+        text: choice.note;
+        wrap: word-wrap;
+        color: Palette.foreground;
+    }
+}
+
 export component ToolingPage inherits VerticalLayout {
     spacing: 18px;
     padding-right: 12px;
@@ -163,7 +210,7 @@ export component ToolingPage inherits VerticalLayout {
                 }
             }
         }
-        for section in Tooling.sections: Group {
+        for section[place] in Tooling.sections: Group {
             heading: section.title;
             subheading: section.hint;
             for row[index] in section.rows: VerticalLayout {
@@ -175,6 +222,17 @@ export component ToolingPage inherits VerticalLayout {
                 RowView {
                     item: row;
                     pressed(press) => { Tooling.pressed(press); }
+                }
+            }
+            if section.choice.options.length > 0: VerticalLayout {
+                spacing: 10px;
+                Rectangle {
+                    height: 1px;
+                    background: Palette.border;
+                }
+                ChoiceView {
+                    choice: section.choice;
+                    chosen(option) => { Tooling.program-chosen(place, option); }
                 }
             }
         }

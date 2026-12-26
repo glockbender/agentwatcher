@@ -10,6 +10,7 @@ use agent_watch_core::settings_pages::IconHome;
 use agent_watch_core::transcript_updates;
 use agent_watch_core::usage::AgentUsageLimits;
 use agent_watch_core::widget_row::WidgetResources;
+use agent_watch_core::widget_settings::agent_program;
 use agent_watch_core::widget_text::short_usage_changes_at;
 use agent_watch_core::wire::AgentSource;
 use agent_watch_core::{Moment, ResourceReport, SessionSnapshot, resource_figures};
@@ -77,7 +78,8 @@ pub fn due_usage_read(app: &mut App, now: Moment) -> Option<usage::ReadJob> {
     if !session_reach::has_maintenance_work_in(phases, app.settings.retention) {
         return None;
     }
-    app.usage.due_read(std::time::Instant::now(), now)
+    let chosen = agent_program(app.settings.values(), AgentSource::Claude);
+    app.usage.due_read(std::time::Instant::now(), now, chosen)
 }
 
 /// What the sweep does beside the rows: the read of the plan's usage when one is due, and the
@@ -96,16 +98,16 @@ pub fn run_usage_read(job: usage::ReadJob) {
         .name("claude usage snapshot".into())
         .spawn(move || {
             let outcome = job.run();
-            let _ = slint::invoke_from_event_loop(move || usage_read_finished(outcome));
+            let _ = slint::invoke_from_event_loop(move || usage_read_finished(&outcome));
         });
     if started.is_err() {
-        usage_read_finished(not_run);
+        usage_read_finished(&not_run);
     }
 }
 
 /// The snapshot is read: the engine takes what it holds, and only then is a run of Claude Code
 /// considered, since the snapshot may be fresher than anything a run would bring.
-pub fn usage_read_finished(outcome: usage::ReadOutcome) {
+pub fn usage_read_finished(outcome: &usage::ReadOutcome) {
     let (changed, probe) = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
@@ -121,17 +123,19 @@ pub fn usage_read_finished(outcome: usage::ReadOutcome) {
             .usage_limits(AgentSource::Claude)
             .map(|limits| limits.observed_at);
         let working = session_reach::claude_is_working(&sessions);
-        (changed, app.usage.due_probe(now(), known, working))
+        let chosen = agent_program(app.settings.values(), AgentSource::Claude);
+        let probe = app.usage.due_probe(now(), known, working, chosen);
+        (changed, probe)
     });
     if let Some(probe) = probe {
         let started = std::thread::Builder::new()
             .name("claude usage run".into())
             .spawn(move || {
                 let outcome = probe.run(now);
-                let _ = slint::invoke_from_event_loop(move || usage_probe_finished(&outcome));
+                let _ = slint::invoke_from_event_loop(move || usage_probe_finished(outcome));
             });
         if started.is_err() {
-            usage_probe_finished(&usage::ProbeOutcome::Said(None));
+            usage_probe_finished(usage::ProbeOutcome::default());
         }
     }
     if changed {
@@ -139,7 +143,7 @@ pub fn usage_read_finished(outcome: usage::ReadOutcome) {
     }
 }
 
-pub fn usage_probe_finished(outcome: &usage::ProbeOutcome) {
+pub fn usage_probe_finished(outcome: usage::ProbeOutcome) {
     let changed = APP.with(|app| {
         app.borrow_mut().as_mut().is_some_and(|app| {
             app.usage

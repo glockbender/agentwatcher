@@ -2,14 +2,18 @@
 
 use std::cell::RefCell;
 
+use agent_watch_core::agent_program::{CHOICE_TITLE, choice_hint};
 use agent_watch_core::setup_guide;
 use agent_watch_core::virtual_key_shortcut;
+use agent_watch_core::widget_settings::{agent_program, set_agent_program};
 use agent_watch_core::wire::AgentSource;
 use slint::ComponentHandle;
 
 use crate::models::strings;
 use crate::settings_pages::settings_owner;
-use crate::ui::{AgentChoice, AppWindow, Tooling, ToolingAction, ToolingRow, ToolingSection};
+use crate::ui::{
+    AgentChoice, AppWindow, ProgramChoice, Tooling, ToolingAction, ToolingRow, ToolingSection,
+};
 use crate::{APP, App, agent_icons, codex_trust, log_event, system, tooling, write_settings};
 
 /// The Tooling page came on screen: the disk read again, and the guide started when nothing is
@@ -97,6 +101,27 @@ pub fn add_agent_folder(source: AgentSource) {
     });
 }
 
+/// A line of `Program to start` chosen: kept, and the page read again with it.
+fn program_chosen(section: i32, option: i32) {
+    let chosen = APP.with(|app| {
+        let app = app.borrow();
+        let source = *AgentSource::ALL.get(usize::try_from(section).ok()?)?;
+        let options = app.as_ref()?.tooling.programs(source)?.options();
+        let option = options.into_iter().nth(usize::try_from(option).ok()?)?;
+        Some((source, option.stored))
+    });
+    let Some((source, stored)) = chosen else {
+        return;
+    };
+    write_settings(&[set_agent_program(source, &stored)]);
+    with_tooling(|tooling, settings| {
+        tooling.reread(settings);
+        if agent_program(settings, source) != Some(stored.as_str()) {
+            tooling.program_not_saved();
+        }
+    });
+}
+
 pub fn wire_tooling_page(window: &AppWindow) {
     codex_trust::wire(window);
     let page = window.global::<Tooling>();
@@ -110,6 +135,7 @@ pub fn wire_tooling_page(window: &AppWindow) {
             tooling_press(&press);
         }
     });
+    page.on_program_chosen(program_chosen);
     page.on_start_setup(|| with_tooling(|tooling, _| tooling.start_setup()));
     page.on_choose(|index| {
         with_tooling(|tooling, _| tooling.choose(usize::try_from(index).unwrap_or(usize::MAX)));
@@ -154,6 +180,11 @@ pub fn fill_tooling(app: &mut App) {
                 .get(position)
                 .map_or("", |source| app.tooling.installation_hint(*source))
                 .into(),
+            choice: AgentSource::ALL
+                .get(position)
+                .map_or_else(ProgramChoice::default, |source| {
+                    program_choice(&app.tooling, *source)
+                }),
             rows: std::rc::Rc::new(slint::VecModel::from(
                 section
                     .rows
@@ -217,6 +248,24 @@ pub fn fill_tooling(app: &mut App) {
     page.set_finish_text(guide.finish.into());
     page.set_continue_text(setup_guide::CONTINUE.into());
     page.set_can_continue(guide.can_continue);
+}
+
+/// The list a person chooses the agent's program from, empty when there is nothing to choose.
+fn program_choice(tooling: &tooling::Tooling, source: AgentSource) -> ProgramChoice {
+    let Some(programs) = tooling.programs(source) else {
+        return ProgramChoice::default();
+    };
+    let options = programs.options();
+    let selected = options
+        .iter()
+        .position(|option| programs.selected() == Some(option.stored.as_str()));
+    ProgramChoice {
+        title: CHOICE_TITLE.into(),
+        options: strings(options.iter().map(|option| option.title.as_str())),
+        selected: selected.and_then(|at| i32::try_from(at).ok()).unwrap_or(-1),
+        hint: choice_hint(source).into(),
+        note: programs.note().unwrap_or_default().into(),
+    }
 }
 
 pub fn tooling_row(row: &agent_watch_core::tooling_page::Row, index: &mut i32) -> ToolingRow {

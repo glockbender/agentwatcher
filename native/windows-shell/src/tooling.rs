@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use agent_watch_core::agent_folders::{AgentFolders, Folder, folder_label};
 use agent_watch_core::agent_install::{InstallationState, SetupStep, hooks};
+use agent_watch_core::agent_program::AgentPrograms;
 use agent_watch_core::agents_heard::{AgentsHeard, HeardFolder};
 use agent_watch_core::codex_trust::{Purpose, TRUST_TITLE, TrustOffer};
 use agent_watch_core::listed_folders::{
@@ -31,7 +32,9 @@ use agent_watch_core::tooling_page::{
 use agent_watch_core::tooling_text::{
     agent_installation_text, complaint, hooks_installed_message, setup_connection_text,
 };
-use agent_watch_core::widget_settings::{SettingWrite, extra_agent_folders, set_extra_folders};
+use agent_watch_core::widget_settings::{
+    SettingWrite, agent_program, extra_agent_folders, set_extra_folders,
+};
 use agent_watch_core::{AgentSource, HookIngressRequest, JsonValue, Moment};
 use agent_watch_sender::machine::canonical_path;
 use agent_watch_windows::agent_install::{InstallError, Installer};
@@ -51,7 +54,7 @@ pub struct Facts {
     pub reading: ToolingReading,
     folders: BTreeMap<AgentSource, Vec<FolderReading>>,
     hooks_paths: BTreeMap<AgentSource, String>,
-    pub programs: BTreeMap<AgentSource, Option<String>>,
+    programs: BTreeMap<AgentSource, AgentPrograms>,
 }
 
 /// The page as it is drawn: the overview's sections, or the guide's step.
@@ -253,7 +256,7 @@ impl Tooling {
         let has_program = facts
             .programs
             .get(&AgentSource::Codex)
-            .is_some_and(Option::is_some);
+            .is_some_and(|programs| programs.used.is_some());
         crate::codex_trust::offer(folder, Purpose::Reporting, has_program)
     }
 
@@ -357,11 +360,18 @@ impl Tooling {
 
     /// The heading hint of an agent's section: whether its program was found.
     pub fn installation_hint(&self, source: AgentSource) -> &'static str {
-        let path = self
-            .facts
-            .as_ref()
-            .and_then(|facts| facts.programs.get(&source).cloned().flatten());
-        agent_installation_text(path.as_deref(), IconHome::Tray)
+        let used = self.programs(source).and_then(|found| found.used.as_ref());
+        agent_installation_text(used.map(|program| program.path.as_str()), IconHome::Tray)
+    }
+
+    /// The agent's programs on this PC and the one the app starts, once the page has been read.
+    pub fn programs(&self, source: AgentSource) -> Option<&AgentPrograms> {
+        self.facts.as_ref()?.programs.get(&source)
+    }
+
+    /// The settings file did not take which program to start.
+    pub fn program_not_saved(&mut self) {
+        self.last_error = Some("Agent Watch could not save which program to start.".to_owned());
     }
 
     /// Every folder of each agent, the default one first: the profiles Git protection's hook goes
@@ -412,7 +422,11 @@ impl Tooling {
                 guide.choices = AgentSource::ALL
                     .into_iter()
                     .map(|source| {
-                        let path = facts.programs.get(&source).cloned().flatten();
+                        let used = facts
+                            .programs
+                            .get(&source)
+                            .and_then(|found| found.used.as_ref());
+                        let path = used.map(|program| program.path.clone());
                         Choice {
                             source,
                             installed: agent_installation_text(path.as_deref(), IconHome::Tray),
@@ -494,7 +508,7 @@ impl Tooling {
             readings.insert(source, list);
             programs.insert(
                 source,
-                agent_programs::find(source, &places).map(|path| agent_programs::shown(&path)),
+                agent_programs::choice(source, &places, agent_program(settings, source)),
             );
         }
         Facts {

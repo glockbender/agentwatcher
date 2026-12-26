@@ -181,6 +181,7 @@ fn the_real_codex_trusts_our_hooks_in_a_scratch_folder() {
     question.program = find(
         AgentSource::Codex,
         &Places::of_this_account(agent_watch_windows::home_folder(false)),
+        None,
     )
     .expect("a Codex on this machine");
     question.arguments = vec!["app-server".to_owned()];

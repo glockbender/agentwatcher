@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use agent_watch_core::session_reach::{self, FocusOutcome, TabFocusAttempt};
+use agent_watch_core::widget_settings::agent_program;
 use agent_watch_core::wire::{AgentSource, SessionClientKind};
 use agent_watch_core::{EventEnvelope, SessionSnapshot, supervisor_log};
 use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
@@ -146,7 +147,16 @@ fn attached(session: &SessionSnapshot, claude_folders: &[PathBuf]) -> Result<(),
         .and_then(background_sessions::program_of)
         .or_else(|| {
             let home = default_folder.parent().map(Path::to_owned);
-            find(AgentSource::Claude, &Places::of_this_account(home))
+            let chosen = APP.with(|app| {
+                let app = app.borrow();
+                agent_program(app.as_ref()?.settings.values(), AgentSource::Claude)
+                    .map(str::to_owned)
+            });
+            find(
+                AgentSource::Claude,
+                &Places::of_this_account(home),
+                chosen.as_deref(),
+            )
         })
         .ok_or("the claude program was not found")?;
     open_viewer(&program, &job, default_folder)

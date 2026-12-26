@@ -23,6 +23,7 @@ use agent_watch_core::git_rules::{
     Operation, PREVIEW_PAUSE, ProfileHook, RuleChange, default_editor_title, editor_level,
     editor_levels, saved_rule, typed_patterns,
 };
+use agent_watch_core::widget_settings::agent_program;
 use agent_watch_windows::agent_install::is_shared;
 use agent_watch_windows::bare_path::bare_path;
 use agent_watch_windows::git_hook::{
@@ -903,9 +904,11 @@ pub fn opened() {
     let profiles = crate::APP.with(|app| {
         let app = app.borrow();
         let app = app.as_ref()?;
+        let settings = app.settings.values();
+        let chosen = agent_program(settings, AgentSource::Codex);
         Some((
-            app.tooling.agent_profiles(app.settings.values()),
-            codex_trust::codex_program(app.tooling.home()).is_some(),
+            app.tooling.agent_profiles(settings),
+            codex_trust::codex_program(app.tooling.home(), chosen).is_some(),
         ))
     });
     if let Some((profiles, has_codex)) = profiles {

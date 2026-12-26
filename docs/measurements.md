@@ -19,6 +19,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Claude Code 2.1.358 | Программа из Claude Desktop отвечает так же, как поставленная отдельно, за 0,5 с. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | Claude Code 2.1.358 | Из 105 команд, которые шли в момент прерывания, 100 дождались нового хода раньше своего конца, а новый ход убирает счётчик и так; четыре кончились раньше, у одной в транскрипте нет ни конца, ни нового хода; версии от 2.1.281 до 2.1.358. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Claude Code 2.1.355 | - С настоящими агентами после переноса в репозиторий прошли три сценария: `permission-escaped`, `failed-command` и `codex-turn-interrupted`. | [paid-checks.md, «Что проверено и что нет»](paid-checks.md#что-проверено-и-что-нет) |
 | Claude Code 2.1.354 | На записи настоящей сессии `PreToolUse` второго вызова пришёл через 15 мс после `PermissionRequest` первого, и строка девять секунд говорила «работает» при открытом диалоге. | [0066-an-open-dialog-is-kept-while-the-record-says-so.md, «Почему прежнего правила не хватило»](adr/0066-an-open-dialog-is-kept-while-the-record-says-so.md#почему-прежнего-правила-не-хватило) |
@@ -295,6 +296,8 @@
 | Claude Code версия не записана | Прерванный ход не присылает ничего — замерено с контролем: та же сессия за обычные ходы прислала `Stop` дважды, а за прерванный не прислала ни `Stop`, ни `StopFailure`. | [transcript-reader.md, «Концы работы, которых нет в хуках»](transcript-reader.md#концы-работы-которых-нет-в-хуках) |
 | Claude Code версия не записана | Размер окна выбран по замеру: на восьми свежих транскриптах последняя запись заголовка отстояла от конца на 0,5–30 КБ, и одного крупного результата инструмента хватило бы, чтобы вытеснить её из окна вчетверо меньше — тогда у сессии молча… | [transcript-reader.md, «Ограничения чтения и передачи»](transcript-reader.md#ограничения-чтения-и-передачи) |
 | Claude Code версия не записана | Чтение не ограничено границами хода: замер показал, что вызов с чтением хвоста 85-мегабайтного транскрипта и вызов без чтения файла вовсе занимают одинаковые 0,77 с — это целиком запуск процесса. | [transcript-reader.md, «Ограничения чтения и передачи»](transcript-reader.md#ограничения-чтения-и-передачи) |
+| Claude.app 20.3155.1.0 | Настольная у Claude лежит в `%LOCALAPPDATA%\Claude-Data\<семейство пакета>\claude-code\<версия>\<хеш>`, и берётся только та, рядом с которой есть файл `.verified`: по имени он значит, что программа скачана целиком. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
+| Claude.app 20.3155.1.0 | Measured on Claude.app 20.3155.1.0. | `native/windows-app/src/agent_programs.rs` |
 | Claude.app 19.39161.7.0 | Measured on Claude.app 19.39161.7.0, Windows 10.0.22621. | `native/core/src/process/agent_rules.rs` |
 | Claude.app 19.28495.1 | Проверено по ссылке живого чата, `hostSessionId` из записи Claude Code о его процессе. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Claude.app 18.35363.2 | Claude Code передаёт потомкам `CLAUDE_CODE_SESSION_ID`, Codex — `CODEX_THREAD_ID`. | [0040-windows-reads-no-other-processs-environment-for-now.md, «Что нужно было решить»](adr/0040-windows-reads-no-other-processs-environment-for-now.md#что-нужно-было-решить) |
@@ -327,6 +330,7 @@
 | --- | --- | --- |
 | Codex Desktop 26.1218.6710.0 | - Процессы самого приложения Windows открывает с `PROCESS_VM_READ`: они идут от учётной записи человека. | [0040-windows-reads-no-other-processs-environment-for-now.md, «Подтверждено после 0.8.0»](adr/0040-windows-reads-no-other-processs-environment-for-now.md#подтверждено-после-080) |
 | Codex Desktop 26.1218.6710.0 | Всё приложение без идущих команд держит около 1,5 ГБ выделенной памяти, из них на хост с его помощниками приходится около 190 МБ. | [0040-windows-reads-no-other-processs-environment-for-now.md, «Подтверждено после 0.8.0»](adr/0040-windows-reads-no-other-processs-environment-for-now.md#подтверждено-после-080) |
+| Codex Desktop 26.1218.6710.0 | Measured on Codex Desktop 26.1218.6710.0. | `native/windows-app/src/agent_programs.rs` |
 | Codex Desktop 26.1218.5643.0 | - **Codex Desktop по папке приложения — да, по папке пакета над `codex`.** Над хуком стоит общий хост всех тредов, `codex.exe app-server` из `%LOCALAPPDATA%\OpenAI\Codex\bin\<хеш>\`, над ним — служебный `ChatGPT.exe` из папки пакета… | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | Codex Desktop 26.1218.5643.0 | По ссылке на убранный в архив тред Codex показывает этот тред и предлагает его разархивировать. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Codex Desktop 26.1218.5643.0 | Транскрипт — тот, что уже нашёл читатель, или найденный в момент щелчка по именам файлов, в `sessions` и в `archived_sessions`: тред, убранный в архив, уносит файл туда. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
@@ -1018,6 +1022,7 @@
 | 10.0.22621 | 173 из 173 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | «Сохранить» так закрывается, ничего не записав, — путь в нём набирается с клавиатуры, как рукой; | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | Без этого свойства Slint 1.19.1 отдаёт пункту только `Invoke`, и выбранную страницу диктор не слышит. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
+| 10.0.22621 | Настольная у Claude лежит в `%LOCALAPPDATA%\Claude-Data\<семейство пакета>\claude-code\<версия>\<хеш>`, и берётся только та, рядом с которой есть файл `.verified`: по имени он значит, что программа скачана целиком. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Не меню Windows: родное меню Slint показывает галочки, но UI Automation не находит в нём ни одного пункта, и диктор не смог бы снять вид. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Прокрутка страницы не видна UI Automation: у `ScrollView` Slint 1.19.1 нет `Scroll`, а элемент вне вида не попадает в дерево. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Здесь конфликт с чужим приложением бывает: пока сочетание держит другой процесс, регистрация получает отказ `ERROR_HOTKEY_ALREADY_REGISTERED`, а после его выхода проходит. | [settings.md, «Сочетание клавиш»](settings.md#сочетание-клавиш) |
@@ -1030,7 +1035,7 @@
 | 10.0.22621 | - что нажатие строки диктором — тот же щелчок; передний план при этом у виджета: клиент UI Automation сначала ставит фокус, а щелчок мышью его не берёт; | [widget-windows-check.md](widget-windows-check.md) |
 | 10.0.22621 | А мышь машины попадает внутрь: в пяти наведениях из шестидесяти указатель стоял на 11 пикселей правее и ниже того места, куда его поставила проверка, и три прогона подряд потеряли по два случая с мышью. | [widget-windows-check.md](widget-windows-check.md) |
 | 10.0.22621 | Первым он завершает сам `WindowsSandbox.exe`: тот поднимает окно песочницы заново, когда окно умирает, и окно, убитое раньше него, возвращалось одно, с сообщением «песочница закрыта». | [widget-windows-check.md](widget-windows-check.md) |
-| 10.0.22621 | Прошли 15 из 15. | [widget-windows-check.md](widget-windows-check.md) |
+| 10.0.22621 | Прошли 20 из 20. | [widget-windows-check.md](widget-windows-check.md) |
 | 10.0.22621 | Прошли все проверки: 130 из 130 на машине до окна настроек и 189 из 189 в песочнице. | [widget-windows-check.md](widget-windows-check.md) |
 | 10.0.22621 | С настоящим Claude Code в пробном `CLAUDE_CONFIG_DIR` прошли шесть запусков. | [widget-windows-check.md](widget-windows-check.md) |
 | 10.0.22621 | С настоящим Codex в пробном `CODEX_HOME` строка прошла весь путь: появилась с сессией, получила имя треда, стала оранжевой с вопросом о разрешении, после ответа и конца хода — «готово» со счётчиком контекста. | [widget-windows-check.md](widget-windows-check.md) |
@@ -1049,6 +1054,7 @@
 | 10.0.22621 | Один щелчок колёсика прокрутил 60 логических пикселей, две с лишним строки: winit делит сообщение колёсика на `WHEEL_DELTA`, а Slint считает строку колёсика за 60 пикселей, так что настройка Windows «строк за щелчок» сюда не доходит. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Окно идёт за указателем по его месту на экране (`GetCursorPos`), а не по сумме шагов: сумма теряла шаг примерно в половине прогонов проверки. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Поля `status` и `statusUpdatedAt` на Windows в ней есть; настоящий ответ на диалог на Windows не замерен, проверка подставляет запись сама. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
+| 10.0.22621 | Программа из Claude Desktop отвечает так же, как поставленная отдельно, за 0,5 с. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Размер для расчёта — выбранный рукой, а без него ширина 380 и высота одной строки: до первого показа размера у окна нет, 0 на 0. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Размер окна маяка заперт: winit делает окна изменяемыми, и Windows держала маяк шириной 136 пикселей, 64 из них за экраном, а Slint рисовал только 44 — щелчок по середине рамки маяка не доходил, пока размер не запросили заново. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Стиль и размер маяк получает через 25–50 мс после первого показа, на повторе, о котором просит сам, а не на следующем тике. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |

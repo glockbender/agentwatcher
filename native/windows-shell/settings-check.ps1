@@ -224,7 +224,13 @@ function Switch-Over($name) {
     Start-Sleep -Milliseconds 600
 }
 function Press($name) {
-    $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    # A window drawn anew during the walk through its elements hides one that is there: a button
+    # not found is looked for again before it counts as missing.
+    for ($look = 1; $look -le 4; $look++) {
+        $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+        if ($element) { break }
+        Start-Sleep -Milliseconds 400
+    }
     # A button out of view or not drawn fails the case that wanted it, not the run.
     if ($null -eq $element) { $script:notes += "no button '$name' in view"; return }
     $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -1922,10 +1928,82 @@ try {
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-end.png'))
     Show-Element 'Step-by-step setup' ([System.Windows.Automation.ControlType]::Text) 10 | Out-Null
     Press 'Remove'
-    $left = if (Test-Path $codexHooks) { Get-Content -Raw $codexHooks } else { '' }
+    $left = if (Test-Path $codexHooks) { [IO.File]::ReadAllText($codexHooks) } else { '' }
     Test-That "Remove takes Agent Watch's entries out of Codex's file again" (
         -not $left.Contains((Split-Path $Sender -Leaf)) -and
         (Find-Element 'Install' ([System.Windows.Automation.ControlType]::Button)))
+
+    # Codex trusts a hook by its place in the file: with somebody else's group after ours in every
+    # event, Remove and Install put ours back where it was. Claude's own Install stands above.
+    function Press-Codex($name) {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($settings)
+        $buttons = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::NameProperty, $name))) |
+            Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } |
+            Sort-Object { $_.Current.BoundingRectangle.Y })
+        if ($buttons.Count -eq 0) { $script:notes += "no button '$name' in view"; return }
+        $buttons[-1].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 800
+    }
+    # For each event, which program's entry each of its groups holds.
+    function Get-HookPlaces {
+        $hooks = (Get-Content -Raw $codexHooks | ConvertFrom-Json).hooks
+        ($hooks.PSObject.Properties | Sort-Object Name | ForEach-Object {
+            $places = foreach ($group in $_.Value) {
+                $text = ConvertTo-Json $group -Depth 10
+                if ($text.Contains((Split-Path $Sender -Leaf))) { 'ours' } elseif ($text.Contains('somebody-else')) { 'theirs' } else { 'empty' }
+            }
+            "$($_.Name)=$($places -join '+')"
+        }) -join ' '
+    }
+    Press-Codex 'Install'
+    # The sandbox's account has a Russian name, which Get-Content would misread.
+    $document = [IO.File]::ReadAllText($codexHooks) | ConvertFrom-Json
+    foreach ($event in $document.hooks.PSObject.Properties) {
+        $event.Value = @($event.Value) + ('{"hooks":[{"type":"command","command":"somebody-else"}]}' | ConvertFrom-Json)
+    }
+    [IO.File]::WriteAllText($codexHooks, (ConvertTo-Json $document -Depth 20), (New-Object System.Text.UTF8Encoding $false))
+    $before = Get-HookPlaces
+    Press-Codex 'Remove'
+    $between = Get-HookPlaces
+    Press-Codex 'Install'
+    $after = Get-HookPlaces
+    Test-That "Install after Remove puts Codex's hooks back in their places before somebody else's: $before; $between; $after" (
+        $before.Contains('ours+theirs') -and $between.Contains('empty+theirs') -and -not $between.Contains('ours') -and $after -eq $before)
+
+    # Which of an agent's programs is started: a list only when there is more than one.
+    $listName = 'Program to start'
+    $firstCodex = Join-Path $standInFolder 'codex.cmd'
+    $otherCodex = Join-Path $support '.local\bin\codex.cmd'
+    $combo = [System.Windows.Automation.ControlType]::ComboBox
+    $offered = Show-Element $listName $combo -5
+    Test-That 'with one Codex on the machine there is no list of programs' ($null -eq $offered)
+    New-Item -ItemType Directory -Force (Split-Path $otherCodex -Parent) | Out-Null
+    Copy-Item $firstCodex $otherCodex
+    Open-Page 'General'
+    Open-Page 'Tooling'
+    $offered = Show-Element $listName $combo -5
+    Test-That "with a second one the list stands in Codex's section, on the first of the search path: $(if ($offered) { Get-Choice $listName })" (
+        $offered -and (Get-Choice $listName) -eq $firstCodex -and (Get-Text 'Agent Watch starts it for Trust in Codex'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-programs.png'))
+    Choose $listName $otherCodex
+    Test-That "a choice is written and shown: $((Read-Settings).codexProgram)" (
+        (Read-Settings).codexProgram -eq $otherCodex -and (Get-Choice $listName) -eq $otherCodex)
+    Remove-Item $otherCodex
+    Open-Page 'General'
+    Open-Page 'Tooling'
+    Show-Element $listName $combo -5 | Out-Null
+    Test-That "a chosen program that is gone is named, and what is started instead: $(Get-Choice $listName)" (
+        (Get-Choice $listName).StartsWith($otherCodex) -and (Get-Choice $listName).EndsWith('not available') -and
+        (Get-Text "The chosen program is not available now. Agent Watch uses $firstCodex") -and
+        (Read-Settings).codexProgram -eq $otherCodex)
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-program-gone.png'))
+    Choose $listName $firstCodex
+    Test-That "the program that is there can be chosen in its place, and the list goes: $((Read-Settings).codexProgram)" (
+        (Read-Settings).codexProgram -eq $firstCodex -and $null -eq (Find-Element $listName $combo))
+    Press-Codex 'Remove'
+    [IO.File]::WriteAllText($codexHooks, $left, (New-Object System.Text.UTF8Encoding $false))
 
     # Git Protection: the switch, the hook in each agent profile, and a rule of the operation shown.
     $ellipsis = [char]0x2026
@@ -2039,6 +2117,8 @@ try {
     Test-That "an open editor and what was typed in it wait on the settings: '$typed'" ($typed -eq 'release/* hotfix/*')
     Press 'Add Rule'
     $rules = Read-Rules
+    # The way back from the other tab shows the page from its top.
+    Show-Element "Edit$ellipsis release/* hotfix/*" ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
     Test-That 'a typed pattern becomes a deletion rule, named by its patterns, at the level the editor offered' (
         $rules.global.delete.Count -eq 1 -and $rules.global.delete[0].name -eq 'release/* hotfix/*' -and
         $rules.global.delete[0].level -eq 'click' -and (Get-Text 'release/* hotfix/*'))

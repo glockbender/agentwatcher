@@ -143,6 +143,7 @@ fn the_installed_claude_code_answers_in_an_empty_home() {
     let program = find(
         AgentSource::Claude,
         &Places::of_this_account(std::env::var_os("USERPROFILE").map(PathBuf::from)),
+        None,
     )
     .expect("Claude Code installed");
     let home = std::env::temp_dir().join(format!("aw-probe-home-{}", std::process::id()));
