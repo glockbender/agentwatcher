@@ -106,7 +106,24 @@ final class SettingsRenderProbe: XCTestCase {
                     },
                     senderPath: "/Users/someone/Library/Application Support/AgentWatch/AgentWatchSend",
                     senderIsTiedToThisBuild: true,
-                    agentPaths: [.claude: "/Users/someone/.local/bin/claude"],
+                    programs: [
+                        .claude: ToolingCore.programChoice(
+                            for: .claude,
+                            found: .init(
+                                desktop: [
+                                    .init(path: "/app/claude", key: "/app/claude", version: "2.1.354", modified: nil)
+                                ],
+                                others: [
+                                    .init(path: "/opt/homebrew/bin/claude", key: "/opt/homebrew/bin/claude")
+                                ]),
+                            chosen: nil),
+                        .codex: ToolingCore.programChoice(
+                            for: .codex,
+                            found: .init(
+                                desktop: [.init(path: "/app/codex", key: "/app/codex", version: nil, modified: nil)],
+                                others: []),
+                            chosen: .init(path: "/opt/homebrew/bin/codex", key: "/opt/homebrew/bin/codex")),
+                    ].compactMapValues { $0 },
                     folders: [
                         .codex: [
                             ToolingFolderReading(

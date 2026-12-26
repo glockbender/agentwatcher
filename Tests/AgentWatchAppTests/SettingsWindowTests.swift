@@ -24,12 +24,14 @@ final class SettingsWindowTests: XCTestCase {
         let settings = WidgetSettingsStore(preferences: preferences)
         let host = FakeAppHost()
         addTeardownBlock { _ = host }
-        let controller = SettingsWindowController(
-            themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
-            rowLayouts: RowLayoutStore(preferences: preferences),
-            shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil)
+        let controller = MainWindowController(
+            settings: SettingsModel(
+                themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
+                rowLayouts: RowLayoutStore(preferences: preferences),
+                shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil),
+            waitingChats: WaitingChatsModel(focus: { _ in .nothingRaised }, resetBeacon: { _ in }))
         controller.buildPages()
-        controller.model.go(.theme)
+        controller.settings.go(.theme)
         XCTAssertTrue(controller.hasPages)
 
         controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
@@ -38,7 +40,7 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertFalse(controller.hasPages)
         controller.buildPages()
         XCTAssertTrue(controller.hasPages)
-        XCTAssertEqual(controller.model.page, .theme)
+        XCTAssertEqual(controller.settings.page, .theme)
     }
 
     /// Without it, opened once on the desktop, the window takes the person off a full screen.
@@ -47,10 +49,12 @@ final class SettingsWindowTests: XCTestCase {
         let settings = WidgetSettingsStore(preferences: preferences)
         let host = FakeAppHost()
         addTeardownBlock { _ = host }
-        let controller = SettingsWindowController(
-            themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
-            rowLayouts: RowLayoutStore(preferences: preferences),
-            shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil)
+        let controller = MainWindowController(
+            settings: SettingsModel(
+                themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
+                rowLayouts: RowLayoutStore(preferences: preferences),
+                shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil),
+            waitingChats: WaitingChatsModel(focus: { _ in .nothingRaised }, resetBeacon: { _ in }))
         XCTAssertEqual(controller.window?.collectionBehavior.contains(.moveToActiveSpace), true)
     }
 
@@ -64,22 +68,24 @@ final class SettingsWindowTests: XCTestCase {
             hookState: { _ in .absent }, hooksPath: { _ in "" },
             senderPath: "", senderIsTiedToThisBuild: false)
         addTeardownBlock { _ = host }
-        let controller = SettingsWindowController(
-            themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
-            rowLayouts: RowLayoutStore(preferences: preferences),
-            shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil)
+        let controller = MainWindowController(
+            settings: SettingsModel(
+                themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
+                rowLayouts: RowLayoutStore(preferences: preferences),
+                shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil),
+            waitingChats: WaitingChatsModel(focus: { _ in .nothingRaised }, resetBeacon: { _ in }))
         controller.buildPages()
-        controller.model.go(.tooling)
-        controller.model.tooling.pageOpened()
-        controller.model.tooling.choose(.claude)
+        controller.settings.go(.tooling)
+        controller.settings.tooling.pageOpened()
+        controller.settings.tooling.choose(.claude)
 
         controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         nextTurn()
         XCTAssertFalse(controller.hasPages)
         controller.buildPages()
 
-        XCTAssertEqual(controller.model.tooling.journey?.step, .connect)
-        XCTAssertEqual(controller.model.tooling.journey?.source, .claude)
+        XCTAssertEqual(controller.settings.tooling.journey?.step, .connect)
+        XCTAssertEqual(controller.settings.tooling.journey?.source, .claude)
     }
 
     /// The button may go with its page before anything tells it to stop; the combination it

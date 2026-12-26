@@ -356,6 +356,16 @@ change the applicable rule and retry.
 **Checked on:** not recorded. Tests with local repositories cover the hook and `AgentWatchGit
 push`; a live Claude Code or Codex session has not been tried yet.
 
+## Agent Watch keeps running after Quit in the Dock
+
+**Why:** the Dock icon is there only while a window of Agent Watch is open, so **Quit** in its menu
+closes the window. The widget, the beacon and the menu bar icon stay, and your agents are still
+watched.
+
+**What to do:** choose **Quit Agent Watch Completely** in the menu of the menu bar icon.
+
+**Checked on:** macOS 26.6.2.
+
 ## The widget hides or shows when I type AltGr+W on Windows
 
 **Why:** Windows reports AltGr as Ctrl and Alt held together, so on a layout with AltGr (French,

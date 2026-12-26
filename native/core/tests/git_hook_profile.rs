@@ -6,17 +6,22 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use agent_watch_core::agent_install::{adding_our_hooks, configuration_file, removing_our_hooks};
+use agent_watch_core::agent_install::{
+    HookCommandForm, adding_our_hooks, adding_our_hooks_written_as, configuration_file,
+    removing_our_hooks,
+};
 use agent_watch_core::git_hook_macos::{hook_command, is_our_command};
 use agent_watch_core::git_hook_profile::{
-    GIT_HOOK_TIMEOUT_SECONDS, GitHookAction, GitHookEdit, GitHookRefusal, GitHookState,
-    edit_git_hook, owned_group, profile_bytes, profile_file_name,
+    GIT_HOOK_TIMEOUT_SECONDS, GitHookAction, GitHookCommand, GitHookEdit, GitHookRefusal,
+    GitHookState, edit_git_hook, edit_git_hook_written_as, owned_group, owned_group_written_as,
+    profile_bytes, profile_file_name,
 };
 use agent_watch_core::{AgentSource, JsonValue};
 use serde_json::{Value, json};
 
 const SOURCES: [AgentSource; 2] = [AgentSource::Claude, AgentSource::Codex];
 const HOOK: &str = "'/Applications/Agent Watch.app/hook' --guard";
+const EXECUTOR: &str = r"C:\Program Files\Agent Watch\agent-watch-git.exe";
 const MOVED: &str = "'/Users/me/Moved Agent Watch.app/hook' --guard";
 
 fn ours(command: &str) -> bool {
@@ -134,13 +139,122 @@ fn monitoring_can_be_removed_and_reinstalled_without_moving_git_trust() {
     assert_eq!(pre_tool_use(&profile)[1], original);
     let profile = install_monitoring(&profile);
     assert_eq!(pre_tool_use(&profile)[1], original);
-    let later = pre_tool_use(&profile)[2].clone();
-    let (profile, _) = written(edit(
+    assert_eq!(pre_tool_use(&profile)[0], pre_tool_use(&monitored)[0]);
+    assert_eq!(pre_tool_use(&profile).len(), 2);
+}
+
+/// The other way round: Git protection removed and installed again before a later hook.
+#[test]
+fn git_protection_installed_again_returns_to_the_place_it_left() {
+    let theirs = json!({"hooks": [{"type": "command", "command": "theirs"}]});
+    let (mut profile, _) = written(edit(None, GitHookAction::Install, AgentSource::Codex));
+    profile["hooks"]["PreToolUse"]
+        .as_array_mut()
+        .unwrap()
+        .push(theirs.clone());
+    let (removed, _) = written(edit(
         Some(&profile),
         GitHookAction::Remove,
         AgentSource::Codex,
     ));
-    assert_eq!(pre_tool_use(&profile)[2], later);
+    assert_eq!(pre_tool_use(&removed)[1], theirs);
+    let (again, state) = written(edit(
+        Some(&removed),
+        GitHookAction::Install,
+        AgentSource::Codex,
+    ));
+    assert_eq!(state, GitHookState::Registered);
+    assert_eq!(again, profile);
+}
+
+/// Claude trusts its settings whole: an empty group there is somebody else's and stays.
+#[test]
+fn git_protection_fills_no_empty_group_of_claude() {
+    let profile = json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}});
+    let (installed, _) = written(edit(
+        Some(&profile),
+        GitHookAction::Install,
+        AgentSource::Claude,
+    ));
+    assert_eq!(pre_tool_use(&installed).len(), 2);
+    assert_eq!(pre_tool_use(&installed)[0], pre_tool_use(&profile)[0]);
+}
+
+/// Both of our hooks before somebody else's, in both orders and in every form a system writes:
+/// each removed and installed again comes back to its own place, not to the other's.
+#[test]
+fn both_hooks_of_codex_return_each_to_its_own_place() {
+    let to_value = |document: &JsonValue| serde_json::to_value(document).unwrap();
+    let to_json = |document: &Value| serde_json::from_value::<JsonValue>(document.clone()).unwrap();
+    let systems = [
+        (GitHookCommand::Shell(HOOK), HookCommandForm::PosixShell),
+        (
+            GitHookCommand::WindowsExecutor(EXECUTOR),
+            HookCommandForm::PowerShellCall,
+        ),
+        (
+            GitHookCommand::WindowsExecutor(EXECUTOR),
+            HookCommandForm::ProgramAndArguments,
+        ),
+    ];
+    for (command, form) in systems {
+        let owned = owned_group_written_as(AgentSource::Codex, command);
+        let is_ours = |text: &str| {
+            [
+                &owned["hooks"][0]["command"],
+                &owned["hooks"][0]["commandWindows"],
+            ]
+            .iter()
+            .any(|own| own.as_str() == Some(text))
+        };
+        let git = |document: &Value, action| {
+            let bytes = bytes(document);
+            let edit = edit_git_hook_written_as(
+                Some(&bytes),
+                action,
+                AgentSource::Codex,
+                command,
+                is_ours,
+            );
+            written(edit).0
+        };
+        let sessions = |document: &Value| {
+            to_value(&adding_our_hooks_written_as(
+                &to_json(document),
+                AgentSource::Codex,
+                "/A/agent-watch-send",
+                &["PreToolUse"],
+                form,
+            ))
+        };
+        let without_sessions = |document: &Value| {
+            to_value(&removing_our_hooks(&to_json(document), AgentSource::Codex))
+        };
+        for git_is_first in [true, false] {
+            let mut installed = if git_is_first {
+                sessions(&git(&json!({}), GitHookAction::Install))
+            } else {
+                git(&sessions(&json!({})), GitHookAction::Install)
+            };
+            installed["hooks"]["PreToolUse"]
+                .as_array_mut()
+                .unwrap()
+                .push(foreign("theirs"));
+            assert_eq!(sessions(&without_sessions(&installed)), installed);
+            let without_git = git(&installed, GitHookAction::Remove);
+            assert_eq!(git(&without_git, GitHookAction::Install), installed);
+            let without_both = git(&without_sessions(&installed), GitHookAction::Remove);
+            assert_eq!(pre_tool_use(&without_both).len(), 3);
+            assert_eq!(
+                git(&sessions(&without_both), GitHookAction::Install),
+                installed
+            );
+            assert_eq!(
+                sessions(&git(&without_both, GitHookAction::Install)),
+                installed
+            );
+        }
+    }
 }
 
 #[test]

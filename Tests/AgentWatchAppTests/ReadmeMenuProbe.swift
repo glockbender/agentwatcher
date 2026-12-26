@@ -81,10 +81,17 @@ final class ReadmeMenuProbe: XCTestCase {
             throw XCTSkip("Set MENU_RENDER_DIR to take the README's picture of Projects & Recent")
         }
         startApp()
-        let browser = ProjectBrowserWindow(
-            waitingChats: WaitingChatsModel(focus: { _ in .nothingRaised }, resetBeacon: { _ in }), settings: {},
-            refresh: {})
-        let model = browser.model
+        let preferences = try isolatedPreferences()
+        let settings = WidgetSettingsStore(preferences: preferences)
+        let host = FakeAppHost()
+        let browser = MainWindowController(
+            settings: SettingsModel(
+                themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
+                rowLayouts: RowLayoutStore(preferences: preferences),
+                shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil),
+            waitingChats: WaitingChatsModel(focus: { _ in .nothingRaised }, resetBeacon: { _ in }))
+        browser.buildPages()
+        let model = browser.projects
         defer { model.stop() }
         let chats = ReadmeShowcase.desktopChats()
         let folders = Dictionary(uniqueKeysWithValues: chats.map { ($0.session.id, $0.copy) })

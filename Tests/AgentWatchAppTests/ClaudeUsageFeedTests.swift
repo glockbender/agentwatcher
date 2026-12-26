@@ -21,7 +21,8 @@ final class ClaudeUsageFeedTests: XCTestCase {
         let modified = Box(start)
         let contents = Self.snapshotFile(fetchedAt: start)
         let feed = ClaudeUsageFeed(
-            configFile: file, ask: { nil }, now: { self.start.addingTimeInterval(60) },
+            configFile: file, find: { _ in Self.program }, ask: { _ in nil },
+            now: { self.start.addingTimeInterval(60) },
             modificationDate: { _ in modified.value },
             readFile: { _ in
                 reads.increment()
@@ -49,7 +50,7 @@ final class ClaudeUsageFeedTests: XCTestCase {
         let whole = Self.snapshotFile(fetchedAt: start)
         let contents = Box(Data(whole.dropLast(20)))
         let feed = ClaudeUsageFeed(
-            configFile: file, ask: { nil }, now: { start.addingTimeInterval(60) },
+            configFile: file, find: { _ in Self.program }, ask: { _ in nil }, now: { start.addingTimeInterval(60) },
             modificationDate: { _ in start }, readFile: { _ in contents.value })
         var delivered: [AgentUsageLimits] = []
 
@@ -130,6 +131,82 @@ final class ClaudeUsageFeedTests: XCTestCase {
         XCTAssertEqual(asks.value, 0)
     }
 
+    /// One program refused for good; the refusal says nothing of the next one, whether a person
+    /// chose it or an update brought it. The interval holds all the same.
+    func testAnotherProgramIsAskedInItsTurnThoughTheFirstRefused() async {
+        let clock = Box(start)
+        let chosen = Box<String?>(nil)
+        let updated = Box(start)
+        let asked = Box<[ClaudeUsageFeed.Program]>([])
+        let feed = ClaudeUsageFeed(
+            configFile: file, chosenProgram: { chosen.value },
+            find: { .init(path: $0 ?? "first", written: updated.value) },
+            ask: {
+                asked.value.append($0)
+                return .endsAsking
+            },
+            now: { clock.value }, modificationDate: { _ in nil }, readFile: { _ in nil })
+        func sweep(after interval: TimeInterval) async {
+            clock.value = clock.value.addingTimeInterval(interval)
+            feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+            await settle(feed)
+        }
+        await sweep(after: 0)
+        await sweep(after: Self.interval)
+        XCTAssertEqual(asked.value.map(\.path), ["first"])
+
+        chosen.value = "/opt/homebrew/bin/claude"
+        await sweep(after: 0)
+        XCTAssertEqual(asked.value.map(\.path), ["first", "/opt/homebrew/bin/claude"])
+
+        updated.value = start.addingTimeInterval(1)
+        await sweep(after: 60)
+        XCTAssertEqual(asked.value.count, 2, "the interval still holds")
+        await sweep(after: Self.interval)
+        XCTAssertEqual(asked.value.map(\.path), ["first", "/opt/homebrew/bin/claude", "/opt/homebrew/bin/claude"])
+    }
+
+    /// The person chose another program while the first was still being asked.
+    func testARefusalThatComesLateIsStillTheFirstPrograms() async {
+        let clock = Box(start)
+        let chosen = Box<String?>("first")
+        let asked = Box<[String]>([])
+        let answer = DispatchSemaphore(value: 0)
+        let feed = ClaudeUsageFeed(
+            configFile: file, chosenProgram: { chosen.value }, find: { $0.map { .init(path: $0) } },
+            ask: {
+                asked.value.append($0.path)
+                answer.wait()
+                return .endsAsking
+            },
+            now: { clock.value }, modificationDate: { _ in nil }, readFile: { _ in nil })
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+        while asked.value.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        chosen.value = "second"
+        answer.signal()
+        await settle(feed)
+
+        answer.signal()
+        clock.value = start.addingTimeInterval(Self.interval)
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+        await settle(feed)
+        XCTAssertEqual(asked.value, ["first", "second"])
+    }
+
+    /// Nothing to start is no answer, and the next look comes on time.
+    func testWithoutAProgramNothingIsAsked() async {
+        let asks = Counter()
+        let feed = ClaudeUsageFeed(
+            configFile: file, find: { _ in nil },
+            ask: { _ in
+                asks.increment()
+                return nil
+            }, modificationDate: { _ in nil }, readFile: { _ in nil })
+        feed.tick(knownLimitsObservedAt: { nil }, claudeIsWorking: true) { _ in }
+        await settle(feed)
+        XCTAssertEqual(asks.value, 0)
+    }
+
     /// Right after a launch the app knows of no limits until the first read lands; a snapshot
     /// two minutes old must stop the run that the empty state would otherwise start.
     func testAFreshSnapshotReadOnTheFirstSweepPreventsARun() async {
@@ -138,7 +215,8 @@ final class ClaudeUsageFeedTests: XCTestCase {
         let moment = start
         let feed = ClaudeUsageFeed(
             configFile: file,
-            ask: {
+            find: { _ in Self.program },
+            ask: { _ in
                 asks.increment()
                 return nil
             },
@@ -193,6 +271,8 @@ final class ClaudeUsageFeedTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private nonisolated static let program = ClaudeUsageFeed.Program(path: "claude")
+
     private func makeFeed(
         asks: Counter,
         reply: ClaudeUsageReply?,
@@ -200,7 +280,8 @@ final class ClaudeUsageFeedTests: XCTestCase {
     ) -> ClaudeUsageFeed {
         ClaudeUsageFeed(
             configFile: file,
-            ask: {
+            find: { _ in Self.program },
+            ask: { _ in
                 asks.increment()
                 return reply
             },

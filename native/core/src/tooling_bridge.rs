@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agent_install::{InstallationState, SetupJourney, SetupStep};
+use crate::agent_program::{self, AgentPrograms, DesktopProgram, ProgramPath};
 use crate::codex_trust::TrustOffer;
 use crate::codex_trust_bridge::offer_named;
 use crate::settings_pages::IconHome;
@@ -60,6 +61,15 @@ pub(crate) enum Rule {
     /// Where the agent's program was found, `null` when it was not.
     #[serde(rename = "agentInstallationText")]
     AgentInstallationText { path: Option<String> },
+    /// The agent's programs the shell found and may start, and the choice the settings hold.
+    /// Answered with the one started, `null` when there is none, and what a person chooses from.
+    #[serde(rename = "agentPrograms")]
+    AgentPrograms {
+        agent: String,
+        desktop: Vec<DesktopProgramForm>,
+        others: Vec<ProgramPathForm>,
+        chosen: Option<ProgramPathForm>,
+    },
     #[serde(rename = "setupConnectionText")]
     SetupConnectionText { state: Value },
     /// One move of the guide: where it stands (`null` when it is not open), the reading it stands
@@ -106,6 +116,31 @@ pub(crate) enum GuideAction {
     CanContinue,
     #[serde(rename = "continueToVerification")]
     ContinueToVerification,
+}
+
+/// A program and the key two paths to one program share.
+#[derive(Deserialize)]
+pub(crate) struct ProgramPathForm {
+    path: String,
+    key: String,
+}
+
+impl From<ProgramPathForm> for ProgramPath {
+    fn from(form: ProgramPathForm) -> Self {
+        Self {
+            path: form.path,
+            key: form.key,
+        }
+    }
+}
+
+/// `modified` is in seconds, for a program whose version is not known.
+#[derive(Deserialize)]
+pub(crate) struct DesktopProgramForm {
+    path: String,
+    key: String,
+    version: Option<String>,
+    modified: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -200,6 +235,27 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::AgentInstallationText { path } => {
             json!(agent_installation_text(path.as_deref(), IconHome::MenuBar))
         }
+        Rule::AgentPrograms {
+            agent,
+            desktop,
+            others,
+            chosen,
+        } => {
+            let source = AgentSource::named(&agent)?;
+            let desktop: Vec<DesktopProgram> = desktop
+                .into_iter()
+                .map(|form| DesktopProgram {
+                    path: form.path,
+                    key: form.key,
+                    version: form.version,
+                    modified: form.modified,
+                })
+                .collect();
+            let others: Vec<ProgramPath> = others.into_iter().map(Into::into).collect();
+            let chosen: Option<ProgramPath> = chosen.map(Into::into);
+            let programs = AgentPrograms::new(&desktop, &others, chosen.as_ref());
+            programs_form(source, &programs)
+        }
         Rule::SetupConnectionText { state } => json!(setup_connection_text(&state_of(&state)?)),
         Rule::Guide {
             journey,
@@ -207,6 +263,21 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             received_sources,
             action,
         } => guide(journey.as_ref(), &hook_states, &received_sources, action)?,
+    })
+}
+
+fn programs_form(source: AgentSource, programs: &AgentPrograms) -> Value {
+    json!({
+        "used": programs.used.as_ref().map(|program| &program.path),
+        "title": agent_program::CHOICE_TITLE,
+        "hint": agent_program::choice_hint(source),
+        "options": programs
+            .options()
+            .iter()
+            .map(|option| json!({ "title": option.title, "stored": option.stored }))
+            .collect::<Vec<_>>(),
+        "selected": programs.selected(),
+        "note": programs.note(),
     })
 }
 
@@ -393,5 +464,45 @@ fn press_form(press: &Press) -> Value {
         Press::TrustCodexHooks { folder } => {
             json!({ "kind": "trustCodexHooks", "folder": folder })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::engine_bridge::query;
+
+    #[test]
+    fn the_programs_of_an_agent_are_answered_with_the_one_started_and_the_choice() {
+        let ask = |agent: &str| {
+            query(
+                json!({ "op": "toolingRule", "rule": {
+                    "rule": "agentPrograms", "agent": agent,
+                    "desktop": [{ "path": "/app/claude", "key": "/app/claude",
+                        "version": "2.1.354", "modified": null }],
+                    "others": [{ "path": "/brew/claude", "key": "/cellar/claude" }],
+                    "chosen": { "path": "/brew/claude", "key": "/cellar/claude" },
+                } })
+                .to_string()
+                .as_bytes(),
+            )
+        };
+        let answer = serde_json::from_slice::<Value>(&ask("claude").unwrap()).unwrap();
+        assert_eq!(
+            answer["result"],
+            json!({
+                "used": "/brew/claude",
+                "title": "Program to start",
+                "hint": "Agent Watch starts it to ask for your plan's limits, without sending a prompt.",
+                "options": [
+                    { "title": "Desktop app \u{00b7} 2.1.354", "stored": "desktop" },
+                    { "title": "/brew/claude", "stored": "/brew/claude" },
+                ],
+                "selected": "/brew/claude",
+                "note": null,
+            })
+        );
+        assert!(ask("gemini").is_none());
     }
 }

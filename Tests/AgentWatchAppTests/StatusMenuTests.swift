@@ -25,7 +25,7 @@ final class StatusMenuTests: XCTestCase {
                 "Projects & Recent…",
                 "Settings…",
                 "---",
-                "Quit Agent Watch",
+                "Quit Agent Watch Completely",
             ]
         )
     }
@@ -164,7 +164,7 @@ final class StatusMenuTests: XCTestCase {
             ("Show Widget", "toggleWidget"),
             ("Projects & Recent…", "showProjects"),
             ("Settings…", "showWidgetSettings"),
-            ("Quit Agent Watch", "quit"),
+            ("Quit Agent Watch Completely", "quit"),
         ]
 
         for (title, call) in expected {
@@ -720,6 +720,9 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
     func toolingFacts() -> ToolingFacts { toolingReading }
     func pressTooling(_ press: ToolingPress) { calls.append("pressTooling") }
     func forgetToolingError() { calls.append("forgetToolingError") }
+    func chooseProgram(_ stored: String, for source: AgentSource) {
+        calls.append("chooseProgram \(source.rawValue) \(stored)")
+    }
     func toggleEventDebug() { calls.append("toggleEventDebug") }
     func checkForUpdates() { calls.append("checkForUpdates") }
     func resetWidgetPosition() { calls.append("resetWidgetPosition") }

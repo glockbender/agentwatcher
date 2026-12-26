@@ -401,10 +401,9 @@ impl Scene {
         let top = bar + 12;
         self.place_sessions(330, top, 806, 704 - top)?;
         self.show_widget(true)?;
-        if self.settings_window().is_err() {
-            self.ax("press", args!["showWidgetSettings"])?;
-            sleep(1.5);
-        }
+        // Also when the window is open: it may stand on its other tab.
+        self.ax("press", args!["showWidgetSettings"])?;
+        sleep(1.5);
         let (_, title) = self.settings_window()?;
         self.ax("move", args![title, 16, top, 760, 704 - top])?;
         let r = self.find("find", page)?;
@@ -419,7 +418,7 @@ impl Scene {
             self.driver(args!["glide", x, bar / 2, "click"])?;
             let opened = wait(
                 || {
-                    self.find("find", "Quit Agent Watch")
+                    self.find("find", "Quit Agent Watch Completely")
                         .is_ok_and(|r| r[1] < half)
                 },
                 30,

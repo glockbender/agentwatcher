@@ -19,8 +19,7 @@ public enum ClaudeUsageProbe {
     /// Blocks for as long as the run takes, so a caller on the main thread hands it off.
     ///
     /// - Parameters:
-    ///   - executable: the agent `AgentInstallationLookup` found, never one inside an
-    ///     application bundle: launching that one is what raises Gatekeeper on the screen.
+    ///   - executable: the agent `AgentInstallationLookup` found.
     ///   - home: the home Claude Code keeps `.claude.json` in. Passed as `HOME`, which is the
     ///     one variable it follows to find its own files.
     public static func ask(

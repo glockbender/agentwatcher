@@ -36,6 +36,8 @@ protocol SettingsHost: AnyObject {
     func toolingFacts() -> ToolingFacts
     func pressTooling(_ press: ToolingPress)
     func forgetToolingError()
+    /// `stored` is that of the option chosen (ADR-0074).
+    func chooseProgram(_ stored: String, for source: AgentSource)
     func toggleEventDebug()
     func checkForUpdates()
     func resetWidgetPosition()
@@ -55,6 +57,9 @@ final class SettingsModel: ObservableObject {
     let tooling: ToolingModel
     /// The question about Codex's trust, which two pages ask.
     let codexTrust: CodexTrust
+    private(set) lazy var workingCopies = WorktreeDiskModel { [weak self] in
+        await self?.worktreeSessionFolders()
+    }
     func worktreeSessionFolders() async -> WorktreeSessionReading? {
         await host?.worktreeSessionFolders()
     }
@@ -153,7 +158,8 @@ final class SettingsModel: ObservableObject {
         tooling = ToolingModel(
             facts: { [weak host] in host?.toolingFacts() ?? .unavailable },
             act: { [weak host] press in host?.pressTooling(press) },
-            forgetLastError: { [weak host] in host?.forgetToolingError() }
+            forgetLastError: { [weak host] in host?.forgetToolingError() },
+            chooseProgram: { [weak host] source, stored in host?.chooseProgram(stored, for: source) }
         )
         listedParts = RowPartList.listed(for: rowLayouts.layout)
     }
