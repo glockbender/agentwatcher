@@ -1,6 +1,5 @@
 use super::*;
 use regex::Regex;
-use std::io::Write;
 
 struct Suite {
     share: PathBuf,
@@ -12,14 +11,7 @@ struct Suite {
 
 impl Suite {
     fn pid(&self) -> Option<String> {
-        let target = self.copy.join("Contents/MacOS/AgentWatch");
-        output(&mut cmd("ps", &["-axo", "pid=,comm="]))
-            .ok()?
-            .lines()
-            .find_map(|line| {
-                let (pid, path) = line.trim().split_once(char::is_whitespace)?;
-                (path.trim() == target.to_str()?).then(|| pid.to_owned())
-            })
+        pid_of(&self.copy.join("Contents/MacOS/AgentWatch"))
     }
     fn quit(&self) -> R {
         if let Some(pid) = self.pid() {
@@ -319,24 +311,9 @@ impl Suite {
     }
 }
 
-fn regex(pattern: &str) -> R<Regex> {
-    Regex::new(&format!("(?i){pattern}")).map_err(|e| e.to_string())
-}
-fn wait(seconds: u64, mut predicate: impl FnMut() -> bool) -> R {
-    let end = Instant::now() + Duration::from_secs(seconds);
-    while Instant::now() < end {
-        if predicate() {
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(500));
-    }
-    Err(format!("Timed out after {seconds} seconds"))
-}
 pub(super) fn run(args: &[String]) -> R {
-    if output(&mut cmd("sysctl", &["-n", "kern.hv_vmm_present"]))? != "1" {
-        return Err("Run update-guest only inside the disposable macOS guest".into());
-    }
-    let share = PathBuf::from("/Volumes/My Shared Files/aw");
+    only_in_a_machine("update-guest")?;
+    let share = PathBuf::from(MOUNTED);
     if !share.join("old.zip").is_file() {
         return Err("Missing mounted update fixture".into());
     }
@@ -352,25 +329,15 @@ pub(super) fn run(args: &[String]) -> R {
         copy: PathBuf::from("/Applications/AgentWatch.app"),
         ax,
     };
-    let mut report = io(fs::File::create(out.join("result.txt")))?;
-    let mut failed = false;
-    let mut record = |case: &str, status: R| -> R {
-        if let Err(error) = status {
-            failed = true;
-            io(writeln!(report, "{case} FAILED — {error}"))?;
-        } else {
-            io(writeln!(report, "{case} passed"))?;
-        }
-        io(report.flush())
-    };
+    let mut report = Report::new(&out)?;
     let url = |name: &str| format!("http://127.0.0.1:8123/feed/{name}.xml");
     match args {
-        [command, v] if command == "published" => record("published", suite.published(v))?,
+        [command, v] if command == "published" => report.record("published", suite.published(v))?,
         [] => {
             super::server::start(suite.share.join("serve"))?;
             // First: a picture of the screen, which other cases take, makes macOS 26 ask about screen
             // recording, and that question keeps the focus.
-            record("held-offer", suite.held(&url("good")))?;
+            report.record("held-offer", suite.held(&url("good")))?;
             for (name, url) in [
                 ("feed-broken", url("broken")),
                 (
@@ -378,7 +345,7 @@ pub(super) fn run(args: &[String]) -> R {
                     "http://127.0.0.1:9/appcast.xml".to_owned(),
                 ),
             ] {
-                record(name, suite.quiet_failure(name, &url))?;
+                report.record(name, suite.quiet_failure(name, &url))?;
             }
             for (name, feed, timeout) in [
                 ("download-error", "error", 30),
@@ -386,16 +353,17 @@ pub(super) fn run(args: &[String]) -> R {
                 ("download-stalled", "stall", 120),
                 ("bad-signature", "badsig", 30),
             ] {
-                record(name, suite.failed_download(name, &url(feed), timeout))?;
+                report.record(name, suite.failed_download(name, &url(feed), timeout))?;
             }
-            let installation = suite.retry(&url("good"), |notes| record("changes-listed", notes));
-            record("retry-after-failure", installation)?;
-            record("no-write-access", suite.read_only(&url("good")))?;
+            let installation =
+                suite.retry(&url("good"), |notes| report.record("changes-listed", notes));
+            report.record("retry-after-failure", installation)?;
+            report.record("no-write-access", suite.read_only(&url("good")))?;
         }
         _ => return Err("Usage: update-guest [published VERSION]".into()),
     }
     suite.quit()?;
-    if failed {
+    if report.failed {
         Err("One or more update scenarios failed".into())
     } else {
         Ok(())

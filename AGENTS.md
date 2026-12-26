@@ -113,6 +113,10 @@ or a message in one. `docs/paid-checks.md` says which checks are paid and which 
   clone of the Tart machine `aw-golden` (`.claude/skills/readme-media/vm.md` sets it up) and puts
   nothing on this screen. It takes a few minutes, so the push gate leaves it out and the release
   skill runs it before every tag.
+- **`task e2e-desktop` presses through the app's window in a clean macOS**, in the same kind of
+  throwaway clone: hooks of both agents, trust in Codex, the program to start, an agent's update while
+  the app runs, the tabs and Quit in the Dock. Run it after a change to any of these instead of asking
+  a person to press; `docs/window-check.md` says what it needs. It is free, and outside the gates.
 - **The pictures of the README and `docs/guide` are drawn from code; redraw them in the change that alters what they
   show.** `task readme-images` draws them offscreen from the invented sessions in
   `ReadmeShowcase`. `task readme-menu` opens a real menu for a second and takes only its window,

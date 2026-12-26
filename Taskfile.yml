@@ -170,6 +170,14 @@ tasks:
       # Mac's screen. Not in verify-all for that reason: the release skill runs it before a tag.
       - ./scripts/devtool e2e-update
 
+  e2e-desktop:
+    desc: Press through the app's window in a clean macOS — hooks, trust in Codex, an agent's update, Quit in the Dock
+    cmds:
+      # In a throwaway clone of aw-golden, like e2e-update and outside the gates for the same reason.
+      # Takes the agents' programs from this Mac's Claude and ChatGPT apps. Free: a local stand-in
+      # answers for the model.
+      - ./scripts/devtool e2e-desktop
+
   build-sender:
     desc: Build the fail-open local hook sender, the Rust one in native/sender
     cmds:

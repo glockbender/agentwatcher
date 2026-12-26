@@ -46,6 +46,16 @@ enum Operation {
         #[arg(long)]
         windows: PathBuf,
     },
+    /// Stand in for a model, so that a client's turn runs one command. Says its address first, and
+    /// serves until it is stopped.
+    Model {
+        client: Client,
+        #[arg(long)]
+        command: String,
+        /// What the person's message holds; Claude Code asks its model other things too.
+        #[arg(long)]
+        prompt: String,
+    },
     /// Replace the signed application at the same installation path.
     Upgrade {
         #[arg(long)]
@@ -106,6 +116,12 @@ fn execute(operation: Operation) -> Result<u8> {
             binary,
             windows,
         } => guest::close(client, &binary, &windows).map(|()| 0),
+        #[cfg(target_os = "macos")]
+        Operation::Model {
+            client,
+            command,
+            prompt,
+        } => model::serve(client, command, prompt).map(|()| 0),
         #[cfg(target_os = "macos")]
         Operation::Upgrade {
             bundle,

@@ -10,22 +10,38 @@ import Security
 public enum ProgramSignature {
     /// Links are followed: a link to a program in an application starts that one.
     ///
-    /// The answer is kept while the app runs, until the program or its signature changes. The check
-    /// reads the whole program, so a caller on the main thread hands it off: 0.2–0.5 seconds for
-    /// Claude Code 2.1.354 and Codex 0.180.0-alpha.5.1, and several times that on a busy Mac.
+    /// A yes is kept while the app runs, until the program or its signature changes. A no is kept for
+    /// a minute: a download that fills a file in place changes no date looked at here, and the version
+    /// it brought would stay refused until Agent Watch is started anew. The check reads the whole program, so a
+    /// caller on the main thread hands it off: 0.2–0.5 seconds for Claude Code 2.1.354 and Codex
+    /// 0.180.0-alpha.5.1, and several times that on a busy Mac.
     public static func isSound(_ path: String) -> Bool {
+        isSound(path, now: Date.init, check: isWhole)
+    }
+
+    static func isSound(_ path: String, now: () -> Date, check: (URL) -> Bool) -> Bool {
         guard let started = started(by: path) else { return true }
         let seen = Seen(started)
-        if let known = lock.withLock({ answers[seen] }) { return known }
-        let answer = isWhole(started)
-        lock.withLock { answers[seen] = answer }
+        if let known = answer(about: seen, now: now()) { return known }
+        let answer = check(started)
+        lock.withLock { answers[seen] = (answer, now()) }
         return answer
     }
 
-    /// `isSound` without the check: a program nobody has asked about yet is taken for a good one.
+    /// `isSound` without the check: a program with no answer to go by is taken for a good one. A no
+    /// runs out here too, or the page would go on hiding the program and nobody would ask again.
     public static func mayBeSound(_ path: String) -> Bool {
+        mayBeSound(path, now: Date())
+    }
+
+    static func mayBeSound(_ path: String, now: Date) -> Bool {
         guard let started = started(by: path) else { return true }
-        return lock.withLock { answers[Seen(started)] } ?? true
+        return answer(about: Seen(started), now: now) ?? true
+    }
+
+    private static func answer(about seen: Seen, now: Date) -> Bool? {
+        guard let known = lock.withLock({ answers[seen] }) else { return nil }
+        return known.isSound || abs(now.timeIntervalSince(known.given)) < 60 ? known.isSound : nil
     }
 
     /// What starting the program at `path` starts, or `nil` when that is outside any application.
@@ -51,8 +67,8 @@ public enum ProgramSignature {
         return SecStaticCodeCheckValidity(code, flags, notarized) == errSecSuccess
     }
 
-    /// The program and the two files of its application that are written last: an answer about a
-    /// download that was still coming in must not outlive it.
+    /// The program, the two files its signature is in and the folder that holds them, which changes
+    /// when a file comes into it: an answer must not outlive the version it was about.
     private struct Seen: Hashable {
         let path: String
         let file: UInt64?
@@ -62,7 +78,7 @@ public enum ProgramSignature {
             path = program.path
             let contents = program.deletingLastPathComponent().deletingLastPathComponent()
             let files = [
-                program, contents.appendingPathComponent("CodeResources"),
+                program, contents, contents.appendingPathComponent("CodeResources"),
                 contents.appendingPathComponent("_CodeSignature/CodeResources"),
             ].map { try? FileManager.default.attributesOfItem(atPath: $0.path) }
             file = (files[0]?[.systemFileNumber] as? NSNumber)?.uint64Value
@@ -71,5 +87,5 @@ public enum ProgramSignature {
     }
 
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var answers: [Seen: Bool] = [:]
+    nonisolated(unsafe) private static var answers: [Seen: (isSound: Bool, given: Date)] = [:]
 }

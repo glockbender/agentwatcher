@@ -1,9 +1,13 @@
 mod ci;
+#[cfg(unix)]
+mod desktop;
 mod documents;
 mod gates;
 #[cfg(unix)]
 mod git_tests;
 mod hooks;
+#[cfg(unix)]
+mod machine;
 #[cfg(unix)]
 mod media;
 mod notes;
@@ -26,6 +30,7 @@ Repository setup     setup
 Writing              measure-sentences FILE.md
 Client tests         git-e2e --help, test-cli-close, test-git-upgrade
 Update tests         e2e-update [--from TAG [--as OLDER_VERSION]]
+Window tests         e2e-desktop
 README recordings    media --help
 CI checks            ci app-version TAG, ci app-signing, ci draft TAG";
 
@@ -33,8 +38,10 @@ CI checks            ci app-version TAG, ci app-signing, ci draft TAG";
 /// on Unix alone, so that the rest — the document checks and the sentence counter — builds
 /// wherever the repository is edited.
 #[cfg(not(unix))]
-const UNIX_ONLY: [&str; 12] = [
+const UNIX_ONLY: [&str; 14] = [
     "update-guest",
+    "desktop-guest",
+    "e2e-desktop",
     "core-ffi",
     "media",
     "build-app",
@@ -64,6 +71,10 @@ fn run() -> Result<(), String> {
     #[cfg(unix)]
     if command == "update-guest" {
         return update::run_guest(rest);
+    }
+    #[cfg(unix)]
+    if command == "desktop-guest" {
+        return desktop::run_guest(rest);
     }
     // Git starts a hook at the top of the working tree being committed or pushed; the gate checks
     // that tree, not the checkout the tool was built from.
@@ -104,6 +115,8 @@ fn run() -> Result<(), String> {
         "check-docs" | "check-troubleshooting" | "measurements" => documents::run(command, rest),
         #[cfg(unix)]
         "e2e-update" => update::host(rest),
+        #[cfg(unix)]
+        "e2e-desktop" => desktop::host(rest),
         _ => Err(USAGE.into()),
     }
 }
