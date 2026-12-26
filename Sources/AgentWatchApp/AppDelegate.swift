@@ -345,8 +345,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// The Dock icon stands for the windows, so Quit in its menu closes them and the watching goes
+    /// on. Every other way to quit ends the app: its own menus, an update, logging out.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        .terminateNow
+        guard DockPresence.isAskedByTheDock(NSAppleEventManager.shared().currentAppleEvent) else {
+            return .terminateNow
+        }
+        dock.closeWindows()
+        return .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -82,6 +82,29 @@ final class DockPresence: NSObject {
         }
     }
 
+    /// Whether this request to quit came from the Dock: Quit in the icon's menu, or Q in ⌘Tab. The
+    /// request names the program that sent it, and at log-out that is not the Dock (measured on
+    /// macOS 26.6.2: the Dock's own request carries the Dock's process).
+    static func isAskedByTheDock(_ event: NSAppleEventDescriptor?) -> Bool {
+        guard let event else { return false }
+        let sender = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value
+        return isTheDocksQuit(
+            event.eventClass, event.eventID,
+            from: sender.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier })
+    }
+
+    static func isTheDocksQuit(_ kind: AEEventClass, _ id: AEEventID, from sender: String?) -> Bool {
+        kind == kCoreEventClass && id == kAEQuitApplication && sender == "com.apple.dock"
+    }
+
+    /// Closes the windows the icon stands for. One that offers no close button, such as an update
+    /// being installed, is left to finish.
+    func closeWindows() {
+        for window in open where window.styleMask.contains(.closable) {
+            window.close()
+        }
+    }
+
     /// A click on the Dock icon. Brings the window used last forward as it was left, and says
     /// whether there was one.
     func bringBack() -> Bool {
@@ -151,7 +174,8 @@ enum MainMenu {
         let app = submenu("Agent Watch", in: bar)
         app.addItem(withTitle: "Settings…", action: settings, keyEquivalent: ",").target = target
         app.addItem(.separator())
-        app.addItem(withTitle: "Quit Agent Watch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        app.addItem(
+            withTitle: "Quit Agent Watch Completely", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
 
         let edit = submenu("Edit", in: bar)
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")

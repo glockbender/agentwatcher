@@ -124,6 +124,30 @@ final class DockPresenceTests: XCTestCase {
         XCTAssertEqual(said, 1)
     }
 
+    /// Only the Dock's own request closes the windows and leaves the app running: taken for it, a
+    /// log-out would be refused, and an update would never be installed.
+    func testOnlyTheDocksRequestToQuitIsTakenForTheWindows() {
+        func isAsked(_ id: AEEventID = kAEQuitApplication, by sender: String?) -> Bool {
+            DockPresence.isTheDocksQuit(kCoreEventClass, id, from: sender)
+        }
+        XCTAssertTrue(isAsked(by: "com.apple.dock"))
+        XCTAssertFalse(isAsked(by: "com.apple.loginwindow"))
+        XCTAssertFalse(isAsked(by: nil))
+        XCTAssertFalse(isAsked(kAEReopenApplication, by: "com.apple.dock"))
+        XCTAssertFalse(DockPresence.isAskedByTheDock(nil), "The app's own menus send no request")
+    }
+
+    func testQuitInTheDockClosesTheWindowsAndTakesTheIconAway() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        let main = window()
+        let log = window()
+        dock.willShow(main)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: log)
+        dock.closeWindows()
+        XCTAssertEqual(dock.open, [])
+        XCTAssertEqual(applied, [.regular, .accessory])
+    }
+
     func testTheListGivesWayToAChatChosenOverAFullScreenOnly() {
         let dock = DockPresence { [weak self] in self?.applied.append($0) }
         let list = window()

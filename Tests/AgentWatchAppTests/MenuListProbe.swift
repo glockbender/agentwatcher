@@ -16,7 +16,7 @@ import XCTest
 ///
 /// A `⇅ probe` item appears in the menu bar with the app's own menu over twelve invented
 /// sessions: eight shown, one greyed, one broken. Nothing chosen in it does anything real, and
-/// your own Agent Watch can stay open. Choose `Quit Agent Watch` in it to end; it gives up by
+/// your own Agent Watch can stay open. Choose `Quit Agent Watch Completely` in it to end; it gives up by
 /// itself after ten minutes. Skipped without the variable, since it waits for a person.
 @MainActor
 final class MenuListProbe: XCTestCase {
@@ -48,7 +48,7 @@ final class MenuListProbe: XCTestCase {
         item.menu = menu.menu
         defer { NSStatusBar.system.removeStatusItem(item) }
 
-        print("MENU_LIST_PROBE: click ⇅ probe in the menu bar; choose Quit Agent Watch in it to end")
+        print("MENU_LIST_PROBE: click ⇅ probe in the menu bar; choose Quit Agent Watch Completely in it to end")
         let deadline = Date().addingTimeInterval(600)
         while !host.calls.contains("quit"), Date() < deadline {
             if let event = app.nextEvent(

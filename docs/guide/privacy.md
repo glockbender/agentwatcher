@@ -35,8 +35,8 @@ On Windows, see [Agent Watch on Windows](windows.md#uninstall). On a Mac:
    In **Settings… → Tooling**, press **Remove** for each agent, **Forget Folder** for every folder
    you added. If you connected the old Claude status-line relay, restore your command before
    moving the support folder to the Trash. [Restore the status-line command](../../TROUBLESHOOTING.md#claude-still-runs-the-agent-watch-status-line-relay).
-2. Quit Agent Watch and move it to the Trash. To forget settings and sessions too, move
-   `~/Library/Application Support/AgentWatch/` to the Trash.
+2. Choose **Quit Agent Watch Completely** in its menu and move the app to the Trash. To forget
+   settings and sessions too, move `~/Library/Application Support/AgentWatch/` to the Trash.
 3. If you ever installed the Agent Watch plugin, uninstall it in every JetBrains IDE that has it:
    **Settings → Plugins**. If you keep Agent Watch itself, move `ide-plugin` and `ide-plugins` in
    `~/Library/Application Support/AgentWatch/` to the Trash.
