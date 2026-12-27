@@ -6,7 +6,7 @@
 //! A debug build writes the same values under a key of its own, `Software\AgentWatch\Debug`, which
 //! Windows never starts anything from: a check of the switch touches no real login.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::system;
 
@@ -19,6 +19,9 @@ const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const DEBUG_RUN: &str = r"Software\AgentWatch\Debug\Run";
 const DEBUG_APPROVED: &str = r"Software\AgentWatch\Debug\StartupApproved";
+
+/// What the icon's menu and the General page call it.
+pub const TITLE: &str = "Start at Login";
 
 /// The two keys a build reads and writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +95,23 @@ pub fn set_starts_at_login(keys: Keys, executable: &Path, on: bool) -> bool {
         system::registry_delete(keys.run, VALUE_NAME);
     }
     starts_at_login(keys, executable)
+}
+
+/// Whether this running copy starts at login, asked of the registry now. One that cannot tell
+/// where its own file lies is not known to.
+pub fn starts_now() -> bool {
+    this_copy().is_some_and(|(keys, executable)| starts_at_login(keys, &executable))
+}
+
+/// Turns this running copy's start at login on or off, and answers with what the registry says
+/// afterwards.
+pub fn turn(on: bool) -> bool {
+    this_copy().is_some_and(|(keys, executable)| set_starts_at_login(keys, &executable, on))
+}
+
+fn this_copy() -> Option<(Keys, PathBuf)> {
+    let executable = std::env::current_exe().ok()?;
+    Some((Keys::for_build(crate::DEBUG), executable))
 }
 
 #[cfg(test)]

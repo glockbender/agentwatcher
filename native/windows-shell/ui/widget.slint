@@ -969,6 +969,7 @@ export component Tray inherits SystemTrayIcon {
     in property <string> widget-line;
     // Whether the app starts at login, as the registry says; flipped by the item itself, then
     // set again from what the registry says after the change.
+    in property <string> login-line;
     in-out property <bool> starts-at-login;
     callback quit();
     callback toggle-widget();
@@ -1015,7 +1016,7 @@ export component Tray inherits SystemTrayIcon {
             activated => { open-settings(); }
         }
         MenuItem {
-            title: "Start at Login";
+            title: login-line;
             checkable: true;
             checked <=> starts-at-login;
             activated => { toggle-login(); }

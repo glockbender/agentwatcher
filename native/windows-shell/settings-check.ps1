@@ -154,6 +154,7 @@ public static class SettingsCheck {
     return PostMessage(dialog, 0x0111, (IntPtr)1, IntPtr.Zero);
   }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetLongPathName(string s, System.Text.StringBuilder l, uint n);
   // The long form of a path: TEMP in Windows Sandbox is `WDAGUT~1`, while the folder browser and
   // Git answer with the long name.
@@ -460,6 +461,10 @@ $start.EnvironmentVariables['PATH'] = "$standInFolder;$env:PATH"
 # Where the agents' desktop apps unpack their programs: a folder of the check's own.
 $localProfile = Join-Path $support 'local'
 $start.EnvironmentVariables['LOCALAPPDATA'] = $localProfile
+# A debug build writes its start at login here, where Windows starts nothing from.
+$loginKey = 'HKCU:\Software\AgentWatch\Debug'
+function Clear-Login { 'Run', 'StartupApproved' | ForEach-Object { Remove-ItemProperty "$loginKey\$_" 'Agent Watch' -ErrorAction SilentlyContinue } }
+Clear-Login
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 2500
@@ -489,6 +494,40 @@ try {
     $top = (Get-Switch 'Show widget') -and -not (Get-Switch 'Lock position') -and -not (Get-Switch 'Lock size')
     [SettingsCheck]::Shot($settings, $Picture)
     "picture of the settings window: $Picture"
+    # Starting at login, first on the page. A debug build writes it under a key Windows starts
+    # nothing from, and the registry is the only place that holds it.
+    function Get-LoginValue { (Get-ItemProperty "$loginKey\Run" -ErrorAction SilentlyContinue).'Agent Watch' }
+    $login = (Find-Element 'Start at Login' ([System.Windows.Automation.ControlType]::Button)).Current.BoundingRectangle
+    $below = (Find-Element 'Show widget' ([System.Windows.Automation.ControlType]::Button)).Current.BoundingRectangle
+    Test-That "Start at Login stands above the widget's switches and is off with nothing in the registry: $($login.Y) over $($below.Y)" (
+        $login.Y -lt $below.Y -and -not (Get-Switch 'Start at Login') -and -not (Get-LoginValue))
+    Switch-Over 'Start at Login'
+    Test-That "turned on, it writes this program in quotes and nothing into the settings file: $(Get-LoginValue)" (
+        (Get-LoginValue) -eq "`"$((Get-Item $App).FullName)`"" -and (Get-Switch 'Start at Login') -and
+        (Get-Content -Raw $file) -notmatch 'login')
+    # Task Manager's own switch-off, made while the window stands behind.
+    [SettingsCheck]::ShowWindow($settings, 6) | Out-Null
+    New-Item -Force "$loginKey\StartupApproved" | Out-Null
+    Set-ItemProperty "$loginKey\StartupApproved" 'Agent Watch' ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) -Type Binary
+    Start-Sleep -Milliseconds 500
+    # Windows refuses the front to a script, so a click on the page's name brings the window there.
+    [SettingsCheck]::ShowWindow($settings, 9) | Out-Null
+    Start-Sleep -Milliseconds 800
+    $stale = Get-Switch 'Start at Login'
+    $name = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Text))) |
+        Where-Object { $_.Current.Name -eq 'General' } | Select-Object -First 1
+    $box = $name.Current.BoundingRectangle
+    Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+    Test-That "switched off in Task Manager, it is off once the window comes to the front: on behind $stale, in front $([SettingsCheck]::GetForegroundWindow() -eq $settings)" (
+        [SettingsCheck]::GetForegroundWindow() -eq $settings -and -not (Get-Switch 'Start at Login'))
+    Switch-Over 'Start at Login'
+    Test-That "turned on again, it takes Task Manager's switch-off away" ((Get-Switch 'Start at Login') -and (Get-LoginValue) -and
+        -not (Get-ItemProperty "$loginKey\StartupApproved" -ErrorAction SilentlyContinue).'Agent Watch')
+    Switch-Over 'Start at Login'
+    Test-That 'turned off, it takes the program out of the registry' (-not (Get-Switch 'Start at Login') -and -not (Get-LoginValue))
     Show-Element 'Read transcripts' ([System.Windows.Automation.ControlType]::ComboBox) -5 | Out-Null
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-lower.png'))
     Test-That "the controls stand as a fresh file says: widget on, no locks, no headless runs, $(Get-Choice 'Closed sessions'), $(Get-Choice 'Read transcripts')" (
@@ -2398,6 +2437,7 @@ static class Program {
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     Start-Sleep -Milliseconds 300
+    Clear-Login
     Remove-Item -Recurse -Force $support
 }
 exit $failed

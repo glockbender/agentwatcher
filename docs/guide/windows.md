@@ -30,7 +30,8 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
 
 - **`Ctrl+Alt+W`** shows or hides the widget. Opening Agent Watch again also shows it, not
   **Projects & Recent**.
-- **Start at Login** is in the tray menu, off until you turn it on.
+- **Start at Login** is in the tray menu and at the top of **Settings → General**, off until you
+  turn it on.
 - **The theme editor** has no panel material, highlight or menu marks and no motion for the icon:
   Windows does not draw them.
 - **A click on a row** brings forward the Windows Terminal window or the console the agent runs

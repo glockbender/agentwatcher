@@ -11,7 +11,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEve
 use crate::shortcut::Shortcuts;
 use crate::ui::{AppTab, AppWindow};
 use crate::{
-    APP, codex_trust, projects, projects_page, refresh, settings_pages, settings_window, system,
+    APP, codex_trust, login, projects, projects_page, refresh, settings_pages, settings_window,
+    show_login, system,
 };
 
 /// The window while it is on the screen with `tab` open.
@@ -97,7 +98,11 @@ fn wire(window: &AppWindow) {
                 };
                 if !is_focused {
                     system::sink_window(window.window());
-                } else if window.get_open_tab() == AppTab::Projects {
+                    return;
+                }
+                // Task Manager may have switched it while the window stood behind.
+                show_login(login::starts_now());
+                if window.get_open_tab() == AppTab::Projects {
                     projects_page::came_forward();
                 }
             });

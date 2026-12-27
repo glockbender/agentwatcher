@@ -66,6 +66,9 @@ export component AppWindow inherits Window {
     in property <int> page-shown;
 
     // The General page. The words are the core's.
+    in property <string> login-text;
+    in-out property <bool> starts-at-login;
+    callback login-switched(bool);
     in property <string> widget-heading;
     in property <string> show-widget-text;
     in property <string> lock-position-text;
@@ -344,6 +347,13 @@ export component AppWindow inherits Window {
                     alignment: start;
                     spacing: 18px;
                     padding-right: 12px;
+                    Group {
+                        Switch {
+                            text: login-text;
+                            checked <=> root.starts-at-login;
+                            toggled => { root.login-switched(self.checked); }
+                        }
+                    }
                     Group {
                         heading: widget-heading;
                         Switch {

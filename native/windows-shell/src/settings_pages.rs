@@ -25,8 +25,8 @@ use crate::ui::{AppTab, AppWindow, PlacedRow};
 use crate::widget_frame::{fit_size, reset_position};
 use crate::{
     APP, App, NOT_WRITTEN, SETTINGS_NOTE, app_window, codex_trust, fit, git_protection,
-    hide_widget, refresh, reveal, reveal_if_off, rows, settings_window, shortcut, system,
-    theme_editor, toggle_event_log, update, working_copies, write_settings,
+    hide_widget, login, refresh, reveal, reveal_if_off, rows, settings_window, shortcut,
+    show_login, system, theme_editor, toggle_event_log, update, working_copies, write_settings,
 };
 
 /// The app window's number, for a dialog to belong to it.
@@ -254,6 +254,7 @@ pub fn wire_settings(window: &AppWindow) {
             None => {}
         },
     );
+    window.on_login_switched(|is_on| show_login(login::turn(is_on)));
     window.on_scope_chosen(|index| {
         if let Some(write) = settings_window::scope_write(index) {
             write_settings(&[write]);
@@ -507,10 +508,11 @@ pub fn walk(step: impl FnOnce(&mut SettingsHistory)) {
     }
 }
 
-/// A page came on screen, by a walk to it or with the window: one that shows files reads them
-/// again, since they may have been changed by hand meanwhile.
+/// A page came on screen, by a walk to it or with the window: one that shows files, or the
+/// registry, reads them again, since they may have been changed by hand meanwhile.
 pub fn page_opened(page: SettingsPage) {
     match page {
+        SettingsPage::General => show_login(login::starts_now()),
         SettingsPage::Tooling => tooling_page_opened(),
         SettingsPage::GitProtection => git_protection::opened(),
         SettingsPage::WorktreeDisk => working_copies::opened(),

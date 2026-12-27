@@ -1012,22 +1012,30 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
     tray.on_toggle_widget(toggle_widget);
     tray.on_open_projects(projects_page::show_projects);
     tray.on_open_settings(settings_pages::open_settings);
-    // Starting at login is the registry's, read once here and after each change.
-    if let Ok(executable) = std::env::current_exe() {
-        let keys = login::Keys::for_build(DEBUG);
-        tray.set_starts_at_login(login::starts_at_login(keys, &executable));
-        let switched = tray.as_weak();
-        tray.on_toggle_login(move || {
-            let Some(tray) = switched.upgrade() else {
-                return;
-            };
-            let wanted = tray.get_starts_at_login();
-            tray.set_starts_at_login(login::set_starts_at_login(keys, &executable, wanted));
-        });
-    }
+    tray.set_login_line(login::TITLE.into());
+    tray.set_starts_at_login(login::starts_now());
+    let switched = tray.as_weak();
+    tray.on_toggle_login(move || {
+        if let Some(tray) = switched.upgrade() {
+            show_login(login::turn(tray.get_starts_at_login()));
+        }
+    });
     tray.on_session_clicked(click_menu_line);
     tray.show()?;
     Ok(tray)
+}
+
+/// Says on the icon's menu and in the settings whether the app starts at login, as the registry
+/// answered: neither place keeps an answer of its own.
+fn show_login(starts: bool) {
+    APP.with(|app| {
+        if let Some(app) = app.borrow().as_ref() {
+            app.tray.set_starts_at_login(starts);
+            if let Some(window) = &app.window {
+                window.set_starts_at_login(starts);
+            }
+        }
+    });
 }
 
 /// The number `build.rs` gives the app's icon in the executable.

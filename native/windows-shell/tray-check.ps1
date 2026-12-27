@@ -168,6 +168,13 @@ function Get-Tab([IntPtr]$window) {
     }
 }
 function Get-Window { [TrayCheck]::Titled($process.Id, 'Agent Watch') }
+# `Start at Login` on the General page, as something to turn; nothing when it is not in view.
+function Get-LoginSwitch {
+    $window = Get-Window
+    if ($window -eq [IntPtr]::Zero) { return $null }
+    $switch = $AE::FromHandle($window).FindFirst('Descendants', (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'Start at Login')))
+    if ($switch) { $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern) }
+}
 # The window's own cross, pressed by the pointer. Slint's window tells UI Automation of no title bar,
 # so the cross is found by its place: Windows draws it 46 points wide in the corner.
 function Push-Cross { [TrayCheck]::PressCross((Get-Window)) }
@@ -265,11 +272,20 @@ try {
 
     Test-That 'Start at Login writes this program, in quotes' ((Select-Line 'Start at Login') -and
         (Wait-Until 5 { (Get-ItemProperty $loginKey -ErrorAction SilentlyContinue).'Agent Watch' -eq "`"$App`"" }))
+    # The settings, opened above, stand on the General page, whose switch is the same setting.
+    Test-That 'the switch in the settings turns on with it' (Wait-Until 5 { (Get-LoginSwitch).Current.ToggleState -eq 'On' })
     $line = Open-Menu | Where-Object { $_.Name -eq 'Start at Login' }
     Test-That 'the line is ticked then' ($line -and $line.Ticked)
     if ($line) { [TrayCheck]::Press($line.X, $line.Y, $false) }
     Test-That 'chosen again, it takes the program out' (
         Wait-Until 5 { -not (Get-ItemProperty $loginKey -ErrorAction SilentlyContinue).'Agent Watch' })
+    $switch = Get-LoginSwitch
+    if ($switch) { $switch.Toggle() }
+    Start-Sleep -Milliseconds 600
+    $line = Open-Menu | Where-Object { $_.Name -eq 'Start at Login' }
+    Test-That 'turned on in the settings, the line is ticked too' ($line -and $line.Ticked)
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep -Milliseconds 500
 
     $null = $process.Handle
     Test-That 'Quit Agent Watch Completely ends the app' ((Select-Line 'Quit Agent Watch Completely') -and $process.WaitForExit(5000) -and $process.ExitCode -eq 0)
