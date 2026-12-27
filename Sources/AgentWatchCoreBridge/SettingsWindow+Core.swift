@@ -98,6 +98,7 @@ public enum SettingsWindowCore {
     }
 
     public struct General: Decodable, Equatable, Sendable {
+        public let startAtLogin: String
         public let widget, showWidget, lockPosition, lockPositionHelp, lockSize, lockSizeHelp: String
         public let resetPosition, resetSize, headlessRuns, showHeadlessRuns, headlessRunsFootnote: String
         public let closedSessions, transcripts, readTranscripts: String

@@ -567,6 +567,109 @@ impl Suite {
         self.ax("press", &["Quit Agent Watch Completely"])?;
         wait(45, || self.pid().is_err()).map_err(|_| "The app is still running".to_owned())
     }
+
+    fn switched(&self, label: &str) -> R<String> {
+        self.ax("switched", &[label]).map(|v| v.trim().to_owned())
+    }
+
+    /// A process that has just started opens its window on the chats.
+    fn general_from_the_first_tab(&self) -> R {
+        self.open()?;
+        wait(45, || self.click("Settings").is_ok())
+            .map_err(|_| "The window did not open".to_owned())?;
+        // Right after a start of the machine the page takes long to be drawn for the first time.
+        let mut last = Ok(());
+        wait(120, || {
+            last = self.page("General");
+            last.is_ok()
+        })
+        .map_err(|_| last.err().unwrap_or_default())
+    }
+
+    /// The switch in the window, and the build replaced as an update replaces it: a published one
+    /// has no certificate, so its signature is another each time.
+    fn start_at_login(&self) -> R {
+        self.open()?;
+        wait(45, || self.pid().is_ok())?;
+        self.general_from_the_first_tab()?;
+        if self.switched("Start at Login")? != "0" {
+            return Err("It is on before anybody turned it on".into());
+        }
+        self.ax("switch", &["Start at Login"])?;
+        wait(45, || {
+            self.switched("Start at Login").is_ok_and(|v| v == "1")
+        })
+        .map_err(|_| "The switch did not turn on".to_owned())?;
+        self.ax("press", &["Quit Agent Watch Completely"])?;
+        wait(45, || self.pid().is_err())?;
+        let signature = |app: &Path| {
+            let mut asked = cmd("codesign", &["-dvvv"]);
+            asked.arg(app).stderr(Stdio::piped());
+            io(asked.output()).map(|o| {
+                String::from_utf8_lossy(&o.stderr)
+                    .lines()
+                    .find(|line| line.starts_with("CDHash="))
+                    .map(str::to_owned)
+            })
+        };
+        // Another bundle at the same place, as an update leaves it.
+        let next = self.home.join("next.app");
+        checked(cmd("ditto", &[]).arg(&self.app).arg(&next))?;
+        checked(
+            cmd(
+                "plutil",
+                &[
+                    "-replace",
+                    "CFBundleShortVersionString",
+                    "-string",
+                    "99.0.0",
+                ],
+            )
+            .arg(next.join("Contents/Info.plist")),
+        )?;
+        checked(cmd("codesign", &["--force", "--sign", "-"]).arg(&next))?;
+        let before = signature(&self.app)?;
+        if before.is_none() || signature(&next)? == before {
+            return Err("The new build has the same signature".into());
+        }
+        io(fs::rename(&self.app, self.home.join("replaced.app")))?;
+        io(fs::rename(&next, &self.app))?;
+        Ok(())
+    }
+}
+
+/// Whether macOS starts Agent Watch at login. A restart of the guest is the login.
+fn started_by_itself(suite: &Suite) -> R {
+    wait(SLOW, || suite.pid().is_ok())
+        .map_err(|_| "macOS did not start the app at login".to_owned())?;
+    let pid = suite.pid()?;
+    let parent = output(&mut cmd("ps", &["-o", "ppid=", "-p", &pid]))?;
+    if parent.trim() != "1" {
+        return Err(format!(
+            "Process {} started the app, not macOS",
+            parent.trim()
+        ));
+    }
+    // It came up quietly: nobody asked for its window.
+    let titles = || suite.ax("windows", &[]);
+    wait(45, || titles().is_ok()).map_err(|_| "The app did not answer".to_owned())?;
+    thread::sleep(Duration::from_secs(5));
+    if titles()?
+        .lines()
+        .any(|title| title.starts_with("Agent Watch"))
+    {
+        return Err("The window opened at login".into());
+    }
+    suite.general_from_the_first_tab()?;
+    if suite.switched("Start at Login")? != "1" {
+        return Err("The switch is off after a start at login".into());
+    }
+    // Off again, in the menu this time, and the switch follows.
+    suite.ax("press", &["Start at Login"])?;
+    wait(45, || {
+        suite.page("General").is_ok() && suite.switched("Start at Login").is_ok_and(|v| v == "0")
+    })
+    .map_err(|_| "The switch did not follow the menu".to_owned())
 }
 
 /// The command of a child, or of a child's child, of `parent` that matches.
@@ -597,8 +700,15 @@ fn seen(watch: thread::JoinHandle<R<String>>) -> R<String> {
 
 pub(super) fn run(args: &[String]) -> R {
     only_in_a_machine("desktop-guest")?;
-    let [old, new] = args else {
-        return Err("Usage: desktop-guest OLDER_CLAUDE NEWER_CLAUDE".into());
+    let (old, new, restarted) = match args {
+        [again] if again == "after-restart" => ("", "", true),
+        [old, new] => (old.as_str(), new.as_str(), false),
+        _ => {
+            return Err(
+                "Usage: desktop-guest OLDER_CLAUDE NEWER_CLAUDE | desktop-guest after-restart"
+                    .into(),
+            );
+        }
     };
     let share = PathBuf::from(MOUNTED);
     let home = PathBuf::from(env::var_os("HOME").ok_or("HOME is missing")?);
@@ -609,15 +719,13 @@ pub(super) fn run(args: &[String]) -> R {
     let suite = Suite {
         ax: home.join("ax"),
         app: PathBuf::from("/Applications/AgentWatch.app"),
-        versions: [old.clone(), new.clone()],
+        versions: [old.to_owned(), new.to_owned()],
         out: out.clone(),
         share,
         home,
     };
-    let mut report = Report::new(&out)?;
-    suite.prepare()?;
     type Case = (&'static str, fn(&Suite) -> R);
-    let cases: [Case; 11] = [
+    let before: [Case; 12] = [
         ("first-start", Suite::first_start),
         ("codex-hooks", Suite::codex_hooks),
         ("program-choice", Suite::program_choice),
@@ -629,7 +737,16 @@ pub(super) fn run(args: &[String]) -> R {
         ("codex-update", Suite::codex_update),
         ("tabs", Suite::tabs),
         ("quit", Suite::quit),
+        ("start-at-login", Suite::start_at_login),
     ];
+    let after: [Case; 1] = [("started-at-login", started_by_itself)];
+    let mut report = if restarted {
+        Report::again(&out)?
+    } else {
+        suite.prepare()?;
+        Report::new(&out)?
+    };
+    let cases: &[Case] = if restarted { &after } else { &before };
     for (name, case) in cases {
         let result = case(&suite);
         let failed = result.is_err();
@@ -642,7 +759,12 @@ pub(super) fn run(args: &[String]) -> R {
             break;
         }
     }
-    let _ = fs::write(out.join("event-debug.log"), suite.log());
+    let log = if restarted {
+        "event-debug-after-restart.log"
+    } else {
+        "event-debug.log"
+    };
+    let _ = fs::write(out.join(log), suite.log());
     if report.failed {
         let _ = cmd("screencapture", &["-x"])
             .arg(out.join("screen.png"))

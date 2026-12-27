@@ -1,5 +1,6 @@
 // ax windows <pid> | ax text <pid> | ax press <pid> <button title | identifier>
 // ax switch <pid> <label>   turn the switch of a settings row
+// ax switched <pid> <label> whether it is on: 1 or 0
 // ax close <pid>            close the front window
 // ax focused <pid>          the title of the window the keyboard goes to, if it is this app's
 // ax badge <title>          what stands on an icon in the Dock; its title is the bundle's file name
@@ -236,7 +237,7 @@ if args.count == 2, args[0] == "badge" {
     exit(0)
 }
 guard args.count >= 2, let pid = pid_t(args[1]) else {
-    fail("ax windows|text|press|switch|close|focused|fit|click|page|choose|value <pid> …")
+    fail("ax windows|text|press|switch|switched|close|focused|fit|click|page|choose|value <pid> …")
 }
 let app = AXUIElementCreateApplication(pid)
 
@@ -273,8 +274,8 @@ case "press":
     }
     guard let button = found else { fail("no button: \(args[2])") }
     press(button)
-case "switch":
-    guard args.count == 3 else { fail("ax switch <pid> <label>") }
+case "switch", "switched":
+    guard args.count == 3 else { fail("ax \(args[0]) <pid> <label>") }
     // Sparkle shows an offer at once when nobody has touched the Mac for a while, as here.
     CGEvent(
         mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 40, y: 400), mouseButton: .left
@@ -290,7 +291,12 @@ case "switch":
     guard let line, let row = rows.min(by: { abs($0.y - line) < abs($1.y - line) }), abs(row.y - line) < 12 else {
         fail("no switch: \(args[2])")
     }
-    press(row.element)
+    if args[0] == "switched" {
+        guard let on = attribute(row.element, kAXValueAttribute) else { fail("the switch says nothing") }
+        print(on)
+    } else {
+        press(row.element)
+    }
 case "close":
     guard let window = openWindow(app), let button = attribute(window, kAXCloseButtonAttribute) else {
         fail("no window to close")
@@ -320,11 +326,15 @@ case "page":
 case "choose":
     guard args.count == 4, let window = openWindow(app) else { fail("ax choose <pid> <item> <below>") }
     click(reach({ find("", below: args[3], in: [window], roles: [kAXPopUpButtonRole]) }, args[3], in: window))
+    // Looked up again once the menu has settled: a menu still opening may put other items in place of
+    // the first ones, which then have no frame.
+    let item = { find(args[2], below: nil, in: [app], roles: [kAXMenuItemRole]) }
     for _ in 0..<30 {
         usleep(100_000)
-        if let item = find(args[2], below: nil, in: [app], roles: [kAXMenuItemRole]) {
-            usleep(300_000)
-            click(item)
+        guard item() != nil else { continue }
+        usleep(300_000)
+        if let settled = item(), frame(settled) != nil {
+            click(settled)
             exit(0)
         }
     }

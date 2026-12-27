@@ -174,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return controller
     }()
+    private(set) lazy var loginStart = LoginStart.live()
     private lazy var mainWindow: MainWindowController = {
         let controller = MainWindowController(
             settings: SettingsModel(
@@ -190,7 +191,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             updateProjects(supervisor.sessions, refresh: true)
         }
-        controller.cameToSettings = { [weak self] in self?.openSettingsFileAgain() }
+        controller.cameToSettings = { [weak self] in
+            self?.openSettingsFileAgain()
+            // Somebody may be coming back from System Settings, which has the same switch.
+            self?.loginStart.read()
+        }
         return controller
     }()
     private lazy var waitingChats = WaitingChatsModel(
@@ -799,6 +804,15 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         hudController.window?.isVisible == true
     }
 
+    /// The switch in the menu. When macOS does not follow, the General page says why.
+    func toggleLoginStart() {
+        loginStart.set(!loginStart.isOn)
+        if loginStart.problem != nil {
+            mainWindow.settings.go(.general)
+            showWidgetSettings()
+        }
+    }
+
     var isEventDebugVisible: Bool {
         debugController.isVisible
     }
@@ -980,6 +994,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     private func presentSettings() {
         openSettingsFileAgain()
+        loginStart.read()
         willShow(mainWindow.window)
         mainWindow.presentSettings()
     }

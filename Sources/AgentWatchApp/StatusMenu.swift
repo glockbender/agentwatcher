@@ -16,6 +16,7 @@ protocol StatusMenuHost: AnyObject {
     var resourceReport: ResourceReport? { get }
     var usageLimits: [AgentUsageLimits] { get }
     var isWidgetVisible: Bool { get }
+    var loginStart: LoginStart { get }
     /// Every session the widget has, in the widget's order.
     var sessions: [SessionSnapshot] { get }
     func reach(for snapshot: SessionSnapshot) -> SessionReach
@@ -34,13 +35,14 @@ protocol StatusMenuHost: AnyObject {
     func toggleWidget()
     func showProjects()
     func showWidgetSettings()
+    func toggleLoginStart()
     func quit()
 }
 
 /// The status item's menu: its lines, and keeping them true each time it opens. What it asks
 /// for goes to the host.
 @MainActor
-final class StatusMenu: NSObject, NSMenuDelegate {
+final class StatusMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     static let settingsItemTitle = "Settings…"
 
     let menu = NSMenu()
@@ -57,6 +59,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// Always in the menu, so the widget is shown and hidden from the same place; its title
     /// says which a click does.
     private(set) var widgetItem: NSMenuItem?
+    private(set) var loginItem: NSMenuItem?
     /// The broken session whose question stands where the session lines were, while the menu
     /// is open. A menu cannot draw over its own lines, so the lines give way to it.
     private(set) var askingAbout: String?
@@ -80,7 +83,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// Status and the sessions, then the one window everything else lives in, then Quit.
     ///
     /// A menu bar extra is opened to see what is going on, so the menu holds nothing a person
-    /// sets up once: settings, tooling and diagnostics are panes of the settings window.
+    /// sets up once: settings, tooling and diagnostics are panes of the settings window. Starting
+    /// at login is the one exception, in both places (ADR-0075).
     private func build() {
         let summary = NSMenuItem.sectionHeader(title: "")
         menu.addItem(summary)
@@ -93,6 +97,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let settings = line(Self.settingsItemTitle, #selector(showWidgetSettings))
         settings.keyEquivalent = ","
         menu.addItem(settings)
+        let login = line(SettingsWords.general.startAtLogin, #selector(toggleLoginStart))
+        menu.addItem(login)
+        loginItem = login
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit Agent Watch Completely", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
@@ -144,6 +151,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if let widgetItem {
             host.showShortcut(on: widgetItem)
         }
+        // System Settings may have changed it since the last opening.
+        host.loginStart.read()
+        loginItem?.state = host.loginStart.isOn ? .on : .off
+        loginItem?.toolTip = host.loginStart.refusal
+    }
+
+    /// The menu enables every line that has something to do, but for the one this copy may not.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item !== loginItem || host?.loginStart.canChange == true
     }
 
     /// The first line, read again from the counts — on opening, and whenever the icon's counts
@@ -338,6 +354,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     @objc private func showWidgetSettings() {
         host?.showWidgetSettings()
+    }
+
+    @objc private func toggleLoginStart() {
+        host?.toggleLoginStart()
     }
 
     @objc private func quit() {

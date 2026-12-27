@@ -38,7 +38,8 @@ If you would rather not have a window on screen, hide the widget: the menu bar i
 sessions in the widget's order — by default only those that need you and the finished ones — and
 choosing one is the same as clicking its row. **Show Widget** or **Hide Widget** stays at the same
 place in the menu. In **Settings… → Menu Bar**, choose which sessions to list and which optional
-details to show. Available account limits for the default Claude and Codex profiles share one
+details to show. **Start at Login**, in the menu and in **Settings… → General**, opens Agent Watch by
+itself after you log in; it is off until you turn it on. Available account limits for the default Claude and Codex profiles share one
 line below the status counts; the widget writes the same limits under its rows, a line for each. Agent and Mac memory and CPU use the readings from **Settings… →
 Resources** and stay unavailable until you turn on **Watch what agents use** there.
 

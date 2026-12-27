@@ -29,13 +29,22 @@ struct GitHookInstaller {
         }
     }
 
-    private func checkBundle() throws {
-        let location = bundle.resolvingSymlinksInPath()
+    private static func checkLocation(ofBundle location: URL) throws {
         var fs = statfs()
         guard statfs(location.path, &fs) == 0 else {
             throw Failure("Could not identify the volume containing \(location.path).")
         }
-        try Self.checkLocation(location, readOnly: fs.f_flags & UInt32(MNT_RDONLY) != 0)
+        try checkLocation(location, readOnly: fs.f_flags & UInt32(MNT_RDONLY) != 0)
+    }
+
+    /// Whether the app will be found in the same place later.
+    static func isPermanent(_ bundle: URL) -> Bool {
+        (try? checkLocation(ofBundle: bundle.resolvingSymlinksInPath())) != nil
+    }
+
+    private func checkBundle() throws {
+        let location = bundle.resolvingSymlinksInPath()
+        try Self.checkLocation(ofBundle: location)
         let hook = script
         guard FileManager.default.isReadableFile(atPath: hook) else {
             throw Failure("This build is missing the Git protection hook: \(hook)")
