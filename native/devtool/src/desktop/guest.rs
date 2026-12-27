@@ -53,7 +53,9 @@ impl Suite {
             .map_err(|e| format!("{command} {}: {e}", args.join(" · ")))
     }
     fn text(&self) -> String {
-        self.ax("text", &[]).unwrap_or_default()
+        self.pid()
+            .map(|pid| window_text(&self.ax, &pid).0)
+            .unwrap_or_default()
     }
     fn click(&self, label: &str) -> R {
         self.ax("click", &[label]).map(drop)
@@ -67,10 +69,7 @@ impl Suite {
             .map_err(|e| format!("The window never said “{pattern}”: {e}"))
     }
     fn silent(&self, pattern: &str) -> R {
-        if regex(pattern)?.is_match(&self.ax("text", &[])?) {
-            return Err(format!("The window says “{pattern}”"));
-        }
-        Ok(())
+        absent(&self.ax, &self.pid()?, &regex(pattern)?)
     }
     /// Opens a page of the settings as a person does, from another one, so that it is read anew.
     fn page(&self, title: &str) -> R {
@@ -530,34 +529,41 @@ impl Suite {
     }
 
     fn tabs(&self) -> R {
-        let open = |tab: &str| self.ax("value", &[tab]).is_ok_and(|v| v.trim() == "1");
+        let chosen = |tab: &str, yes: bool| {
+            self.ax("value", &[tab])
+                .is_ok_and(|v| (v.trim() == "1") == yes)
+        };
         self.click("Projects & Recent")?;
-        wait(45, || open("Projects & Recent") && !open("Settings"))
-            .map_err(|_| "The chats' tab is not the chosen one".to_owned())?;
+        wait(45, || {
+            chosen("Projects & Recent", true) && chosen("Settings", false)
+        })
+        .map_err(|_| "The chats' tab is not the chosen one".to_owned())?;
         self.silent("Git Protection")?;
         self.click("Settings")?;
-        wait(45, || open("Settings") && !open("Projects & Recent"))
-            .map_err(|_| "The settings' tab is not the chosen one".to_owned())?;
+        wait(45, || {
+            chosen("Settings", true) && chosen("Projects & Recent", false)
+        })
+        .map_err(|_| "The settings' tab is not the chosen one".to_owned())?;
         self.says(45, "Git Protection")
     }
 
     /// Quit in the Dock closes the window and leaves the watching; the app's own menu ends it.
     fn quit(&self) -> R {
         let before = self.pid()?;
-        let windows = || {
-            self.ax("windows", &[])
-                .unwrap_or_default()
-                .lines()
-                .any(|title| title.starts_with("Agent Watch"))
+        // An app that did not answer has not said that its window is closed.
+        let shows = |open: bool| {
+            self.ax("windows", &[]).is_ok_and(|titles| {
+                titles.lines().any(|title| title.starts_with("Agent Watch")) == open
+            })
         };
         output(&mut cmd(&self.ax, &["menu", "AgentWatch", "Quit"]))?;
-        wait(45, || !windows()).map_err(|_| "The window stays after Quit".to_owned())?;
+        wait(45, || shows(false)).map_err(|_| "The window stays after Quit".to_owned())?;
         thread::sleep(Duration::from_secs(2));
         if self.pid()? != before {
             return Err("Quit in the Dock ended the process".into());
         }
         self.open()?;
-        wait(45, windows).map_err(|_| "The window does not come back".to_owned())?;
+        wait(45, || shows(true)).map_err(|_| "The window does not come back".to_owned())?;
         self.ax("press", &["Quit Agent Watch Completely"])?;
         wait(45, || self.pid().is_err()).map_err(|_| "The app is still running".to_owned())
     }

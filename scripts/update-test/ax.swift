@@ -18,9 +18,15 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
+/// Whether a question to the app went without an answer: it was too busy, or Accessibility is off.
+/// What was read then says nothing about what is not in it.
+var unanswered = false
+
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: AnyObject?
-    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    let result = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+    if [.cannotComplete, .apiDisabled].contains(result) { unanswered = true }
+    return result == .success ? value : nil
 }
 
 func walk(_ element: AXUIElement, depth: Int = 0, _ visit: (AXUIElement) -> Bool) -> Bool {
@@ -58,17 +64,24 @@ func says(_ element: AXUIElement, _ words: String) -> Bool {
 
 func role(_ element: AXUIElement) -> String { attribute(element, kAXRoleAttribute) as? String ?? "" }
 
+func windows(_ app: AXUIElement) -> [AXUIElement] {
+    attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+}
+
 func titledWindow(_ app: AXUIElement) -> AXUIElement? {
-    (attribute(app, kAXWindowsAttribute) as? [AXUIElement])?
-        .first { !(attribute($0, kAXTitleAttribute) as? String ?? "").isEmpty }
+    windows(app).first { !(attribute($0, kAXTitleAttribute) as? String ?? "").isEmpty }
 }
 
 /// The same window, waited for: on a busy Mac an app can be too slow to answer about its windows.
-func openWindow(_ app: AXUIElement) -> AXUIElement? {
-    for _ in 0..<50 {
+/// `orAny` takes the widget, which has no title, once the app has said that no other window is open.
+func openWindow(_ app: AXUIElement, orAny: Bool = false) -> AXUIElement? {
+    let deadline = Date(timeIntervalSinceNow: 10)
+    repeat {
+        unanswered = false
         if let window = titledWindow(app) { return window }
+        if orAny, let window = windows(app).first, !unanswered { return window }
         usleep(200_000)
-    }
+    } while Date() < deadline
     return nil
 }
 
@@ -226,15 +239,15 @@ guard args.count >= 2, let pid = pid_t(args[1]) else {
     fail("ax windows|text|press|switch|close|focused|fit|click|page|choose|value <pid> …")
 }
 let app = AXUIElementCreateApplication(pid)
-let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
 
 switch args[0] {
 case "windows":
-    for window in windows {
+    for window in windows(app) {
         print((attribute(window, kAXTitleAttribute) as? String) ?? "")
     }
+    if unanswered { fail("the app did not answer") }
 case "text":
-    for window in windows {
+    for window in windows(app) {
         print("== \((attribute(window, kAXTitleAttribute) as? String) ?? "")")
         _ = walk(window) { element in
             for name in [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute] {
@@ -245,6 +258,7 @@ case "text":
             return false
         }
     }
+    if unanswered { fail("the app did not answer") }
 case "press":
     guard args.count == 3 else { fail("ax press <pid> <title>") }
     var found: AXUIElement?
@@ -278,9 +292,9 @@ case "switch":
     }
     press(row.element)
 case "close":
-    guard let window = windows.first(where: { !(attribute($0, kAXTitleAttribute) as? String ?? "").isEmpty }),
-        let button = attribute(window, kAXCloseButtonAttribute)
-    else { fail("no window to close") }
+    guard let window = openWindow(app), let button = attribute(window, kAXCloseButtonAttribute) else {
+        fail("no window to close")
+    }
     press(button as! AXUIElement)
 case "fit":
     guard let window = openWindow(app), let screen = NSScreen.main else { fail("no window") }
@@ -291,8 +305,7 @@ case "fit":
     AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
 case "click":
     guard args.count == 3 || args.count == 4 else { fail("ax click <pid> <label> [below]") }
-    // The widget has no title, so the app's windows are searched where no titled one is open.
-    guard let window = titledWindow(app) ?? windows.first else { fail("no window") }
+    guard let window = openWindow(app, orAny: true) else { fail("no window") }
     click(
         reach({ find(args[2], below: args.count == 4 ? args[3] : nil, in: [window]) }, args[2], in: window))
 case "page":
@@ -324,6 +337,7 @@ case "value":
             roles: args[2].isEmpty ? [kAXPopUpButtonRole] : nil)
     else { fail("not found: \(args[2])") }
     print(attribute(element, kAXValueAttribute).map { "\($0)" } ?? "")
+    if unanswered { fail("the app did not answer") }
 case "focused":
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { fail("another app is in front") }
     guard let window = attribute(app, kAXFocusedWindowAttribute) else { fail("no focused window") }

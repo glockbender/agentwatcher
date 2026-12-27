@@ -58,7 +58,7 @@ impl Suite {
         self.pid().ok_or("The app quit during launch".into())
     }
     fn text(&self, pid: &str) -> String {
-        output(&mut cmd(&self.ax, &["text", pid])).unwrap_or_default()
+        window_text(&self.ax, pid).0
     }
     fn has(&self, pid: &str, pattern: &Regex) -> bool {
         pattern.is_match(&self.text(pid))
@@ -103,10 +103,9 @@ impl Suite {
         self.fresh()?;
         let pid = self.launch(case, Some(url))?;
         thread::sleep(Duration::from_secs(15));
-        if self.has(&pid, &regex("Install Update|error")?) {
-            self.evidence(case, &pid);
-            return Err("Unexpected update window".into());
-        }
+        absent(&self.ax, &pid, &regex("Install Update|error")?)
+            .inspect_err(|_| self.evidence(case, &pid))
+            .map_err(|e| format!("An update window where none belongs: {e}"))?;
         self.intact(&pid)
     }
     // A download cut short leaves its part in the temp folder (measured on macOS 15.7.7).
@@ -139,9 +138,8 @@ impl Suite {
             ))?;
         }
         shown?;
-        if self.has(&pid, &regex("Install and Relaunch")?) {
-            return Err("Failed download offered installation".into());
-        }
+        absent(&self.ax, &pid, &regex("Install and Relaunch")?)
+            .map_err(|e| format!("A failed download offers installation: {e}"))?;
         self.press(&pid, "Cancel Update")
             .or_else(|_| self.press(&pid, "OK"))
             .or_else(|_| self.press(&pid, "Cancel"))?;
@@ -200,8 +198,12 @@ impl Suite {
         ]
         .iter()
         .all(|s| text.contains(s))
-            && !text.contains("PROBE-INSTALLED")
-            && !text.to_lowercase().contains("automatically download");
+            && absent(
+                &self.ax,
+                &pid,
+                &regex("PROBE-INSTALLED|automatically download")?,
+            )
+            .is_ok();
         record_notes(if notes_present {
             Ok(())
         } else {
@@ -240,9 +242,8 @@ impl Suite {
                 self.evidence(&format!("{case}-badge"), &pid);
             }
             badged.map_err(|e| format!("No badge on the Dock icon: {e}"))?;
-            if self.has(&pid, &regex("Install Update")?) {
-                return Err("The offer did not wait".into());
-            }
+            absent(&self.ax, &pid, &regex("Install Update")?)
+                .map_err(|e| format!("The offer did not wait: {e}"))?;
             checked(&mut cmd(&self.ax, &["close", &pid]))?;
             let focused = || output(&mut cmd(&self.ax, &["focused", &pid]));
             let offered = wait(30, || {
@@ -296,10 +297,13 @@ impl Suite {
             self.evidence("no-write-access", &agent);
             self.press(&agent, "Cancel")?;
             thread::sleep(Duration::from_secs(5));
-            if self.has(&pid, &regex("Install Update|Install and Relaunch|error")?) {
-                self.evidence("no-write-access-after", &pid);
-                return Err("Update window remained open after Cancel".into());
-            }
+            absent(
+                &self.ax,
+                &pid,
+                &regex("Install Update|Install and Relaunch|error")?,
+            )
+            .inspect_err(|_| self.evidence("no-write-access-after", &pid))
+            .map_err(|e| format!("The update window stays after Cancel: {e}"))?;
             self.intact(&pid)
         })();
         let restore = fs::set_permissions(parent, permissions);

@@ -222,7 +222,7 @@ impl Run {
 
     fn desktop(&self, vm: &mut Machine) -> R {
         // A machine alone is up in well under a minute; beside another one it took longer than three.
-        let deadline = Instant::now() + Duration::from_secs(600);
+        let deadline = Instant::now() + Duration::from_secs(1200);
         loop {
             if self.interrupted.load(Ordering::Relaxed) {
                 return Err("Interrupted".into());
@@ -239,7 +239,7 @@ impl Run {
                 cmd("tart", &["exec", &vm.name, "pgrep", "-x", "Dock"])
                     .stdout(Stdio::null())
                     .stderr(io(fs::File::create(self.work.join("guest-login.log")))?),
-                Duration::from_secs(12),
+                Duration::from_secs(30),
                 &self.interrupted,
             )
             .is_ok()
@@ -248,7 +248,7 @@ impl Run {
             }
             if Instant::now() >= deadline {
                 return Err(format!(
-                    "The guest did not report a running Dock within 600 seconds. See {}/guest-login.log",
+                    "The guest did not report a running Dock within 1200 seconds. See {}/guest-login.log",
                     self.work.display()
                 ));
             }
@@ -305,6 +305,31 @@ pub(crate) fn wait(seconds: u64, mut predicate: impl FnMut() -> bool) -> R {
         thread::sleep(Duration::from_millis(500));
     }
     Err(format!("Timed out after {seconds} seconds"))
+}
+/// The words in an app's windows, and whether the app answered every question about them. What was
+/// read still counts when it did not; what is missing then says nothing.
+pub(crate) fn window_text(ax: &Path, pid: &str) -> (String, bool) {
+    cmd(ax, &["text", pid])
+        .output()
+        .map(|o| {
+            let text = String::from_utf8_lossy(&o.stdout).into_owned();
+            (text, o.status.success())
+        })
+        .unwrap_or_default()
+}
+/// Fails when the windows say it, or when the app never answered in full.
+pub(crate) fn absent(ax: &Path, pid: &str, pattern: &Regex) -> R {
+    let mut says = false;
+    wait(45, || {
+        let (text, whole) = window_text(ax, pid);
+        says = pattern.is_match(&text);
+        says || whole
+    })
+    .map_err(|_| format!("Whether the window says “{pattern}” is not known: no answer"))?;
+    if says {
+        return Err(format!("The window says “{pattern}”"));
+    }
+    Ok(())
 }
 /// The process that runs `program`, by its whole path.
 pub(crate) fn pid_of(program: &Path) -> Option<String> {
