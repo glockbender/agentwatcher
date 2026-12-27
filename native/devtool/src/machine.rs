@@ -181,8 +181,12 @@ impl Run {
             runner: None,
         };
         let log = io(fs::File::create(self.work.join("tart.log")))?;
+        // The clone is thrown away, so nothing of its disk has to be safe. Without the cache on this
+        // side the signature check of Codex 0.180.0-alpha.5.1 took 494 seconds in the machine while
+        // the Mac was busy, and 0.6 with it. Measured on Tart 2.40.1.
         vm.runner = Some(io(Command::new("tart")
             .args(["run", "--no-graphics"])
+            .arg("--root-disk-opts=caching=cached,sync=none")
             .arg(format!("--dir=aw:{}", self.share.display()))
             .arg(&name)
             .stdout(io(log.try_clone())?)

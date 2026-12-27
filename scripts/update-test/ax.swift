@@ -63,6 +63,15 @@ func titledWindow(_ app: AXUIElement) -> AXUIElement? {
         .first { !(attribute($0, kAXTitleAttribute) as? String ?? "").isEmpty }
 }
 
+/// The same window, waited for: on a busy Mac an app can be too slow to answer about its windows.
+func openWindow(_ app: AXUIElement) -> AXUIElement? {
+    for _ in 0..<50 {
+        if let window = titledWindow(app) { return window }
+        usleep(200_000)
+    }
+    return nil
+}
+
 /// The first element, from the top, that says `words` and stands under the text `below`. A control
 /// goes before a text of the same words.
 func find(_ words: String, below: String?, in roots: [AXUIElement], roles: Set<String>? = nil) -> AXUIElement? {
@@ -274,7 +283,7 @@ case "close":
     else { fail("no window to close") }
     press(button as! AXUIElement)
 case "fit":
-    guard let window = titledWindow(app), let screen = NSScreen.main else { fail("no window") }
+    guard let window = openWindow(app), let screen = NSScreen.main else { fail("no window") }
     let area = screen.visibleFrame
     var origin = CGPoint(x: area.minX, y: screen.frame.maxY - area.maxY)
     var size = area.size
@@ -287,7 +296,7 @@ case "click":
     click(
         reach({ find(args[2], below: args.count == 4 ? args[3] : nil, in: [window]) }, args[2], in: window))
 case "page":
-    guard args.count == 3, let window = titledWindow(app) else { fail("ax page <pid> <title>") }
+    guard args.count == 3, let window = openWindow(app) else { fail("no window, or not ax page <pid> <title>") }
     var sidebar: AXUIElement?
     _ = walk(window) { element in
         if role(element) == kAXOutlineRole { sidebar = element }
@@ -296,7 +305,7 @@ case "page":
     guard let sidebar else { fail("no sidebar") }
     click(reach({ find(args[2], below: nil, in: [sidebar]) }, args[2], in: window))
 case "choose":
-    guard args.count == 4, let window = titledWindow(app) else { fail("ax choose <pid> <item> <below>") }
+    guard args.count == 4, let window = openWindow(app) else { fail("ax choose <pid> <item> <below>") }
     click(reach({ find("", below: args[3], in: [window], roles: [kAXPopUpButtonRole]) }, args[3], in: window))
     for _ in 0..<30 {
         usleep(100_000)
@@ -308,7 +317,7 @@ case "choose":
     }
     fail("no such item: \(args[2])")
 case "value":
-    guard args.count == 3 || args.count == 4, let window = titledWindow(app) else { fail("no window") }
+    guard args.count == 3 || args.count == 4, let window = openWindow(app) else { fail("no window") }
     guard
         let element = find(
             args[2], below: args.count == 4 ? args[3] : nil, in: [window],

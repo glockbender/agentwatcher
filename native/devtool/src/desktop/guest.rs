@@ -7,13 +7,12 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// How many seconds to wait for what starts an agent. Before that the app reads the whole program to
-/// check its signature: half a second on a Mac, and over a minute from a machine's disk while the Mac
-/// under it is busy.
-const SLOW: u64 = 300;
+/// check its signature, and macOS looks over one that is new to it.
+const SLOW: u64 = 180;
 const PROMPT: &str = "Run the fixture command once.";
 /// Long enough for the app to ask for the plan's limits, which it does while a session works.
 const COMMAND: &str = "sleep 110";
@@ -195,14 +194,21 @@ impl Suite {
         let matching = regex(pattern)?;
         let missing = format!("The app started no “{pattern}” in {seconds} seconds");
         Ok(thread::spawn(move || {
-            let end = std::time::Instant::now() + Duration::from_secs(seconds);
-            while std::time::Instant::now() < end {
+            let begun = Instant::now();
+            let (mut last, mut blind) = (begun, Duration::ZERO);
+            while begun.elapsed() < Duration::from_secs(seconds) {
                 if let Some(found) = child_of(&app, &matching)? {
                     return Ok(found);
                 }
+                blind = blind.max(last.elapsed());
+                last = Instant::now();
                 thread::sleep(Duration::from_millis(60));
             }
-            Err(missing)
+            // A start shorter than the longest time between two looks may have been missed.
+            Err(format!(
+                "{missing}; looked at least every {:.1} s",
+                blind.as_secs_f64()
+            ))
         }))
     }
 
@@ -210,6 +216,8 @@ impl Suite {
     /// a picture makes macOS ask about screen recording, and that question keeps the focus.
     fn describe(&self, case: &str) {
         let mut about = self.text();
+        about.push_str("\n== started from the command line\n");
+        about.push_str(&fs::read_to_string(self.home.join(STARTED)).unwrap_or_default());
         if let Ok(pid) = self.pid() {
             for mut asked in [
                 cmd("ps", &["-axwwo", "pid,ppid,etime,command"]),
@@ -462,6 +470,8 @@ impl Suite {
         // The download is complete now, and nobody restarts Agent Watch for it. It asks once in half
         // an hour, and the machine's clock is nobody's.
         io(fs::write(&last, &whole))?;
+        // The background service keeps to the first stand-in's address and refuses another one.
+        checked(&mut cmd(self.claude(old)?, &["daemon", "stop", "--any"]))?;
         let ahead = cmd(
             "sudo",
             &["-n", "sh", "-c", "date $(date -v+31M +%m%d%H%M%Y)"],
