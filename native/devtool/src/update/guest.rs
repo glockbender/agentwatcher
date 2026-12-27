@@ -1,6 +1,5 @@
 use super::*;
 use regex::Regex;
-use std::io::Write;
 
 struct Suite {
     share: PathBuf,
@@ -12,14 +11,7 @@ struct Suite {
 
 impl Suite {
     fn pid(&self) -> Option<String> {
-        let target = self.copy.join("Contents/MacOS/AgentWatch");
-        output(&mut cmd("ps", &["-axo", "pid=,comm="]))
-            .ok()?
-            .lines()
-            .find_map(|line| {
-                let (pid, path) = line.trim().split_once(char::is_whitespace)?;
-                (path.trim() == target.to_str()?).then(|| pid.to_owned())
-            })
+        pid_of(&self.copy.join("Contents/MacOS/AgentWatch"))
     }
     fn quit(&self) -> R {
         if let Some(pid) = self.pid() {
@@ -66,7 +58,7 @@ impl Suite {
         self.pid().ok_or("The app quit during launch".into())
     }
     fn text(&self, pid: &str) -> String {
-        output(&mut cmd(&self.ax, &["text", pid])).unwrap_or_default()
+        window_text(&self.ax, pid).0
     }
     fn has(&self, pid: &str, pattern: &Regex) -> bool {
         pattern.is_match(&self.text(pid))
@@ -111,10 +103,9 @@ impl Suite {
         self.fresh()?;
         let pid = self.launch(case, Some(url))?;
         thread::sleep(Duration::from_secs(15));
-        if self.has(&pid, &regex("Install Update|error")?) {
-            self.evidence(case, &pid);
-            return Err("Unexpected update window".into());
-        }
+        absent(&self.ax, &pid, &regex("Install Update|error")?)
+            .inspect_err(|_| self.evidence(case, &pid))
+            .map_err(|e| format!("An update window where none belongs: {e}"))?;
         self.intact(&pid)
     }
     // A download cut short leaves its part in the temp folder (measured on macOS 15.7.7).
@@ -147,9 +138,8 @@ impl Suite {
             ))?;
         }
         shown?;
-        if self.has(&pid, &regex("Install and Relaunch")?) {
-            return Err("Failed download offered installation".into());
-        }
+        absent(&self.ax, &pid, &regex("Install and Relaunch")?)
+            .map_err(|e| format!("A failed download offers installation: {e}"))?;
         self.press(&pid, "Cancel Update")
             .or_else(|_| self.press(&pid, "OK"))
             .or_else(|_| self.press(&pid, "Cancel"))?;
@@ -208,8 +198,12 @@ impl Suite {
         ]
         .iter()
         .all(|s| text.contains(s))
-            && !text.contains("PROBE-INSTALLED")
-            && !text.to_lowercase().contains("automatically download");
+            && absent(
+                &self.ax,
+                &pid,
+                &regex("PROBE-INSTALLED|automatically download")?,
+            )
+            .is_ok();
         record_notes(if notes_present {
             Ok(())
         } else {
@@ -248,9 +242,8 @@ impl Suite {
                 self.evidence(&format!("{case}-badge"), &pid);
             }
             badged.map_err(|e| format!("No badge on the Dock icon: {e}"))?;
-            if self.has(&pid, &regex("Install Update")?) {
-                return Err("The offer did not wait".into());
-            }
+            absent(&self.ax, &pid, &regex("Install Update")?)
+                .map_err(|e| format!("The offer did not wait: {e}"))?;
             checked(&mut cmd(&self.ax, &["close", &pid]))?;
             let focused = || output(&mut cmd(&self.ax, &["focused", &pid]));
             let offered = wait(30, || {
@@ -304,10 +297,13 @@ impl Suite {
             self.evidence("no-write-access", &agent);
             self.press(&agent, "Cancel")?;
             thread::sleep(Duration::from_secs(5));
-            if self.has(&pid, &regex("Install Update|Install and Relaunch|error")?) {
-                self.evidence("no-write-access-after", &pid);
-                return Err("Update window remained open after Cancel".into());
-            }
+            absent(
+                &self.ax,
+                &pid,
+                &regex("Install Update|Install and Relaunch|error")?,
+            )
+            .inspect_err(|_| self.evidence("no-write-access-after", &pid))
+            .map_err(|e| format!("The update window stays after Cancel: {e}"))?;
             self.intact(&pid)
         })();
         let restore = fs::set_permissions(parent, permissions);
@@ -319,24 +315,9 @@ impl Suite {
     }
 }
 
-fn regex(pattern: &str) -> R<Regex> {
-    Regex::new(&format!("(?i){pattern}")).map_err(|e| e.to_string())
-}
-fn wait(seconds: u64, mut predicate: impl FnMut() -> bool) -> R {
-    let end = Instant::now() + Duration::from_secs(seconds);
-    while Instant::now() < end {
-        if predicate() {
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(500));
-    }
-    Err(format!("Timed out after {seconds} seconds"))
-}
 pub(super) fn run(args: &[String]) -> R {
-    if output(&mut cmd("sysctl", &["-n", "kern.hv_vmm_present"]))? != "1" {
-        return Err("Run update-guest only inside the disposable macOS guest".into());
-    }
-    let share = PathBuf::from("/Volumes/My Shared Files/aw");
+    only_in_a_machine("update-guest")?;
+    let share = PathBuf::from(MOUNTED);
     if !share.join("old.zip").is_file() {
         return Err("Missing mounted update fixture".into());
     }
@@ -352,25 +333,15 @@ pub(super) fn run(args: &[String]) -> R {
         copy: PathBuf::from("/Applications/AgentWatch.app"),
         ax,
     };
-    let mut report = io(fs::File::create(out.join("result.txt")))?;
-    let mut failed = false;
-    let mut record = |case: &str, status: R| -> R {
-        if let Err(error) = status {
-            failed = true;
-            io(writeln!(report, "{case} FAILED — {error}"))?;
-        } else {
-            io(writeln!(report, "{case} passed"))?;
-        }
-        io(report.flush())
-    };
+    let mut report = Report::new(&out)?;
     let url = |name: &str| format!("http://127.0.0.1:8123/feed/{name}.xml");
     match args {
-        [command, v] if command == "published" => record("published", suite.published(v))?,
+        [command, v] if command == "published" => report.record("published", suite.published(v))?,
         [] => {
             super::server::start(suite.share.join("serve"))?;
             // First: a picture of the screen, which other cases take, makes macOS 26 ask about screen
             // recording, and that question keeps the focus.
-            record("held-offer", suite.held(&url("good")))?;
+            report.record("held-offer", suite.held(&url("good")))?;
             for (name, url) in [
                 ("feed-broken", url("broken")),
                 (
@@ -378,7 +349,7 @@ pub(super) fn run(args: &[String]) -> R {
                     "http://127.0.0.1:9/appcast.xml".to_owned(),
                 ),
             ] {
-                record(name, suite.quiet_failure(name, &url))?;
+                report.record(name, suite.quiet_failure(name, &url))?;
             }
             for (name, feed, timeout) in [
                 ("download-error", "error", 30),
@@ -386,16 +357,17 @@ pub(super) fn run(args: &[String]) -> R {
                 ("download-stalled", "stall", 120),
                 ("bad-signature", "badsig", 30),
             ] {
-                record(name, suite.failed_download(name, &url(feed), timeout))?;
+                report.record(name, suite.failed_download(name, &url(feed), timeout))?;
             }
-            let installation = suite.retry(&url("good"), |notes| record("changes-listed", notes));
-            record("retry-after-failure", installation)?;
-            record("no-write-access", suite.read_only(&url("good")))?;
+            let installation =
+                suite.retry(&url("good"), |notes| report.record("changes-listed", notes));
+            report.record("retry-after-failure", installation)?;
+            report.record("no-write-access", suite.read_only(&url("good")))?;
         }
         _ => return Err("Usage: update-guest [published VERSION]".into()),
     }
     suite.quit()?;
-    if failed {
+    if report.failed {
         Err("One or more update scenarios failed".into())
     } else {
         Ok(())

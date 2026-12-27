@@ -96,6 +96,23 @@ impl Model {
     }
 }
 
+/// The same model for a check that starts the client itself.
+pub(crate) fn serve(client: Client, command: String, prompt: String) -> Result<()> {
+    let model = Model::start(
+        client,
+        Plan {
+            command,
+            prompt,
+            follow: None,
+        },
+    )?;
+    println!("{}", model.url);
+    loop {
+        thread::sleep(Duration::from_millis(500));
+        model.check()?;
+    }
+}
+
 impl Drop for Model {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);

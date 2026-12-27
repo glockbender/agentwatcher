@@ -78,7 +78,8 @@ description: Use when releasing the Agent Watch app — «выпусти рел�
 1. В `Resources/Info.plist` заменить строку под `CFBundleShortVersionString` правкой текста:
    `plutil -replace` переписывает весь файл табами. Коммит `Set the version to X.Y.Z` с
    `Info.plist` и `CHANGELOG.md`; проверка коммита — `task verify`.
-2. `task e2e-update` — обновление этой сборки в чистой машине, со всеми сбоями.
+2. `task e2e-update` — обновление этой сборки в чистой машине, со всеми сбоями. Затем
+   `task e2e-desktop` — окно, хуки обоих агентов и доверие Codex там же (`docs/window-check.md`).
 3. `task release` — zip и образ; zip распаковывается и проходит `codesign --verify --strict`,
    как его проверят установленные 0.3.0. Предупреждение о `SPARKLE_PRIVATE_KEY` здесь ожидаемо:
    фид подписывает CI. Затем `./scripts/devtool release-notes X.Y.Z` должен отработать без ошибки.

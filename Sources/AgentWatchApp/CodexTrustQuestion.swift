@@ -13,9 +13,11 @@ struct CodexTrustQuestion: Sendable {
     typealias Hook = CodexTrustCore.Hook
     typealias Problem = CodexTrustCore.Problem
 
-    /// How long one whole exchange may take. The slow case is the first start in a folder, where
-    /// Codex makes its databases.
-    static let defaultTimeout: TimeInterval = 15
+    /// How long one whole exchange may take. The slow cases are the first start in a folder, where
+    /// Codex makes its databases, and the first one after an update, which macOS holds while it looks
+    /// the new program over: 3.5 seconds on a fast Mac and 40 in a virtual machine. Measured on Codex
+    /// 0.180.0-alpha.5.1.
+    static let defaultTimeout: TimeInterval = 60
     /// How long a server is given to end by itself once its input is closed.
     static let defaultGrace: TimeInterval = 2
 

@@ -137,6 +137,34 @@ final class AgentInstallationLookupTests: XCTestCase {
         XCTAssertTrue(ProgramSignature.mayBeSound(program))
     }
 
+    /// A download that fills a file in place changes no date of the application.
+    func testARefusedProgramIsCheckedAgainAndAGoodOneIsNot() throws {
+        let program = try program("claude.app/Contents/MacOS/claude")
+        var checks = 0
+        var seconds: TimeInterval = 0
+        func isSound(_ answer: Bool) -> Bool {
+            ProgramSignature.isSound(program, now: { Date(timeIntervalSince1970: seconds) }) { _ in
+                checks += 1
+                seconds += 90
+                return answer
+            }
+        }
+        func mayBeSound() -> Bool {
+            ProgramSignature.mayBeSound(program, now: Date(timeIntervalSince1970: seconds))
+        }
+        XCTAssertFalse(isSound(false))
+        seconds += 59
+        XCTAssertFalse(isSound(true), "a broken program is not read again on every sweep, however slowly it reads")
+        XCTAssertFalse(mayBeSound())
+        seconds += 1
+        XCTAssertTrue(mayBeSound(), "the page offers it again, or nobody would ask")
+        XCTAssertTrue(isSound(true))
+        seconds += 9999
+        XCTAssertTrue(isSound(false))
+        XCTAssertTrue(mayBeSound())
+        XCTAssertEqual(checks, 2)
+    }
+
     /// Codex's entry is an unsigned script; the application beside it is what gets started.
     func testCodexsEntryIsJudgedByTheApplicationItStarts() throws {
         let entry = try program("ChatGPT.app/Contents/Resources/codex-cli/bin/codex")

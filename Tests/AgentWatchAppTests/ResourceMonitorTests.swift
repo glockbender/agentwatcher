@@ -138,9 +138,9 @@ final class ResourceMonitorTests: XCTestCase {
 
     /// The last row closes while a pass is under way, and another opens before it is back. That
     /// pass read the closed row and is not taken in; the new row gets a pass of its own at once,
-    /// not at the next tick five seconds on.
+    /// not at the next tick, which is too far off here to be what brings the report.
     func testAPassThatOutlivedItsRowsGivesWayToOneForTheRowsOpenNow() async {
-        let monitor = ResourceMonitor(isEnabled: true)
+        let monitor = ResourceMonitor(isEnabled: true, interval: 600)
         let reported = expectation(description: "a report")
         reported.assertForOverFulfill = false
         var reports: [ResourceReport] = []
@@ -154,7 +154,7 @@ final class ResourceMonitorTests: XCTestCase {
         let closed = row("a", processID: getpid(), phase: .sessionClosed)
         monitor.sessionsChanged([closed])
         monitor.sessionsChanged([closed, row("b", processID: getpid())])
-        await fulfillment(of: [reported], timeout: 4)
+        await fulfillment(of: [reported], timeout: 60)
         monitor.stop()
 
         XCTAssertEqual(reports.first.map { Array($0.sessions.keys) }, ["claude:b"])

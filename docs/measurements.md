@@ -374,6 +374,7 @@
 | Codex 0.180.0-alpha.5 | Настоящий Codex получил отказ на `bash` с терминалом, на `bash.exe --login -i` и на `cmd /k dir`, и набрать отправку ему стало некуда; `bash --version`, `'…' \| bash` и `bash -c '…'` хук пропустил. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Codex 0.180.0-alpha.5 | Принудительная отправка получила отказ, вызов по его совету открыл оба шага окна от имени человека, и сервер принял отправку. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | Codex 0.180.0-alpha.5 | Простые записи `cmd` всё равно получают верное решение, а `git pu^sh -f …` и `git %P% -f …` проходят. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
+| Codex 0.180.0-alpha.5.1 | Measured on Codex 0.180.0-alpha.5.1. | `Sources/AgentWatchApp/CodexTrustQuestion.swift` |
 | Codex 0.180.0-alpha.5.1 | Measured on Codex 0.180.0-alpha.5.1. | `Sources/AgentWatchLookup/AgentInstallationLookup.swift` |
 | Codex 0.180.0-alpha.5 | Measured on Codex 0.180.0-alpha.5, 0.174.0-alpha.17: `hooks/list` answers with every hook that applies in a folder, `config/batchWrite` with `upsert` adds to the table and leaves its other entries, and the rest of the file with its… | `native/core/src/codex_trust.rs` |
 | Codex 0.180.0-alpha.5 | Measured on Codex 0.180.0-alpha.5. | `native/core/src/reducer.rs` |
@@ -736,6 +737,7 @@
 | 26.6.2 | Такую просьбу приложение узнаёт по отправителю: её присылает сам Dock. | [menu-bar.md, «Значок в Dock»](menu-bar.md#значок-в-dock) |
 | 26.6.2 | **Клон машины `aw-golden` на Tart 2.40.1 окна не показывает**, и SIP в нём выключена (`csrutil status`): о TCC на настоящем Mac он ничего не говорит. | [tool-adapters.md, «На чьё имя macOS запишет доступ к съёмному тому»](proposals/tool-adapters.md#на-чьё-имя-macos-запишет-доступ-к-съёмному-тому) |
 | 26.6.2 | Вердикт для каждого способа — по полю `responsible` строки `AUTHREQ_ATTRIBUTION` журнала `tccd` (подсистема `com.apple.TCC`), а не только по окну. | [tool-adapters.md, «На чьё имя macOS запишет доступ к съёмному тому»](proposals/tool-adapters.md#на-чьё-имя-macos-запишет-доступ-к-съёмному-тому) |
+| 26.6.2 | Раньше снимать его нельзя: на снимок macOS отвечает вопросом о записи экрана, и вопрос забирает клавиатуру себе. | [window-check.md, «Когда случай не прошёл»](window-check.md#когда-случай-не-прошёл) |
 | 26.6.2 | The app says where its item is; the window with that place is Control Center's on macOS 26, so its owner does not tell whose item it is (measured on macOS 26.6.2). | `.claude/skills/readme-media/scripts/aw-media.swift` |
 | 26.6.2 | The process that draws permission dialogs (measured on macOS 26.6.2). | `.claude/skills/readme-media/scripts/aw-media.swift` |
 | 26.6.2 | A window shown over another app's full screen waits with it until the person goes to another app: for an app in the Dock macOS switches to the desktop instead of showing the window there (measured on macOS 26.6.2). | `Sources/AgentWatchApp/DockPresence.swift` |
