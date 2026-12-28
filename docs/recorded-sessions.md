@@ -76,9 +76,9 @@ Claude Code 2.1.354, macOS 27.2). Отличается запаздывание 
   с `ANTHROPIC_BASE_URL` на `127.0.0.1` и выдуманным ключом, а сервер отдавал ответы по списку. Так не
   нужен вход, не тратится лимит, и вызов приходит ровно тот, что нужен случаю. Клавиши на диалог
   нажимает сценарий, в псевдотерминале, без окна. Сценария в репозитории нет.
-- **Платный: отвечает настоящая модель.** Так сняты записи с Windows. Их снимает
-  `native/windows-shell/paid/paid-check.ps1` после согласия владельца, и там же список готовых
-  запросов ([платные проверки](paid-checks.md)).
+- **Paid: a model uses subscription quota or money.** Use `native/windows-shell/paid/paid-check.ps1`
+  to list scenarios and record a Windows session. Follow the [consent rules](paid-checks.md#when-to-ask)
+  and pass the exact prompt count for each run.
 
 Хук сохраняет свой вход целиком с моментом старта, а сценарий рядом раз в 40 мс смотрит, выросли ли
 транскрипт и сменилась ли запись процесса.

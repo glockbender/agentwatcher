@@ -17,10 +17,10 @@ on the row»): его дифф — рабочий пример каждого ш
 1. **Замерить источник.** Какой хук или запись транскрипта говорит о начале и о конце, в каком
    порядке, с какими полями, есть ли `agent_id` и идентификатор. Как замерять без человека:
    - сервер-проба или сценарий, который вызывает событие;
-   - `claude -p --model haiku --settings <файл>` с хуками, которые дописывают stdin в файл в
-     scratchpad. **Это платно**: сначала сказать владельцу, сколько запросов уйдёт и какому агенту, и
-     дождаться «да» ([платные проверки](../../../docs/paid-checks.md)). Бесплатно то же часто видно с
-     местным сервером вместо модели ([как снять запись](../../../docs/recorded-sessions.md));
+   - For `claude -p --model haiku --settings <file>`, have the hooks append stdin to a scratch
+     file. Follow the [paid-check rules](../../../docs/paid-checks.md#when-to-ask) and reuse
+     in-scope session permission. Prefer a [local fixture](../../../docs/recorded-sessions.md#как-снять-новую)
+     when it can reproduce the event.
    - код агента читать в бинарнике (`LC_ALL=C grep -a`). Не запускать бинарник ради версии:
      `claude --version` внутри ClaudeCode.app вывел на экран владельца диалог Gatekeeper.
 2. **Решить, что это за факт**, — от этого зависит всё остальное:

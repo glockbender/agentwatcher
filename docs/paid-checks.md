@@ -5,31 +5,40 @@
 [проверка виджета](widget-windows-check.md) и [проверка окна настроек](settings-windows-check.md);
 что лежит в записях сессий — [recorded-sessions.md](recorded-sessions.md).
 
-Платная проверка — та, в которой отвечает настоящая модель: каждый запрос расходует лимит или деньги
-того аккаунта, в который вошёл агент. Запуск программы `claude` или `codex` сам по себе бесплатен.
+## When to ask
 
-## Правило
+Both clients follow [AGENTS.md](../AGENTS.md). A check is paid if it can spend money or use
+subscription quota. A local model needs no spending approval if you have verified that the
+whole run stays local, with no external charge, quota use or paid fallback. A model name or
+localhost address alone proves none of that. If uncertain, treat the run as paid.
 
-Перед каждым платным запуском владелец видит, что он платный, сколько в нём запросов и какой агент
-отвечает, и говорит «да». Разрешение действует на один названный запуск.
+Before a paid run, check the owner's permission in the current chat:
 
-Его держат три ступени, и каждая работает без следующей:
+- **No permission:** say which agent will run, that the check is paid and how many prompts
+  it can send at most. Wait for consent. A yes covers that run only, not a retry.
+- **Explicit session permission:** proceed without asking again for runs and retries in scope
+  until revoked or the session ends. No special phrase is required. Count a paid worker
+  launch against the caller's budget. No new chat, including the worker's, inherits consent.
+- **Limits:** count previous runs and retries against the stated budget. With five prompts
+  allowed and three spent, a two-prompt run fits; a three-prompt run does not. If the remaining
+  budget is unclear or insufficient, stop before running and ask only for the missing scope.
+  Permission to spend does not grant other permissions.
+- **Refusal or revocation:** stop. Do not ask again for the denied scope unless the owner
+  reopens it.
 
-1. **Вопрос в чате.** Агент спрашивает сам, по пункту в `AGENTS.md`. Программа его не заставляет.
-2. **Число запросов в самой команде.** `paid-check.ps1` без `-OwnerAgreedToPrompts <число>` только
-   рассказывает, что отправил бы, и выходит с кодом 3. Чужое число — тоже отказ: «да» на два запроса
-   не годится для пяти. Эта ступень работает и для Claude Code, и для Codex.
-3. **Тест `native/windows-app/tests/paid_checks.rs`.** Он падает, если сценарий начал работу без
-   согласия или если скрипт вне папки `paid` запускает агента с запросом. Его гоняют обе проверки перед коммитом и отправкой.
+## What enforces this
 
-### Чего они не ловят
+1. **The agent** checks consent in chat. The project has no automatic session budget counter.
+2. **The runners** check each command, not the owner's consent. For example, `paid-check.ps1`
+   reports the planned prompts and exits with code 3 if `-OwnerAgreedToPrompts` is absent or
+   incorrect. Neither runner's reminder to ask cancels valid consent, and passing the
+   right number does not grant it.
+3. **The tests** in `native/windows-app/tests/paid_checks.rs` check the Windows runner with
+   stand-ins and scan scripts outside the `paid` folder for direct agent launches.
 
-- Прямой `claude -p` или `codex exec` не остановит ничто: если агент не спросил, запуск пройдёт.
-  Правил `ask` и хука для этого нет намеренно
-  ([ADR-0076](adr/0076-nothing-but-the-agent-asks-about-a-paid-start.md)).
-- Число запросов в команду агент может вписать и сам, без согласия владельца.
-- В команде, которая запускает скрипт, не видно, что внутри него агент. Поэтому такие скрипты лежат в
-  одной папке, а тест не даёт завести их в другой.
+Direct launches such as `claude -p` and `codex exec` have no project-level permission prompt or
+blocking hook by design ([ADR-0076](adr/0076-nothing-but-the-agent-asks-about-a-paid-start.md)).
+The agent must apply the same rules even when a script or terminal starts the check.
 
 ## Что бесплатно
 
@@ -58,13 +67,12 @@
 | `check` | настоящий Claude Code, хуки приложения, настоящий отправитель и отладочная сборка; читает журнал событий и строки виджета. `codex-forced-push` вместо них берёт Codex, защиту Git и учебный репозиторий с местным сервером | `[ok]` и `[FAIL]`, код выхода |
 | `recording` | снимает сессию Claude Code или Codex для `Fixtures/Recorded` | сырая запись в папке запуска |
 
-Платны и два навыка вне этой папки. `readme-media` снимает ролики с настоящим `claude`: команда
-`scripts/devtool media` без `AW_OWNER_AGREED_TO_PROMPTS=<число>` ничего не отправляет и называет
-нужное число. `context-icon` на первом шаге измеряет событие через `claude -p`: числа там нет, и
-спросить владельца должен сам агент.
-
-Текст, набранный в открытую сессию руками инструментов съёмки (`vm.sh sh`, `aw-media type` и `key`),
-тоже запрос: число согласия его не видит, и на него нужно отдельное «да».
+The same rules apply to `readme-media` and the first `context-icon` probe. For paid commands,
+`scripts/devtool media` reports the maximum if `AW_OWNER_AGREED_TO_PROMPTS` is missing.
+Pass that exact number, not the remaining budget. A zero-prompt take such as `take rows`
+can start recording immediately without a count. The `claude -p` probe and
+prompts typed into an open session with `vm.sh sh`, `aw-media type` or `key` have no such check.
+Include them in the budget yourself.
 
 В сценариях `paid-check.ps1` Claude отвечает моделью Haiku, Codex — той, что названа в его папке. При
 съёмке роликов отвечает модель, которая стоит у аккаунта по умолчанию. Один запрос может стоить больше
@@ -83,11 +91,11 @@ powershell -ExecutionPolicy Bypass -File native/windows-shell/paid/paid-check.ps
 powershell -ExecutionPolicy Bypass -File native/windows-shell/paid/paid-check.ps1 -Scenario question-escaped,headless-run
 ```
 
-После «да» владельца к той же команде добавляют число запросов: `-OwnerAgreedToPrompts 2`. Несколько
-сценариев собирают в один запуск, чтобы спросить один раз.
+Once the run is covered, add `-OwnerAgreedToPrompts 2` to the second command. Even with session
+permission, use the exact count for the selected scenarios on every run.
 
-Код выхода: 0 — всё прошло, 1 — проверка упала, 2 — чего-то не хватает и ничего не запущено, 3 — нет
-согласия.
+Exit codes: 0 — passed; 1 — check failed; 2 — missing prerequisites; 3 — missing or incorrect
+prompt count. Codes 2 and 3 mean nothing started.
 
 ## Что нужно один раз
 
