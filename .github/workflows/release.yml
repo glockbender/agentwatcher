@@ -37,7 +37,7 @@ jobs:
       - name: Install Task
         run: brew install go-task
 
-      # The same gate as every push, run again here: a tag can point at any commit, including
+      # The same gate as after every merge, run again here: a tag can point at any commit, including
       # one that never went through a pull request.
       - name: Verify
         run: task verify

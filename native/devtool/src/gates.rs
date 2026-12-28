@@ -407,28 +407,32 @@ mod tests {
                 .success()
         );
     }
-    #[test]
-    fn the_windows_gate_lints_what_the_windows_job_lints() {
+    /// The packages the parts of the Windows job name under `key`.
+    fn in_the_windows_job(key: &str) -> Vec<String> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let workflow = std::fs::read_to_string(root.join(".github/workflows/verify.yml")).unwrap();
-        let lines: Vec<&str> = workflow.lines().collect();
-        let clippy = lines
-            .iter()
-            .position(|line| line.contains("cargo clippy"))
-            .expect("the workflow runs Clippy");
-        let loop_line = lines[..clippy]
-            .iter()
-            .rev()
-            .find(|line| line.contains("for package in"))
-            .expect("Clippy runs in a loop over packages");
-        let in_job: Vec<&str> = loop_line
-            .split("for package in")
-            .nth(1)
-            .and_then(|rest| rest.split(';').next())
-            .unwrap_or_default()
-            .split_whitespace()
+        workflow
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix(key)?.strip_prefix(": "))
+            .flat_map(str::split_whitespace)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn the_windows_gate_lints_and_tests_what_the_windows_job_does() {
+        assert_eq!(in_the_windows_job("lint"), WINDOWS_CLIPPY);
+        let mut in_job = in_the_windows_job("test");
+        in_job.sort();
+        let mut in_gate: Vec<String> = windows_checks()
+            .into_iter()
+            .filter(|step| step.get(4).is_some_and(|command| command == "test"))
+            .filter_map(|step| step.get(6)?.split('/').nth(1).map(str::to_owned))
             .collect();
-        assert_eq!(in_job, WINDOWS_CLIPPY);
+        in_gate.sort();
+        // Git protection's tests run twice, the second time with the fixture.
+        in_gate.dedup();
+        assert_eq!(in_job, in_gate);
     }
 
     #[test]

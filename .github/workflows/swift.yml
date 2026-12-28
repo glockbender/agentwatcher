@@ -1,0 +1,45 @@
+name: swift
+
+# Compiles the app, its tests and the widget with the runner's Swift, which is older than ours and
+# refuses what ours takes. It runs only for a change to what that compiler reads: GitHub often has
+# no free Mac and cancels the job after 15 minutes, and no other change should wait for one.
+on:
+  pull_request:
+    paths:
+      - "**/*.swift"
+      - "Package.swift"
+      - "Package.resolved"
+      - "Sources/**"
+      - "native/core-ffi/**"
+      - ".github/workflows/swift.yml"
+
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal
+
+      # `--build-tests` links the app and its tests against the core's library.
+      # The widget is no part of the package: `devtool build-app` compiles it with these flags.
+      - name: Compile the app, its tests and the widget
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: |
+          ./scripts/devtool core-ffi
+          swift build --build-tests -Xswiftc -warnings-as-errors
+          xcrun --sdk macosx swiftc -typecheck -parse-as-library -application-extension \
+            -warnings-as-errors -target "$(uname -m)-apple-macosx14.0" \
+            WidgetExtension/AgentWatchWidget.swift
