@@ -276,6 +276,14 @@ fn run_task(task: &str, index: Option<&str>) -> Result<(), String> {
     if let Some(index) = index {
         checks.env("AGENT_WATCH_VERIFY_INDEX", index);
     }
+    // The optimisation of a release takes minutes and changes no answer a check looks at. Only a
+    // gate leaves it out: `task verify` in CI tests what people get, and `task build-app` builds the
+    // copy a person installs.
+    checks.envs([
+        ("CARGO_PROFILE_RELEASE_OPT_LEVEL", "1"),
+        ("CARGO_PROFILE_RELEASE_LTO", "false"),
+        ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16"),
+    ]);
     isolate_repository(&mut checks)?;
     let status = checks.arg(task).status().map_err(|e| e.to_string())?;
     if !status.success() {
