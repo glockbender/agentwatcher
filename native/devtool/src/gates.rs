@@ -328,7 +328,7 @@ fn windows_checks() -> Vec<Vec<String>> {
             "--test",
             "cli",
             "--",
-            "--test-threads=2",
+            "--test-threads=6",
         ],
     ));
     checks
