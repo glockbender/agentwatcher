@@ -22,6 +22,7 @@ use std::{
 const TASK: &str = "#!/bin/sh
 folder=$(dirname \"$TASK_LOG\")
 echo \"$1\" >> \"$TASK_LOG\"
+echo \"$CARGO_PROFILE_RELEASE_OPT_LEVEL $CARGO_PROFILE_RELEASE_LTO $CARGO_PROFILE_RELEASE_CODEGEN_UNITS\" > \"$folder/optimisation\"
 [ ! -e \"$folder/edit\" ] || echo edited >> tracked
 [ ! -e \"$folder/stage\" ] || { echo staged >> tracked; git add tracked; }
 [ ! -e \"$folder/commit\" ] || git commit --quiet --no-verify --allow-empty -m meanwhile
@@ -499,6 +500,15 @@ fn a_full_gate_waits_for_the_one_in_another_worktree_and_documents_do_not() {
     drop(turn);
     assert!(code.wait().unwrap().success());
     assert_eq!(repo.take_tasks(), ["verify"]);
+}
+
+#[test]
+fn a_gate_builds_without_the_optimisation_of_a_release() {
+    let repo = Repository::new();
+    repo.commit();
+
+    let optimisation = fs::read_to_string(repo.base.join("optimisation")).unwrap();
+    assert_eq!(optimisation, "1 false 16\n");
 }
 
 #[test]

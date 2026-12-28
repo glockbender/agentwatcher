@@ -35,7 +35,8 @@ that `git rev-parse --git-path agent-watch-gate` names.
 
 Full gates of this repository's worktrees run one at a time: a second one says whose it waits for,
 and after 30 minutes runs beside it. `task verify` run by hand waits for nobody. A gate can
-therefore take longer than a ten-minute limit of an agent's tool: commit and push in the background.
+therefore take longer than a ten-minute limit of an agent's tool: commit and push in the background,
+and change nothing in that worktree until it ends, because a push stops when its files changed.
 
 When a commit changes only `docs/**/*.md`, `README.md`, `TROUBLESHOOTING.md`, `AGENTS.md` or
 `CLAUDE.md`, the gate runs only `task lint-documents`. So does a push whose files differ only in
@@ -101,7 +102,9 @@ or a message in one. `docs/paid-checks.md` says which checks are paid and which 
   Signed Root, Code Signing. It need not be trusted, so `security find-identity -v` will not list
   it.
 - **`task verify` replaces `dist/AgentWatch.app`.** Install hooks from a copy in
-  `/Applications` so they keep pointing at the installed bundle.
+  `/Applications` so they keep pointing at the installed bundle. A gate builds the Rust programs in
+  that bundle without the optimisation of a release: before you install a copy, run
+  `task build-app`.
 - **A debug copy that installs hooks needs `AGENT_WATCH_HOME_DIR` beside `AGENT_WATCH_SUPPORT_DIR`.**
   It names the home that holds `.claude` and `.codex`. `HOME` cannot do it: Foundation returns the
   account's home whatever `HOME` says, while both agents follow `HOME`. Give the same value to a
