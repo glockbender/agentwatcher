@@ -82,9 +82,11 @@ description: Use when releasing the Agent Watch app — «выпусти рел�
    `task e2e-desktop` — окно, хуки обоих агентов и доверие Codex там же (`docs/window-check.md`).
 3. `task release` — zip и образ; zip распаковывается и проходит `codesign --verify --strict`,
    как его проверят установленные 0.3.0. Предупреждение о `SPARKLE_PRIVATE_KEY` здесь ожидаемо:
-   фид подписывает CI. Затем `./scripts/devtool release-notes X.Y.Z` должен отработать без ошибки.
-4. `git push origin HEAD:main` — одинаково с `main` и с ветки worktree. Проверка пуша —
-   `task verify-all`; `git-guard` спросит владельца.
+   фид подписывает CI. В `dist/AgentWatch.app` после неё лежит сборка с подписью ad-hoc: копию для
+   своего Mac собирает `task build-app`. Затем `./scripts/devtool release-notes X.Y.Z` должен отработать без ошибки.
+4. `git push origin HEAD:main` — одинаково с `main` и с ветки worktree. Если коммит
+   прошёл проверку в этом же worktree, пуш добавит к ней только `task probe-update`; иначе
+   повторит её всю. `git-guard` спросит владельца.
 5. `git tag -a vX.Y.Z -m "Agent Watch X.Y.Z"`, затем `git push origin vX.Y.Z`.
 6. `release.yml`: id из `gh run list --workflow release.yml --limit 1`, затем
    `gh run watch <id> --exit-status`.

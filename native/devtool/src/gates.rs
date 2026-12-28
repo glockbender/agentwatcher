@@ -1,6 +1,7 @@
 //! Repository-local Git gates. Verify the same tree that Git is about to record or send.
 use std::{
     io::{self, BufRead},
+    path::PathBuf,
     process::Command,
 };
 
@@ -47,25 +48,143 @@ fn isolate_repository(command: &mut Command) -> Result<(), String> {
 
 pub fn run(command: &str) -> Result<(), String> {
     let pushing = command == "pre-push";
-    if pushing {
-        let head = git(&["rev-parse", "HEAD"])?;
-        if !needs_branch_check(io::stdin().lock(), String::from_utf8_lossy(&head).trim())? {
-            println!("pre-push: only tags or deletions; skipping the branch gate");
-            return Ok(());
+    let pushed = if pushing { Some(head()?) } else { None };
+    if let Some(pushed) = &pushed
+        && !needs_branch_check(io::stdin().lock(), pushed)?
+    {
+        println!("pre-push: only tags or deletions; skipping the branch gate");
+        return Ok(());
+    }
+    if !is_what_goes_out(pushing)? {
+        return Err(format!(
+            "{command}: the working tree contains changes outside the commit being checked"
+        ));
+    }
+    let passed = passed_checks(pushing);
+    // Only a push takes the word of an earlier run: it sends what a commit has just checked.
+    if pushing && passed.as_ref().is_some_and(PassedChecks::are_recorded) {
+        println!("{command}: these files have already passed the checks here; not repeating them");
+    } else {
+        run_checks()?;
+        refuse_another_commit(pushed.as_deref())?;
+        // An edit made while the checks ran may be in what they built.
+        if let Some(passed) = passed
+            && is_what_goes_out(pushing).is_ok_and(|clean| clean)
+            && tree(pushing).as_ref() == Some(&passed.tree)
+        {
+            passed.record();
         }
     }
+    if pushing { check_the_release() } else { Ok(()) }
+}
+
+fn head() -> Result<String, String> {
+    let head = git(&["rev-parse", "HEAD"])?;
+    Ok(String::from_utf8_lossy(&head).trim().to_owned())
+}
+
+/// Git chose what to push before it started the gate, so a commit checked out since then would be
+/// checked in its place.
+fn refuse_another_commit(pushed: Option<&str>) -> Result<(), String> {
+    match pushed {
+        Some(pushed) if head()? != pushed => {
+            Err("pre-push: another commit was checked out while the gate ran; push again".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Whether the working tree holds exactly what the commit or the push takes.
+fn is_what_goes_out(pushing: bool) -> Result<bool, String> {
     let mut diff = Command::new("git");
     diff.args(["diff", "--quiet"]);
     if pushing {
         diff.arg("HEAD");
     }
-    if !diff.status().map_err(|e| e.to_string())?.success()
-        || !git(&["ls-files", "--others", "--exclude-standard", "-z"])?.is_empty()
-    {
-        return Err(format!(
-            "{command}: the working tree contains changes outside the commit being checked"
-        ));
+    Ok(diff.status().map_err(|e| e.to_string())?.success()
+        && git(&["ls-files", "--others", "--exclude-standard", "-z"])?.is_empty())
+}
+
+/// The Git tree being checked. Another program that holds the index can make it unknown, which
+/// must cost a repeated run and never a refused commit.
+fn tree(pushing: bool) -> Option<String> {
+    let tree = if pushing {
+        git(&["rev-parse", "HEAD^{tree}"])
+    } else {
+        // The index Git hands the hook holds what the commit will hold.
+        git(&["write-tree"])
+    };
+    Some(String::from_utf8_lossy(&tree.ok()?).trim().to_owned())
+}
+
+/// The record that this worktree's files passed the checks, kept in its Git folder.
+///
+/// The list of checks and the Rust toolchain are files of the tree, so the tree names them too.
+/// What the tree does not name are the system, Git and, on a Mac, Swift.
+struct PassedChecks {
+    file: PathBuf,
+    tree: String,
+    text: String,
+}
+
+/// The record a passed run would leave. Without it the checks run and nothing is remembered.
+fn passed_checks(pushing: bool) -> Option<PassedChecks> {
+    let tree = tree(pushing)?;
+    let file = git(&[
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "agent-watch-gate",
+    ])
+    .ok()?;
+    let file = String::from_utf8(file).ok()?;
+    Some(PassedChecks {
+        file: file.trim_end_matches(['\r', '\n']).into(),
+        text: format!("{tree}\n{}", tool_versions()?),
+        tree,
+    })
+}
+
+impl PassedChecks {
+    fn are_recorded(&self) -> bool {
+        std::fs::read_to_string(&self.file).is_ok_and(|text| text == self.text)
     }
+
+    /// A record that cannot be written costs the next push a full run, never this gate.
+    fn record(&self) {
+        if let Err(error) = std::fs::write(&self.file, &self.text) {
+            eprintln!("{}: {error}", self.file.display());
+        }
+    }
+}
+
+/// The versions of what the checks use and the repository does not pin.
+fn tool_versions() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    const TOOLS: [&[&str]; 4] = [
+        &["git", "--version"],
+        &["sw_vers"],
+        &["swift", "--version"],
+        // Names the SDK and the Xcode or Command Line Tools it comes from.
+        &["xcrun", "--show-sdk-path"],
+    ];
+    #[cfg(windows)]
+    const TOOLS: [&[&str]; 2] = [&["git", "--version"], &["cmd", "/c", "ver"]];
+    #[cfg(not(any(target_os = "macos", windows)))]
+    const TOOLS: [&[&str]; 2] = [&["git", "--version"], &["uname", "-srm"]];
+    let mut versions = String::new();
+    for tool in TOOLS {
+        let (program, arguments) = tool.split_first()?;
+        let output = Command::new(program).args(arguments).output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        versions.push_str(&String::from_utf8_lossy(&output.stdout));
+    }
+    Some(versions)
+}
+
+fn run_checks() -> Result<(), String> {
     let index = if std::env::var_os("GIT_INDEX_FILE").is_some() {
         let index = git(&["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
         let index = String::from_utf8(index).map_err(|e| e.to_string())?;
@@ -74,21 +193,31 @@ pub fn run(command: &str) -> Result<(), String> {
         None
     };
     #[cfg(not(windows))]
-    {
-        let task = if pushing { "verify-all" } else { "verify" };
-        let mut checks = Command::new("task");
-        if let Some(index) = &index {
-            checks.env("AGENT_WATCH_VERIFY_INDEX", index);
-        }
-        isolate_repository(&mut checks)?;
-        let status = checks.arg(task).status().map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(format!("task {task}: {status}"));
-        }
-        Ok(())
-    }
+    return run_task("verify", index.as_deref());
     #[cfg(windows)]
     run_windows_checks(index.as_deref())
+}
+
+/// What a push checks beside the files: the published release, whose probe is Unix only.
+fn check_the_release() -> Result<(), String> {
+    #[cfg(not(windows))]
+    return run_task("probe-update", None);
+    #[cfg(windows)]
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn run_task(task: &str, index: Option<&str>) -> Result<(), String> {
+    let mut checks = Command::new("task");
+    if let Some(index) = index {
+        checks.env("AGENT_WATCH_VERIFY_INDEX", index);
+    }
+    isolate_repository(&mut checks)?;
+    let status = checks.arg(task).status().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err(format!("task {task}: {status}"));
+    }
+    Ok(())
 }
 
 /// The Rust toolchain every check builds with, as `task` pins it.
