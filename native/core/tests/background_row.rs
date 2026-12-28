@@ -14,15 +14,13 @@
 //! A terminal session is deliberately not covered: it is a window a person just opened, and
 //! the session lifecycle tests hold the rule that its row appears at once.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{claude_event, moment, seconds, session_at_index};
 use agent_watch_core::{
     AgentSource, EventEnvelope, EventKind, Moment, SessionClientKind, SessionMode, SessionPhase,
     SessionSnapshot, SessionStateEngine,
 };
-use support::{claude_event, moment, seconds, session_at_index};
 
 fn start() -> Moment {
     moment(5_000)

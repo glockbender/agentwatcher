@@ -7,8 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-mod support;
-
+use crate::support::{claude_session, session_at_index};
 use agent_watch_core::freshness::DEFAULT_DISCONNECT_AFTER;
 use agent_watch_core::json::JsonValue;
 use agent_watch_core::session::ActivityKind;
@@ -21,7 +20,6 @@ use agent_watch_core::{
     AgentSource, Moment, RowDismissal, SessionClientKind, SessionMode, SessionPhase,
     SessionSnapshot,
 };
-use support::{claude_session, session_at_index};
 
 use RowPart::{Agent, Branch, Context, Counters, Fault, Gap, Lamp, Name, Resources, Timer};
 
@@ -765,7 +763,7 @@ fn the_model_says_when_its_dismiss_button_works() {
 // MARK: - Against what Swift wrote: `Fixtures/RowLayout`
 
 fn recorded(name: &str) -> Vec<u8> {
-    let path = support::fixture("RowLayout").join(name);
+    let path = crate::support::fixture("RowLayout").join(name);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 

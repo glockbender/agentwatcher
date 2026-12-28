@@ -4,11 +4,10 @@
 //! The cases of `SessionAttentionTests` on the Swift side, under the same names. The rest, the
 //! silence rules among them, have no Swift counterpart.
 
-mod support;
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::support::{claude_session, moment, seconds, session_at_index, shell};
 use agent_watch_core::silence::{
     DEFAULT_UNEXPLAINED_AFTER, fault, is_expected, is_unexplained, may_end_without_a_hook,
 };
@@ -16,7 +15,6 @@ use agent_watch_core::{
     AgentSource, Moment, MonitoringFault, SessionAttention, SessionAttentionCounts,
     SessionClientKind, SessionMode, SessionPhase, SessionSnapshot,
 };
-use support::{claude_session, moment, seconds, session_at_index, shell};
 
 // MARK: - SessionAttentionTests
 

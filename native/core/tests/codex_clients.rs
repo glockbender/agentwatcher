@@ -3,8 +3,6 @@
 use agent_watch_core::codex_clients::{CodexProgram, clients_of};
 use agent_watch_core::{AgentSource, SessionPhase, SessionSnapshot, label_for_raw_identifier};
 
-mod support;
-
 const THREAD: &str = "019b4a52-0b1c-7d10-9a55-1c2d3e4f5061";
 
 fn program(process_id: i32, folder: &str, words: &[&str]) -> CodexProgram {
@@ -20,7 +18,8 @@ fn program(process_id: i32, folder: &str, words: &[&str]) -> CodexProgram {
 
 fn thread(phase: SessionPhase) -> SessionSnapshot {
     let id = SessionSnapshot::id_for(AgentSource::Codex, &label_for_raw_identifier(THREAD));
-    let mut thread = SessionSnapshot::new(&id, AgentSource::Codex, 0, support::moment(1_000));
+    let mut thread =
+        SessionSnapshot::new(&id, AgentSource::Codex, 0, crate::support::moment(1_000));
     thread.phase = phase;
     thread
 }

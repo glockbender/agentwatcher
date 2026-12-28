@@ -2,11 +2,9 @@
 //!
 //! The cases live only here: Swift no longer holds the rule.
 
-mod support;
-
+use crate::support::{claude_session, moment, seconds};
 use agent_watch_core::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER};
 use agent_watch_core::{Moment, SessionFreshness, SessionPhase, SessionSnapshot};
-use support::{claude_session, moment, seconds};
 
 fn start() -> Moment {
     moment(1_000)

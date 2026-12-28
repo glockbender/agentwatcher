@@ -1,10 +1,9 @@
 //! What a live agent process is worth on the widget before anything has been heard from it,
 //! and what happens when it finally speaks.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{claude_event, ingest, moment, seconds};
 use agent_watch_core::engine::AgentEnd;
 use agent_watch_core::history;
 use agent_watch_core::silence;
@@ -12,7 +11,6 @@ use agent_watch_core::{
     AgentSource, DepartureReason, DiscoveredAgentProcess, EventEnvelope, EventKind, Moment,
     SessionClientKind, SessionDescription, SessionPhase, SessionSnapshot, SessionStateEngine,
 };
-use support::{claude_event, ingest, moment, seconds};
 
 fn now() -> Moment {
     moment(1_700_000_000)

@@ -3,8 +3,7 @@
 //! The cases of `ResourcesPaneTests` on the Swift side, under the same names, and the rules
 //! those leave open; which case has no pair there is listed in `docs/rust-core-reads.md`.
 
-mod support;
-
+use crate::support::resources::{MEGABYTE, Sampled, after, marker, process, row, start, table};
 use agent_watch_core::resource_attribution::report;
 use agent_watch_core::resources_page::{
     MACHINE_HEADER, MACHINE_NOTE, TITLES, lines, machine_header, machine_note, show_note,
@@ -14,7 +13,6 @@ use agent_watch_core::{
     DesktopApplication, MachineMemory, MemoryPressure, ProcessTable, ProcessorTicks,
     ResourceReport, ResourceUsage,
 };
-use support::resources::{MEGABYTE, Sampled, after, marker, process, row, start, table};
 
 const GIGABYTE: u64 = 1 << 30;
 

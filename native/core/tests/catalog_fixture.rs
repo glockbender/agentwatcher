@@ -1,8 +1,6 @@
 //! The Projects & Recent window, against what the Swift app lists and opens:
 //! `Fixtures/Catalog/catalog.json`, recorded by `CatalogFixtureTests`.
 
-mod support;
-
 use agent_watch_core::memory_files::read_session_memory;
 use agent_watch_core::project_catalog::{
     self, CatalogEntry, CatalogFilter, CatalogScope, GitWorkingCopy, MissedChat, WatchDestination,
@@ -32,7 +30,7 @@ fn ids(value: &Value) -> Vec<&str> {
 
 #[test]
 fn every_list_and_link_is_as_in_swift() {
-    let path = support::fixture("Catalog/catalog.json");
+    let path = crate::support::fixture("Catalog/catalog.json");
     let bytes = std::fs::read(path).expect("the fixture");
     let recording: Value = serde_json::from_slice(&bytes).expect("JSON");
     let sessions = read_session_memory(&bytes).sessions;
@@ -102,7 +100,12 @@ fn every_list_and_link_is_as_in_swift() {
 #[test]
 fn a_chat_that_came_back_under_another_process_is_asked_about_again() {
     let chat = |process_id| {
-        let mut chat = SessionSnapshot::new("claude:a", AgentSource::Claude, 0, support::moment(0));
+        let mut chat = SessionSnapshot::new(
+            "claude:a",
+            AgentSource::Claude,
+            0,
+            crate::support::moment(0),
+        );
         chat.agent_process_id = Some(process_id);
         chat
     };

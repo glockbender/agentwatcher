@@ -13,10 +13,9 @@
     reason = "the numbers compared are the file's and the defaults', never computed"
 )]
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{claude_session, moment};
 use agent_watch_core::session::SessionAttentionCounts;
 use agent_watch_core::theme::{
     LampMotion, LampStyle, Look, MenuColors, MenuMotion, Theme, ThemeMode, ThemeRefusal, ThemeRole,
@@ -28,7 +27,6 @@ use agent_watch_core::theme_look::{
 };
 use agent_watch_core::widget_card::{LampShape, lamp_shape, lamp_word};
 use agent_watch_core::{SessionAttention, SessionPhase};
-use support::{claude_session, moment};
 
 fn read(json: &str) -> Theme {
     read_theme(json.as_bytes()).expect("a theme")

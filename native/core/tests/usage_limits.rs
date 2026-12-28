@@ -2,10 +2,8 @@
 //!
 //! The cases of `UsageLimitsMergeTests` on the Swift side, under the same names.
 
-mod support;
-
+use crate::support::{moment, seconds};
 use agent_watch_core::{AgentSource, AgentUsageLimits, Moment, SessionStateEngine, UsageWindow};
-use support::{moment, seconds};
 
 fn start() -> Moment {
     moment(1_800_000_000)

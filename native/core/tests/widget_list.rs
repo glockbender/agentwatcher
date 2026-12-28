@@ -8,8 +8,7 @@
 //! (`SessionHoverCardTests`). The cases after them exist only here: Swift checks the usage lines
 //! and the counters' words only on a list it really lays out.
 
-mod support;
-
+use crate::support::{moment, session_at_index};
 use agent_watch_core::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use agent_watch_core::widget_card::{
     HoverCardAction, HoverCardState, OverflowBadge, attention_summary_phrase, ordered_usage_limits,
@@ -18,7 +17,6 @@ use agent_watch_core::widget_card::{
 use agent_watch_core::{
     AgentSource, AgentUsageLimits, SessionAttention, SessionMode, SessionPhase, SessionSnapshot,
 };
-use support::{moment, session_at_index};
 
 fn arm(id: &str) -> HoverCardAction {
     HoverCardAction::Arm {

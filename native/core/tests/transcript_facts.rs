@@ -3,17 +3,15 @@
 //! guards a hook event does. A transcript read is late by construction, so it is the most
 //! likely source of exactly the out-of-order facts those guards exist for.
 
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::support::{claude_event, ingest, moment, seconds};
 use agent_watch_core::silence;
 use agent_watch_core::{
     ActivityKind, AgentSource, EventEnvelope, EventKind, Moment, MonitoringFault,
     SessionDescription, SessionMode, SessionPhase, SessionSnapshot, SessionStateEngine,
     SessionThreadKind, TranscriptFact, TranscriptSignals,
 };
-use support::{claude_event, ingest, moment, seconds};
 
 const SESSION_ID: &str = "claude:alpha";
 

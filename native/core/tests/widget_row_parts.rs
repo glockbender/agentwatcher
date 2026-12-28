@@ -7,8 +7,7 @@
 //! gives way keeps its own colour, and a row that gives way after the gap fits its widget — and
 //! stay with the shell. The cases after them exist only here.
 
-mod support;
-
+use crate::support::{moment, seconds, session};
 use agent_watch_core::presence;
 use agent_watch_core::widget_row::{
     ResourceStyle, RowLayout, RowLayoutChange, RowModel, RowPart, RowPart::*,
@@ -22,7 +21,6 @@ use agent_watch_core::{
     ActivityKind, AgentSource, Moment, MonitoringFault, ResourceFigure, RowDismissal,
     SessionActivity, SessionContextTelemetry, SessionMode, SessionPhase, SessionSnapshot,
 };
-use support::{moment, seconds, session};
 
 const MEGABYTE: u64 = 1 << 20;
 

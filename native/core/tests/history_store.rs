@@ -2,11 +2,10 @@
 //! are those cases: `Store` writes the bytes `memory_files` makes whenever `HistoryWrites` says
 //! so, and the next launch is what `read_session_memory` makes of the last bytes written.
 
-mod support;
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::support::{moment, seconds, shell};
 use agent_watch_core::history::RememberedWait;
 use agent_watch_core::history_store::{HistoryWrites, WRITE_RESOLUTION};
 use agent_watch_core::memory_files::{read_session_memory, session_memory_file};
@@ -15,7 +14,6 @@ use agent_watch_core::{
     AgentSource, Moment, RememberedAgentProcess, SessionMode, SessionPhase, SessionSnapshot,
     UserInputRequestKind,
 };
-use support::{moment, seconds, shell};
 
 fn start() -> Moment {
     moment(1_700_000_000)
@@ -65,7 +63,7 @@ impl Store {
 }
 
 fn row(index: i64, phase: SessionPhase) -> SessionSnapshot {
-    support::session_at_index(
+    crate::support::session_at_index(
         index,
         AgentSource::Claude,
         SessionMode::Unknown,
@@ -190,7 +188,7 @@ fn a_session_that_stops_waiting_is_written_at_once() {
 #[test]
 fn an_async_question_and_its_reset_are_written_without_waiting_for_the_window() {
     let mut store = Store::default();
-    let mut session = support::session(
+    let mut session = crate::support::session(
         AgentSource::Codex,
         SessionMode::Unknown,
         SessionPhase::Executing,
@@ -372,7 +370,7 @@ fn a_dialog_or_question_that_changes_its_name_is_written_at_once() {
     store.update(std::slice::from_ref(&session), later(1));
     assert_eq!(store.written, 4);
 
-    let mut codex = support::session(
+    let mut codex = crate::support::session(
         AgentSource::Codex,
         SessionMode::Unknown,
         SessionPhase::Executing,

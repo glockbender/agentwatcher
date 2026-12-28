@@ -1,9 +1,11 @@
 //! The figure the menu shows beside its summary, and how every figure is written.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::resources::{
+    MEGABYTE, Sampled, after, assert_close, at_index, codex_host, codex_marker, footprint, helper,
+    marker, process, row, start, table, table_with_hosts, thread,
+};
 use agent_watch_core::process::{AgentProcessRules, CodexProcessRules};
 use agent_watch_core::resource_attribution::report;
 use agent_watch_core::resource_figures::format;
@@ -11,10 +13,6 @@ use agent_watch_core::{
     AgentSource, DesktopApplication, MachineFigure, MachineMemory, MemoryPressure, ProcessTable,
     ProcessorTicks, ResourceFigure, ResourcePart, ResourceUsage, SessionClientKind,
     SessionResources, SessionSnapshot, SharedAgentHost,
-};
-use support::resources::{
-    MEGABYTE, Sampled, after, assert_close, at_index, codex_host, codex_marker, footprint, helper,
-    marker, process, row, start, table, table_with_hosts, thread,
 };
 
 const GIGABYTE: u64 = 1 << 30;

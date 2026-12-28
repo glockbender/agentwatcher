@@ -3,8 +3,7 @@
 //! raise and the walk along the route are the caller's, played here by closures that write down
 //! what they were asked.
 
-mod support;
-
+use crate::support::moment;
 use agent_watch_core::session_reach::{
     FocusOutcome, FocusPlan, TabFocusAttempt, TabRoute, focus_by_route, focus_plan,
     open_desktop_chat, raises_every_window,
@@ -12,10 +11,9 @@ use agent_watch_core::session_reach::{
 use agent_watch_core::{
     AgentSource, SessionClientKind, SessionMode, SessionPhase, SessionSnapshot,
 };
-use support::moment;
 
 fn session(client_kind: SessionClientKind) -> SessionSnapshot {
-    let mut session = support::session(
+    let mut session = crate::support::session(
         AgentSource::Claude,
         SessionMode::Unknown,
         SessionPhase::Idle,

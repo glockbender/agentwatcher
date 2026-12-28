@@ -6,15 +6,13 @@
 //! as a value and serialised, the way the Swift cases build theirs with `JSONSerialization`, so
 //! what is checked is the shape of the record and not one spelling of it.
 
-mod support;
-
+use crate::support::{ingest, moment, seconds};
 use agent_watch_core::transcript_reader;
 use agent_watch_core::{
     ActivityKind, AgentSource, EventEnvelope, EventKind, Moment, SessionPhase, SessionStateEngine,
     TranscriptFact, label_for_raw_identifier,
 };
 use serde_json::{Map, Value, json};
-use support::{ingest, moment, seconds};
 
 const MARKER: &str = "[Request interrupted by user]";
 const NOTIFICATION: &str = "<task-notification>\n<task-id>task-1</task-id>\n<tool-use-id>call-1</tool-use-id>\n<status>completed</status>\n</task-notification>";

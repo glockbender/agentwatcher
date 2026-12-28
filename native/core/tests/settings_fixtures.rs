@@ -3,8 +3,6 @@
 //! files written by hand with what Swift read from each, and the order `.sortedKeys` writes keys
 //! in.
 
-mod support;
-
 use std::collections::BTreeMap;
 
 use agent_watch_core::geometry::{Point, Size};
@@ -32,7 +30,7 @@ use agent_watch_core::widget_settings::{
 use agent_watch_core::wire::AgentSource;
 
 fn fixture(name: &str) -> String {
-    let path = support::fixture("Settings").join(name);
+    let path = crate::support::fixture("Settings").join(name);
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 

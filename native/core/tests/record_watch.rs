@@ -3,8 +3,7 @@
 //! writes them, are read with `ClaudeSessionStatus`, and what the watcher announced is what
 //! `RecordWatch::reading` lets through. The timer itself is the caller's, and so is its case.
 
-mod support;
-
+use crate::support::{moment, seconds};
 use agent_watch_core::record_watch::{
     READ_INTERVAL, RecordWatch, RecordWatchChange, watchable_sessions,
 };
@@ -12,7 +11,6 @@ use agent_watch_core::{
     AgentSource, ClaudeSessionState, ClaudeSessionStatus, Moment, SessionMode, SessionPhase,
     SessionSnapshot,
 };
-use support::{moment, seconds};
 
 const AGENT: i32 = 22_983;
 
@@ -21,7 +19,7 @@ fn start() -> Moment {
 }
 
 fn session(phase: SessionPhase) -> SessionSnapshot {
-    let mut snapshot = support::claude_session(phase, start());
+    let mut snapshot = crate::support::claude_session(phase, start());
     snapshot.agent_process_id = Some(AGENT);
     snapshot
 }
@@ -140,7 +138,7 @@ fn watching_stops_when_the_row_leaves_its_wait() {
 fn a_row_joining_a_running_watch_waits_for_the_tick() {
     let mut watch = RecordWatch::default();
     watch.update(&[waiting_session()]);
-    let mut second = support::session_at_index(
+    let mut second = crate::support::session_at_index(
         1,
         AgentSource::Claude,
         SessionMode::Unknown,
@@ -180,7 +178,7 @@ fn a_row_on_another_process_starts_over() {
 #[test]
 fn only_a_waiting_claude_row_with_its_process_is_watched() {
     let codex = {
-        let mut snapshot = support::session(
+        let mut snapshot = crate::support::session(
             AgentSource::Codex,
             SessionMode::Unknown,
             SessionPhase::WaitingForUser,

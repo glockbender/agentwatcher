@@ -2,8 +2,6 @@
 //! that are about the profile carry their Swift names; the parts of them about the disk, the
 //! lock and the bundle stay with the shell.
 
-mod support;
-
 use std::collections::BTreeSet;
 
 use agent_watch_core::agent_install::{
@@ -686,7 +684,7 @@ fn fixture(source: AgentSource, name: &str) -> Option<Vec<u8>> {
 }
 
 fn recorded(folder: &str, name: &str) -> Option<Vec<u8>> {
-    let path = support::fixture("GitHook").join(folder).join(name);
+    let path = crate::support::fixture("GitHook").join(folder).join(name);
     std::fs::read(path).ok()
 }
 

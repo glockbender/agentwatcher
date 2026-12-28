@@ -5,8 +5,6 @@
 //! The app answers all of it through this core, so a difference is a rule somebody changed: record
 //! the files again and read what moved.
 
-mod support;
-
 use std::collections::BTreeMap;
 
 use agent_watch_core::theme::{
@@ -36,7 +34,7 @@ impl Differences {
 }
 
 fn recorded(name: &str) -> Value {
-    let path = support::fixture("Themes").join(name);
+    let path = crate::support::fixture("Themes").join(name);
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_slice(&bytes).expect("JSON")
 }
@@ -371,7 +369,7 @@ const CUSTOM_FOR_WRITING: &str = r##"
 /// A theme file written as Swift's `ThemeStore.encode` writes it, byte for byte.
 #[test]
 fn a_theme_is_written_as_swift_writes_it() {
-    let folder = support::fixture("Themes");
+    let folder = crate::support::fixture("Themes");
     let standard = std::fs::read(folder.join("written-standard.json")).expect("the fixture");
     assert_eq!(
         String::from_utf8(theme_file(&Theme::standard()).expect("written")).unwrap(),

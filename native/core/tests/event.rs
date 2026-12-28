@@ -7,10 +7,9 @@
 //! A Swift case that goes on to feed its event to the state engine and look at the row is in
 //! `event_engine.rs`, whole.
 
-mod support;
-
 use std::fs;
 
+use crate::support::{moment, seconds};
 use agent_watch_core::text::{
     MAXIMUM_BACKGROUND_TASK_COUNT, MAXIMUM_SESSION_TITLE_LENGTH, MAXIMUM_SHORT_FIELD_LENGTH,
     sanitized_description, sanitized_folder_label, sanitized_text,
@@ -21,7 +20,6 @@ use agent_watch_core::{
     Moment, RequestFacts, SessionDescription, SessionMode, UserInputRequestKind,
     label_for_raw_identifier, normalize, normalize_request,
 };
-use support::{moment, seconds};
 
 fn start() -> Moment {
     moment(2_000)
@@ -64,7 +62,7 @@ fn received(declared_event: &str, json: &str) -> EventEnvelope {
 }
 
 fn fixture(name: &str) -> Vec<HookIngressRequest> {
-    let path = support::fixture("HookPayloads").join(format!("{name}.jsonl"));
+    let path = crate::support::fixture("HookPayloads").join(format!("{name}.jsonl"));
     fs::read_to_string(path)
         .unwrap()
         .lines()
@@ -726,7 +724,7 @@ fn only_a_label_shaped_value_is_kept() {
 /// Swift side cuts it.
 #[test]
 fn every_cut_in_the_fixture_keeps_whole_characters() {
-    let path = support::fixture("Wire/cuts.jsonl");
+    let path = crate::support::fixture("Wire/cuts.jsonl");
     let rows = fs::read_to_string(path).unwrap();
     let cuts: Vec<serde_json::Value> = rows
         .lines()

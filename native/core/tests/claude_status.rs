@@ -9,15 +9,13 @@
 //! The record reaches most of these tests as a value; the last one reads it from the bytes
 //! Claude Code writes. Opening its file is the caller's.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::{claude_event, event, ingest, moment, seconds};
 use agent_watch_core::{
     AgentSource, ClaudeSessionState, ClaudeSessionStatus, EventKind, Moment, SessionMode,
     SessionPhase, SessionSnapshot, SessionStateEngine, TranscriptFact,
 };
-use support::{claude_event, event, ingest, moment, seconds};
 
 fn start() -> Moment {
     moment(2_000)

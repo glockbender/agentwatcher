@@ -2,8 +2,6 @@
 //! Measured on Claude.app 2.26454.0
 //! and ChatGPT.app 26.1002.52244 — `docs/session-focus.md`, «Десктопные клиенты».
 
-mod support;
-
 use agent_watch_core::desktop_session_link::{
     claude, claude_for_record, claude_route, codex, codex_route,
 };
@@ -135,7 +133,7 @@ fn every_character_claude_app_takes_goes_into_its_link() {
 #[test]
 fn a_row_with_no_chat_of_its_own_says_why() {
     let agent = |source| {
-        let mut row = support::session(
+        let mut row = crate::support::session(
             source,
             SessionMode::Unknown,
             SessionPhase::Idle,

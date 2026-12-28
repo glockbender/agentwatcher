@@ -4,17 +4,15 @@
 //! The cases of `SessionLifecycleTests` on the Swift side, under the same names. The six of
 //! them that are about the text beside an event are in `event.rs`.
 
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use crate::support::{event, ingest, moment, seconds};
 use agent_watch_core::{
     AgentSource, DepartureReason, EventEnvelope, EventKind, JsonValue, Moment, RequestFacts,
     RowChange, SessionClientKind, SessionDescription, SessionMode, SessionPhase, SessionSnapshot,
     SessionStateEngine, normalize,
 };
-use support::{event, ingest, moment, seconds};
 
 fn start() -> Moment {
     moment(2_000)

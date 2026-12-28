@@ -1,8 +1,6 @@
 //! What the event log says about sessions, against `Fixtures/SupervisorLog/notes.json`:
 //! `SupervisorLogFixtureTests` records it on a Mac from this core's answers and holds the app to it.
 
-mod support;
-
 use agent_watch_core::engine::EventIngestionError;
 use agent_watch_core::supervisor_log::{
     UNREADABLE, beacon_reset_note, desktop_app_closed_note, dialog_gone_note, ended_as_asked_note,
@@ -17,7 +15,7 @@ use agent_watch_core::{
 use serde_json::Value;
 
 fn notes() -> Value {
-    let path = support::fixture("SupervisorLog/notes.json");
+    let path = crate::support::fixture("SupervisorLog/notes.json");
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_slice(&bytes).expect("JSON")
 }

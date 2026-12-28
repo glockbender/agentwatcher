@@ -3,14 +3,12 @@
 //!
 //! The cases of `HeadlessRunsTests` on the Swift side, under the same names.
 
-mod support;
-
+use crate::support::{claude_event, ingest, moment, seconds, session_at_index};
 use agent_watch_core::session::shown;
 use agent_watch_core::{
     AgentSource, EventEnvelope, EventKind, Moment, SessionClientKind, SessionMode, SessionPhase,
     SessionSnapshot, SessionStateEngine,
 };
-use support::{claude_event, ingest, moment, seconds, session_at_index};
 
 fn start() -> Moment {
     moment(1_791_418_000)

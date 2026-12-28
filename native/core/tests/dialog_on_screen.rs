@@ -4,16 +4,14 @@
 //! another starts or ends. Neither is an answer; what tells is the record Claude Code keeps of
 //! its own process and, before that could be read, how soon the call came.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::moment;
 use agent_watch_core::process::{ClaudeSessionState, ClaudeSessionStatus};
 use agent_watch_core::{
     AgentSource, JsonValue, Moment, RedactedRequest, SessionFacts, SessionPhase,
     SessionStateEngine, TranscriptFact, label_for_raw_identifier, normalize_request,
 };
-use support::moment;
 
 const ROW: &str = "claude:";
 

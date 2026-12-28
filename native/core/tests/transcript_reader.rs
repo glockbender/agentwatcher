@@ -7,8 +7,7 @@
 //! The record shapes here are copied from real transcripts, reduced to the fields the reader
 //! looks at. Inventing them would prove only that the reader agrees with the test's author.
 
-mod support;
-
+use crate::support::moment;
 use agent_watch_core::transcript_reader::{self, MAXIMUM_INCREMENT_BYTE_COUNT};
 use agent_watch_core::{
     ActivityKind, AgentSource, Moment, SessionThreadKind, TranscriptFact, TranscriptIncrement,
@@ -16,7 +15,6 @@ use agent_watch_core::{
 };
 use serde_json::{Value, json};
 use std::fs;
-use support::moment;
 
 const RAW_TOOL_USE_ID: &str = "toolu_01CePmLevgH5XrWyBCgawVe9";
 /// The `srvtoolu_` prefix is the whole reason advisor is here: it marks a tool that runs on
@@ -895,7 +893,7 @@ fn every_line_written_in_an_unusual_way_is_dated_as_the_swift_app_dates_it() {
         newest_record_at: Option<i64>,
     }
 
-    let file = support::fixture("Transcript/lines.jsonl");
+    let file = crate::support::fixture("Transcript/lines.jsonl");
     let recorded =
         fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
     let rows: Vec<Row> = recorded

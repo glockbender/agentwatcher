@@ -7,11 +7,10 @@
 //! One case is named `…_in_the_engine`: the second half of the case of that name in
 //! `reducer.rs`, which builds its row by hand.
 
-mod support;
-
 use std::collections::BTreeMap;
 use std::fs;
 
+use crate::support::{claude_session, ingest, moment, seconds};
 use agent_watch_core::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER};
 use agent_watch_core::wire::control;
 use agent_watch_core::{
@@ -21,7 +20,6 @@ use agent_watch_core::{
     SessionStateEngine, TranscriptSignals, history, normalize, normalize_request, redact, reduce,
     silence,
 };
-use support::{claude_session, ingest, moment, seconds};
 
 fn start() -> Moment {
     moment(2_000)
@@ -114,7 +112,7 @@ fn stop_reporting(work: Vec<BackgroundWorkKind>, observed_at: Moment) -> EventEn
 }
 
 fn fixture(name: &str) -> Vec<HookIngressRequest> {
-    let path = support::fixture("HookPayloads").join(format!("{name}.jsonl"));
+    let path = crate::support::fixture("HookPayloads").join(format!("{name}.jsonl"));
     fs::read_to_string(path)
         .unwrap()
         .lines()

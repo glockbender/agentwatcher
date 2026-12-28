@@ -6,14 +6,12 @@
 //! used to live as statics on the row that drew them, reachable only through the `AppKit`
 //! target. Here they are, being exercised without one.
 
-mod support;
-
+use crate::support::{moment, seconds, session};
 use agent_watch_core::freshness::{self, DEFAULT_DISCONNECT_AFTER};
 use agent_watch_core::{
     AgentSource, Moment, MonitoringFault, RowDismissal, SessionMode, SessionPhase, SessionSnapshot,
     presence, silence,
 };
-use support::{moment, seconds, session};
 
 fn now() -> Moment {
     moment(1_700_000_000)

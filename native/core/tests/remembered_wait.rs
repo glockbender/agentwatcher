@@ -5,17 +5,15 @@
 //! restore and the most expensive one to get wrong: the row it produces is the widget's
 //! attention state.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{ingest, moment, seconds, shell};
 use agent_watch_core::history;
 use agent_watch_core::{
     ActivityKind, AgentSource, AwaitedDialog, EventEnvelope, EventKind, Moment, RememberedWait,
     RememberedWaitEvidence, SessionBlock, SessionEvent, SessionPhase, SessionSnapshot,
     SessionStateEngine, TranscriptFact, UserInputRequestKind, reduce,
 };
-use support::{ingest, moment, seconds, shell};
 
 /// When the wait was observed, in seconds from the start of 1970.
 const WAITED_AT: i64 = 1_700_000_000;

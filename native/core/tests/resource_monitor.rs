@@ -3,10 +3,12 @@
 //! runs is played by `resource_attribution::report` over a table made up here, and the clock by
 //! the moments handed in.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::resources::{
+    MEGABYTE, Sampled, after, closed, codex_host, process, row, start, table, table_with_hosts,
+    thread,
+};
 use agent_watch_core::resource_attribution::report;
 use agent_watch_core::resource_monitor::{
     DEFAULT_INTERVAL, LOG_INTERVAL, MonitorStep, PassRequest, ResourceMonitor, should_sample,
@@ -15,10 +17,6 @@ use agent_watch_core::resource_monitor::{
 use agent_watch_core::{
     AgentSource, MachineMemory, MemoryPressure, ProcessTable, ResourceReport, ResourceUsage,
     SessionPhase, SessionSnapshot,
-};
-use support::resources::{
-    MEGABYTE, Sampled, after, closed, codex_host, process, row, start, table, table_with_hosts,
-    thread,
 };
 
 const AGENT: i32 = 4_242;

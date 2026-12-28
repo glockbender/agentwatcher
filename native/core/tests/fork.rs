@@ -4,16 +4,14 @@
 //! transcript>`; the copy sends `SessionStart` under its own identifier, and the original
 //! process stays alive but silent. One conversation, and the widget drew two rows for it.
 
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::support::{ingest, moment, seconds};
 use agent_watch_core::history;
 use agent_watch_core::{
     AgentSource, DepartureReason, DiscoveredAgentProcess, EventEnvelope, EventKind, IngestNote,
     Moment, SessionClientKind, SessionMode, SessionPhase, SessionSnapshot, SessionStateEngine,
 };
-use support::{ingest, moment, seconds};
 
 const CLI: Option<SessionClientKind> = Some(SessionClientKind::Cli);
 const BACKGROUND: Option<SessionClientKind> = Some(SessionClientKind::Background);

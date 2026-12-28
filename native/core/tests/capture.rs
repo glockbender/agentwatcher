@@ -1,7 +1,5 @@
 //! The redaction: what of a hook's payload crosses the socket, and what is left out of it.
 
-mod support;
-
 use std::fs;
 
 use agent_watch_core::{HookCaptureError, JsonValue, Redacted, label_for_raw_identifier, redact};
@@ -29,7 +27,7 @@ fn text(value: &str) -> Option<JsonValue> {
 }
 
 fn fixture(path: &str) -> String {
-    let file = support::fixture("").join(path);
+    let file = crate::support::fixture("").join(path);
     fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
 }
 
