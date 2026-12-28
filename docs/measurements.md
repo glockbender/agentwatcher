@@ -558,6 +558,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| 27.3.1 | Measured on macOS 27.3.1: by itself Accessibility waits 1.5 seconds for an answer. | `scripts/update-test/ax.swift` |
 | 27.2 | Файл весит 0,6 МБ против 2,7 МБ у отправителя Swift, а динамическая библиотека добавила бы каждому хуку загрузку ещё одного подписанного файла. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Когда пересмотреть»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#когда-пересмотреть) |
 | 27.2 | Без этого паника, вышедшая из функции `extern "C"`, завершает весь процесс вместе с приложением, а мониторинг обязан пропускать агента дальше при сбое. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Решение»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#решение) |
 | 27.2 | Все замеры — на одной машине arm64 с Xcode 27.2, Swift 6.4.2 и Rust 1.98.1, профиль release с `lto = true` и `codegen-units = 1`. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Что показала проба»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#что-показала-проба) |
@@ -737,6 +738,7 @@
 | 26.6.2 | Такую просьбу приложение узнаёт по отправителю: её присылает сам Dock. | [menu-bar.md, «Значок в Dock»](menu-bar.md#значок-в-dock) |
 | 26.6.2 | - **Убрать приложение можно и в System Settings.** Переключатель тогда выключен, и включить его обратно можно из приложения. | [settings.md, «Запуск при входе»](settings.md#запуск-при-входе) |
 | 26.6.2 | Записи это не мешает: сборку заменили сборкой с другой подписью, и macOS запустила новую после перезагрузки. | [settings.md, «Запуск при входе»](settings.md#запуск-при-входе) |
+| 26.6.2 | Спрашивает он не из главного потока: на занятом компьютере macOS отвечает с задержкой, и приложение замирало бы при каждом открытии меню — в виртуальной машине, которой не хватало процессора, больше чем на секунду. | [settings.md, «Запуск при входе»](settings.md#запуск-при-входе) |
 | 26.6.2 | **Клон машины `aw-golden` на Tart 2.40.1 окна не показывает**, и SIP в нём выключена (`csrutil status`): о TCC на настоящем Mac он ничего не говорит. | [tool-adapters.md, «На чьё имя macOS запишет доступ к съёмному тому»](proposals/tool-adapters.md#на-чьё-имя-macos-запишет-доступ-к-съёмному-тому) |
 | 26.6.2 | Вердикт для каждого способа — по полю `responsible` строки `AUTHREQ_ATTRIBUTION` журнала `tccd` (подсистема `com.apple.TCC`), а не только по окну. | [tool-adapters.md, «На чьё имя macOS запишет доступ к съёмному тому»](proposals/tool-adapters.md#на-чьё-имя-macos-запишет-доступ-к-съёмному-тому) |
 | 26.6.2 | Раньше снимать его нельзя: на снимок macOS отвечает вопросом о записи экрана, и вопрос забирает клавиатуру себе. | [window-check.md, «Когда случай не прошёл»](window-check.md#когда-случай-не-прошёл) |
@@ -747,6 +749,7 @@
 | 26.6.2 | The request names the program that sent it (measured on macOS 26.6.2 for the Dock's own request). | `Sources/AgentWatchApp/DockPresence.swift` |
 | 26.6.2 | Either is enough: measured on macOS 26.6.2, there are no icons when Finder is told not to draw them. | `Sources/AgentWatchApp/FullScreenDot.swift` |
 | 26.6.2 | Measured on macOS 26.6.2: a build signed ad hoc and then replaced by another one was started at the next login. | `Sources/AgentWatchApp/LoginStart.swift` |
+| 26.6.2 | Measured on macOS 26.6.2: more than a second in a machine with too little processor time. | `Sources/AgentWatchApp/LoginStart.swift` |
 | 26.6.2 | Without this macOS takes the person to the desktop the window was last on (measured on macOS 26.6.2). | `Sources/AgentWatchApp/MainWindowController.swift` |
 | 26.6.2 | Measured on macOS 26.6.2: a small SwiftUI form marked with the macOS 27 SDK draws them, the same one marked with 14.0 does not; the widget's own panel draws them although the app is marked 14.0. | `Sources/AgentWatchApp/WidgetBackdrop.swift` |
 | 26.6.2 | Whether the end is in view, not where the clip stops: measured on macOS 26.6.2, the clip stood 6 points past the end of a 2814-point log. | `Tests/AgentWatchAppTests/EventDebugLogTests.swift` |
