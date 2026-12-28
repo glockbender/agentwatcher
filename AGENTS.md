@@ -29,9 +29,14 @@ Two gates, both installed by `task setup`:
 
 A gate that passes writes the Git tree it checked and the versions of the system, Git and, on a
 Mac, Swift to `agent-watch-gate` in the worktree's Git folder. A push repeats the checks when any of
-them differs: after a rebase, a merge or a commit made past the gate. A commit always runs them. To
-make a push run them again, for example after an update of Visual Studio, delete the file that
-`git rev-parse --git-path agent-watch-gate` names.
+them differs: after a rebase, a merge or a commit made past the gate. A commit never relies on the
+record. To make a push run them again, for example after an update of Visual Studio, delete the file
+that `git rev-parse --git-path agent-watch-gate` names.
+
+When a commit, or everything a push adds to its branch on the remote, changes only `docs/**/*.md`,
+`README.md`, `TROUBLESHOOTING.md`, `AGENTS.md` or `CLAUDE.md`, the gate runs only
+`task lint-documents`. A test or a build that starts to read one of these files takes it off the
+list in `native/devtool/src/gates/changes.rs`.
 
 "Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the
 pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.

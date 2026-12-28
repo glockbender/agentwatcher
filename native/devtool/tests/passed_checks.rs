@@ -1,4 +1,5 @@
-//! When a push repeats the checks and when it takes the word of the commit gate.
+//! What a gate runs: everything, only the document checks, or, at a push, nothing the commit gate
+//! has already run.
 //!
 //! The hooks here start the built program itself, and `task` and the tools it asks for their
 //! versions are recorders: how a hook reaches the program through `scripts/devtool` is tested
@@ -309,6 +310,93 @@ fn a_gate_that_cannot_name_the_tree_checks_it_and_remembers_nothing() {
     assert_succeeded(&repo.git(&["hook", "run", "pre-commit"]));
     fs::remove_file(&lock).unwrap();
     assert_eq!(repo.take_tasks(), ["verify"]);
+
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+impl Repository {
+    fn commit_document(&self, options: &[&str]) {
+        fs::create_dir_all(self.worktree.join("docs")).unwrap();
+        let file = self.worktree.join("docs").join("new.md");
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        fs::write(&file, text + "text\n").unwrap();
+        assert_succeeded(&self.git(&["add", "docs"]));
+        assert_succeeded(&self.git(&[&["commit", "-m", "a document"][..], options].concat()));
+    }
+
+    /// What is on a remote is what a push adds to.
+    fn publish(&self) {
+        assert_succeeded(&self.git(&["push", "--quiet", "--no-verify", "origin", "topic"]));
+    }
+}
+
+#[test]
+fn a_commit_of_documents_runs_only_their_checks_and_keeps_the_record() {
+    let repo = Repository::new();
+    repo.commit();
+
+    repo.commit_document(&[]);
+
+    assert_eq!(repo.take_tasks(), ["lint-documents"]);
+    repo.assert_push_runs(&["probe-update"]);
+}
+
+#[test]
+fn documents_over_files_nobody_checked_do_not_make_them_checked() {
+    let repo = Repository::new();
+    repo.publish();
+    repo.change();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "past the gate"]));
+
+    repo.commit_document(&[]);
+
+    assert_eq!(repo.take_tasks(), ["lint-documents"]);
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+#[test]
+fn a_push_of_nothing_but_documents_runs_only_their_checks() {
+    let repo = Repository::new();
+    repo.publish();
+    repo.commit_document(&["--no-verify"]);
+
+    repo.assert_push_runs(&["lint-documents", "probe-update"]);
+}
+
+#[test]
+fn a_document_does_not_carry_unchecked_code_from_another_branch() {
+    let repo = Repository::new();
+    repo.publish();
+    assert_succeeded(&repo.git(&["switch", "--quiet", "-c", "side"]));
+    repo.change();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "past the gate"]));
+    assert_succeeded(&repo.git(&["push", "--quiet", "--no-verify", "origin", "side"]));
+    repo.commit_document(&["--no-verify"]);
+
+    assert_succeeded(&repo.git(&["push", "--quiet", "origin", "side:topic"]));
+
+    assert_eq!(repo.take_tasks(), ["verify", "probe-update"]);
+}
+
+#[test]
+fn a_document_committed_with_code_runs_everything() {
+    let repo = Repository::new();
+    repo.change();
+    assert_succeeded(&repo.git(&["add", "tracked"]));
+
+    repo.commit_document(&[]);
+
+    assert_eq!(repo.take_tasks(), ["verify"]);
+}
+
+#[test]
+fn a_push_with_a_merge_in_it_runs_everything() {
+    let repo = Repository::new();
+    repo.publish();
+    assert_succeeded(&repo.git(&["switch", "--quiet", "-c", "side"]));
+    repo.commit_document(&["--no-verify"]);
+    assert_succeeded(&repo.git(&["switch", "--quiet", "topic"]));
+    assert_succeeded(&repo.git(&["merge", "--quiet", "--no-ff", "--no-edit", "side"]));
 
     repo.assert_push_runs(&["verify", "probe-update"]);
 }
