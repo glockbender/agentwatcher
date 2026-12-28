@@ -48,9 +48,12 @@ macOS 26 общая папка Tart ломает символические сс
    Токен уже лежит в связке ключей под другим именем — второй команды не надо:
    `AW_CLAUDE_TOKEN_ITEM=<служба>/<учётная запись>` перед `vm.sh grant` и `vm.sh up`.
 2. **`vm.sh stand`** собирает стенд сам, около шести минут, окна не открывает.
-3. **`vm.sh grant`** открывает стенд в окне на экране владельца. Шаг платный: он поднимает сцену и
-   отправляет до 7 запросов, поэтому сначала «да» владельца и `AW_OWNER_AGREED_TO_PROMPTS=7`
-   ([правило](SKILL.md#до-начала-съёмка-платная)). Владелец отвечает по порядку: `Allow` —
+3. **`vm.sh grant`** opens a window on the owner's screen and sends up to seven prompts.
+   Check [spending permission](SKILL.md#до-начала-съёмка-платная) and use
+   `AW_OWNER_AGREED_TO_PROMPTS=7` even with session permission. The owner still handles
+   the macOS and trust dialogs.
+
+   Владелец отвечает по порядку: `Allow` —
    `tart-guest-agent` управляет Ghostty; «Yes, I trust these settings» в Claude, если организация
    управляет его настройками (ниже); `Allow` — `tart-guest-agent` записывает экран (ниже);
    `Allow` — AgentWatch управляет Ghostty. Окно закрывается само.

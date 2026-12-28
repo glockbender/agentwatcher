@@ -21,11 +21,13 @@ description: Use when the README's clips or pictures need redoing after a featur
 
 ## До начала: съёмка платная
 
-В сценах отвечает настоящий Claude Code, и каждый запрос тратит деньги или лимит его аккаунта
-([платные проверки](../../../docs/paid-checks.md)). Команда, которая отправляет запросы, без согласия
-ничего не делает: говорит, сколько запросов отправит самое большее, и выходит с ошибкой. Назвать
-владельцу это число, дождаться «да» и повторить ту же команду с `AW_OWNER_AGREED_TO_PROMPTS=<число>`.
-«Да» действует на один запуск; повтор дубля — новый вопрос. Полная съёмка (`vm.sh shoot`) — до 46
+For takes that use Claude Code quota, follow the [paid-check rules](../../../docs/paid-checks.md#when-to-ask).
+Check the budget before each take or retry. Reuse session permission within scope; a one-run
+yes does not cover a retake. Paid commands without a count report the maximum and stop.
+Pass that maximum as `AW_OWNER_AGREED_TO_PROMPTS=<count>`. Zero-prompt takes can start
+recording immediately without a count.
+
+Полная съёмка (`vm.sh shoot`) — до 46
 запросов; `vm.sh up` и `vm.sh grant` поднимают сцену и тоже платны. Числа — в
 `native/devtool/src/media/paid.rs`; после их правки нужен `vm.sh sync`, иначе машина считает по
 старым и остановит съёмку на полпути. Дубль, который отправляет больше своего
@@ -52,7 +54,7 @@ checkout, кэш, — идёт в корзину или спрашивается
 S=.claude/skills/readme-media/scripts
 D=delete                                    # или trash: ответ владельца (выше)
 AW_DISCARD=$D $S/vm.sh up bare              # копия стенда и сборка, ничего не открыто
-# Платно: число — после «да» владельца (выше). Упал — vm.sh shoot <шаг> идёт с него, у него своё число.
+# Paid: use the count for this run. Resuming at a later step has its own count.
 AW_OWNER_AGREED_TO_PROMPTS=<число> AW_DISCARD=$D $S/vm.sh shoot   # все дубли по порядку
 AW_DISCARD=$D $S/vm.sh fetch                # записи и отметки — в кэш на Mac
 AW_DISCARD=$D scripts/devtool media cut --sheet --publish   # ролики, раскладки кадров, копии в docs/images
@@ -124,10 +126,12 @@ list» ждёт дублей `start` и `menu`; если сцена поднят
 
 ### Без машины
 
-Те же сценарии, кроме `takes/setup.sh`, работают и на своём экране: `stage.sh up`, `takes/*.sh`,
-`stage.sh down` вместо `vm.sh`, и спрашивают согласия так же. Тогда дубль двигает мышь владельца и печатает в окна на его экране — на это нужно
-согласие, и пока идут дубли (около 5 минут), владелец не трогает мышь и не переключает рабочие
-столы: запись снимает активный стол. Ещё нужно от владельца:
+Except for `takes/setup.sh`, the same scenarios can use the owner's desktop:
+`stage.sh up`, `takes/*.sh`, `stage.sh down` instead of `vm.sh`. Spending permission does not
+cover mouse or keyboard control. Obtain separate consent for that. The recording uses the
+active desktop, so the owner must not move the mouse or switch desktops for about five minutes.
+
+Ещё нужно от владельца:
 
 1. **Пустой рабочий стол** справа от текущего: `aw-media space right` переходит на него,
    `aw-media onscreen` там ничего не выводит.

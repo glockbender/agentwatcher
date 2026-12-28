@@ -38,7 +38,8 @@ that `git rev-parse --git-path agent-watch-gate` names.
 The gates of this repository's worktrees run one at a time, but for those that check only
 documents: a second one says whose it waits for, and after 30 minutes runs beside it. `task verify` run by hand waits for nobody. A gate can
 therefore take longer than a ten-minute limit of an agent's tool: commit and push in the background,
-and change nothing in that worktree until it ends, because a push stops when its files changed.
+and change nothing in that worktree until it ends: a push stops when its files changed, and a commit
+when other files were staged meanwhile.
 
 **What a gate leaves out** is decided by `affected_by` in `native/devtool/src/gates/changes.rs`
 (ADR-0077). A commit is compared with `HEAD`; a push with the commit of `main` or
@@ -88,22 +89,23 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 
 ## Checks that cost money
 
-A check is paid when a real model answers in it: `claude -p`, `claude --bg`, `codex exec`, a new chat
-or a message in one. `docs/paid-checks.md` says which checks are paid and which are free.
+Prefer free checks. A run is paid if it can spend money or subscription quota, even through a
+script, terminal or another agent. A verified local model needs no spending approval if it
+uses no external quota, incurs no external charge and has no paid fallback. Treat an unknown
+route as paid. See [paid checks](docs/paid-checks.md).
 
-- **Before every paid run, tell the owner that it is paid, how many prompts it sends and to which
-  agent, and wait for a yes to that run.** A yes covers one run. This holds for every agent, and for a
-  run started by a script, a terminal panel or another program too.
-- **On Windows start a paid check only through `native/windows-shell/paid/paid-check.ps1`**, and record clips
-  only through the `readme-media` skill. Both start nothing until the command names the agreed
-  number of prompts. Never fill that number in without the yes. The one paid step outside them is
-  the first step of the `context-icon` skill.
-- Nothing stops a direct `claude -p` or `codex exec`, so ask in the chat first. There is no
-  `ask` rule or hook for it on purpose (ADR-0076). Do not put a paid start into another script:
-  `native/windows-app/tests/paid_checks.rs` fails on one in a `.ps1`, `.sh` or `.py` file or a Git
-  hook, and reads no other files.
-- Prefer a free check. Opening an existing chat, pressing a widget's row, listing hooks and asking for
-  the plan's limits send no prompt.
+- Without permission, tell the owner the run is paid, name the agent and maximum prompt count,
+  and ask in chat. A yes covers **one run** by default. Explicit permission for this session
+  covers matching runs and retries without asking again. It can cover starting a worker,
+  but that worker and other chats inherit no spending permission.
+- Count runs and retries against the owner's budget. If a run might exceed a limit, ask only
+  for what is missing before starting. On refusal or revocation, stop and do not ask again
+  for the denied scope unless the owner reopens it.
+- Run paid Windows checks only through `native/windows-shell/paid/paid-check.ps1`. Record clips
+  only through `readme-media`. Pass the exact count for each paid run. A runner's reminder to
+  ask does not cancel valid permission. The first `context-icon` probe is the only paid
+  exception to these routes.
+- No project hook or `ask` rule enforces consent (ADR-0076). Do not hide a launch in another script.
 
 ## Local development
 
