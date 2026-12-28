@@ -384,6 +384,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let statusItem {
             NSStatusBar.system.removeStatusItem(statusItem)
         }
+        // Last, because it may wait: everything else is saved by now.
+        loginStart.finishChange()
     }
 
     func revealExistingInstance() {
@@ -400,6 +402,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu = menu
         statusItem = item
         applyMenuBarIcon()
+        // Made now: it asks macOS at once, and the first opening of the menu has the answer.
+        _ = loginStart
     }
 
     /// Puts the status item into whichever of its styles the setting asks for.
@@ -806,9 +810,14 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     /// The switch in the menu. When macOS does not follow, the General page says why.
     func toggleLoginStart() {
-        loginStart.set(!loginStart.isOn)
-        if loginStart.problem != nil {
-            presentSettings(at: .general)
+        loginStart.set(!loginStart.isOn) { [weak self] in
+            // The answer may come late, with the menu open again or a panel up: the window waits for them.
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated {
+                    guard let self, self.loginStart.problem != nil else { return }
+                    self.presentSettings(at: .general)
+                }
+            }
         }
     }
 

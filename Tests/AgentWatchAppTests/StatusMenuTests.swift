@@ -180,20 +180,28 @@ final class StatusMenuTests: XCTestCase {
     func testTheLoginLineIsMarkedAsMacOSSaysWhenTheMenuOpens() throws {
         let (menu, host, _) = try makeMenu()
         var isOn = false
+        var late: [() -> Void] = []
         host.loginStart = LoginStart(
-            system: .init(isOn: { isOn }, turn: { _ in }, openSystemSettings: {}), refusal: nil)
+            system: .init(isOn: { false }, turn: { _ in }, openSystemSettings: {}), refusal: nil,
+            ask: { _, answered in
+                late.append { MainActor.assumeIsolated { answered(.init(isOn: isOn)) } }
+            })
         menu.menuWillOpen(menu.menu)
         XCTAssertEqual(menu.loginItem?.state, .off)
+        late.removeFirst()()
         isOn = true
         menu.menuWillOpen(menu.menu)
-        XCTAssertEqual(menu.loginItem?.state, .on)
+        XCTAssertEqual(menu.loginItem?.state, .off, "the menu opens without waiting for macOS")
+        late.removeFirst()()
+        XCTAssertEqual(menu.loginItem?.state, .on, "the answer reaches the open menu")
         XCTAssertTrue(menu.validateMenuItem(try XCTUnwrap(menu.loginItem)))
     }
 
     func testTheLoginLineIsGreyInACopyThatMayNotStartAtLogin() throws {
         let (menu, host, _) = try makeMenu()
         host.loginStart = LoginStart(
-            system: .init(isOn: { true }, turn: { _ in }, openSystemSettings: {}), refusal: "Not this copy.")
+            system: .init(isOn: { true }, turn: { _ in }, openSystemSettings: {}), refusal: "Not this copy.",
+            ask: LoginStart.atOnce)
         menu.menuWillOpen(menu.menu)
         // The answer AppKit asks for, not `isEnabled` after `update()`: in a full run on a busy Mac that
         // took 12 seconds and greyed every line. AppKit asks when these two hold.

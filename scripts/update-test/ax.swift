@@ -23,6 +23,11 @@ func fail(_ message: String) -> Never {
 /// What was read then says nothing about what is not in it.
 var unanswered = false
 
+/// Ends with what is missing, unless a part of the app was never read.
+func missing(_ what: String) -> Never {
+    fail(unanswered ? "the app did not answer, so it is not known: \(what)" : what)
+}
+
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: AnyObject?
     let result = AXUIElementCopyAttributeValue(element, name as CFString, &value)
@@ -39,11 +44,9 @@ func walk(_ element: AXUIElement, depth: Int = 0, _ visit: (AXUIElement) -> Bool
     return false
 }
 
-/// An app answers a press only once it has done what the press asks. On a busy Mac the switch of
-/// starting at login, which asks macOS, gave no answer in the time Accessibility waits by itself.
+/// An app answers a press only once it has done what the press asks.
 func press(_ element: AXUIElement) {
     let enabled = (attribute(element, kAXEnabledAttribute) as? Bool) ?? true
-    AXUIElementSetMessagingTimeout(element, 60)
     let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
     guard result == .success else { fail("press failed: AXError \(result.rawValue), enabled=\(enabled)") }
 }
@@ -206,6 +209,10 @@ func reach(_ look: () -> AXUIElement?, _ name: String, in window: AXUIElement) -
     fail("not found: \(name)")
 }
 
+// Measured on macOS 27.3.1: by itself Accessibility waits 1.5 seconds for an answer. On a busy Mac an app
+// needs more, since reading a menu opens it for the app. This sets the wait for every question here.
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 20)
+
 let args = Array(CommandLine.arguments.dropFirst())
 if args.count == 3, args[0] == "menu" {
     let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
@@ -275,7 +282,7 @@ case "press":
         found = element
         return true
     }
-    guard let button = found else { fail("no button: \(args[2])") }
+    guard let button = found else { missing("no button: \(args[2])") }
     press(button)
 case "switch", "switched":
     guard args.count == 3 else { fail("ax \(args[0]) <pid> <label>") }
@@ -292,7 +299,7 @@ case "switch", "switched":
         return false
     }
     guard let line, let row = rows.min(by: { abs($0.y - line) < abs($1.y - line) }), abs(row.y - line) < 12 else {
-        fail("no switch: \(args[2])")
+        missing("no switch: \(args[2])")
     }
     if args[0] == "switched" {
         guard let on = attribute(row.element, kAXValueAttribute) else { fail("the switch says nothing") }

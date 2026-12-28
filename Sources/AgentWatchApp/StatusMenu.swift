@@ -1,6 +1,7 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
 import AppKit
+import Combine
 
 /// What the status item's menu reads and asks for, and nothing about how it is drawn.
 ///
@@ -60,6 +61,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// says which a click does.
     private(set) var widgetItem: NSMenuItem?
     private(set) var loginItem: NSMenuItem?
+    private var loginAnswer: AnyCancellable?
     /// The broken session whose question stands where the session lines were, while the menu
     /// is open. A menu cannot draw over its own lines, so the lines give way to it.
     private(set) var askingAbout: String?
@@ -151,9 +153,12 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         if let widgetItem {
             host.showShortcut(on: widgetItem)
         }
-        // System Settings may have changed it since the last opening.
+        // System Settings may have changed it since the last opening. The mark is the last answer at
+        // once, and the new one when it comes, with the menu open too.
+        loginAnswer = host.loginStart.$isOn.sink { [weak self] isOn in
+            self?.loginItem?.state = isOn ? .on : .off
+        }
         host.loginStart.read()
-        loginItem?.state = host.loginStart.isOn ? .on : .off
         loginItem?.toolTip = host.loginStart.refusal
     }
 

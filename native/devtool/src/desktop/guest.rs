@@ -613,6 +613,16 @@ impl Suite {
         .map_err(|_| "The switch did not turn on".to_owned())?;
         self.ax("press", &["Quit Agent Watch Completely"])?;
         wait(45, || self.pid().is_err())?;
+        // It shows as on at once, whatever macOS says. A new process knows only what macOS tells it.
+        self.open()?;
+        wait(45, || self.pid().is_ok())?;
+        self.general_from_the_first_tab()?;
+        wait(45, || {
+            self.switched("Start at Login").is_ok_and(|v| v == "1")
+        })
+        .map_err(|_| "macOS did not keep the switch that was turned on".to_owned())?;
+        self.ax("press", &["Quit Agent Watch Completely"])?;
+        wait(45, || self.pid().is_err())?;
         let signature = |app: &Path| {
             let mut asked = cmd("codesign", &["-dvvv"]);
             asked.arg(app).stderr(Stdio::piped());
@@ -672,15 +682,25 @@ fn started_by_itself(suite: &Suite) -> R {
         return Err("The window opened at login".into());
     }
     suite.general_from_the_first_tab()?;
-    if suite.switched_at_last("Start at Login")? != "1" {
-        return Err("The switch is off after a start at login".into());
-    }
+    // The app shows it as off until macOS has answered.
+    let shows = |state: &str| suite.switched("Start at Login").is_ok_and(|v| v == state);
+    wait(45, || shows("1")).map_err(|_| "The switch is off after a start at login".to_owned())?;
     // Off again, in the menu this time, and the switch follows.
     suite.ax("press", &["Start at Login"])?;
-    wait(45, || {
-        suite.page("General").is_ok() && suite.switched("Start at Login").is_ok_and(|v| v == "0")
-    })
-    .map_err(|_| "The switch did not follow the menu".to_owned())
+    wait(45, || suite.page("General").is_ok() && shows("0"))
+        .map_err(|_| "The switch did not follow the menu".to_owned())?;
+    // The same as after switching on: a new process is asked.
+    suite.ax("press", &["Quit Agent Watch Completely"])?;
+    wait(45, || suite.pid().is_err())?;
+    suite.open()?;
+    wait(45, || suite.pid().is_ok())?;
+    suite.general_from_the_first_tab()?;
+    // Off is also what it shows before macOS has answered, so the answer gets its time.
+    thread::sleep(Duration::from_secs(15));
+    if suite.switched_at_last("Start at Login")? != "0" {
+        return Err("macOS still starts the app at login".into());
+    }
+    Ok(())
 }
 
 /// The command of a child, or of a child's child, of `parent` that matches.
