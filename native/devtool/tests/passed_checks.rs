@@ -9,9 +9,10 @@
 
 use std::{
     env, fs,
+    io::{BufRead, BufReader},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
     sync::atomic::{AtomicU32, Ordering},
 };
 
@@ -117,6 +118,10 @@ impl Repository {
     /// commit, where `GIT_DIR` and `GIT_INDEX_FILE` name the real repository; left in place, they
     /// would point the command at it.
     fn git_in(&self, folder: &Path, arguments: &[&str]) -> Output {
+        self.git_command(folder, arguments).output().unwrap()
+    }
+
+    fn git_command(&self, folder: &Path, arguments: &[&str]) -> Command {
         let mut command = Command::new("git");
         for (name, _) in env::vars_os() {
             if name.to_string_lossy().starts_with("GIT_") {
@@ -132,9 +137,8 @@ impl Repository {
             .env("PATH", path)
             .env("TASK_LOG", self.base.join("tasks"))
             .env("GIT_CONFIG_GLOBAL", self.base.join("gitconfig"))
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .output()
-            .unwrap()
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        command
     }
 
     fn git(&self, arguments: &[&str]) -> Output {
@@ -386,6 +390,40 @@ fn a_document_committed_with_code_runs_everything() {
 
     repo.commit_document(&[]);
 
+    assert_eq!(repo.take_tasks(), ["verify"]);
+}
+
+#[test]
+fn a_full_gate_waits_for_the_one_in_another_worktree_and_documents_do_not() {
+    let repo = Repository::new();
+    let turn = fs::File::create(repo.base.join("main/.git/agent-watch-gate.lock")).unwrap();
+    turn.lock().unwrap();
+    // Reads what a commit says until it says that it waits, or to its end.
+    let commit = |arguments: &[&str]| {
+        let mut commit = repo
+            .git_command(&repo.worktree, arguments)
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = BufReader::new(commit.stderr.take().unwrap()).lines();
+        let waits = said.any(|line| line.unwrap().contains("waiting for the gate"));
+        (commit, said, waits)
+    };
+
+    fs::create_dir_all(repo.worktree.join("docs")).unwrap();
+    fs::write(repo.worktree.join("docs").join("new.md"), "text\n").unwrap();
+    assert_succeeded(&repo.git(&["add", "docs"]));
+    let (mut documents, _said, waits) = commit(&["commit", "-m", "a document"]);
+    assert!(!waits);
+    assert!(documents.wait().unwrap().success());
+    assert_eq!(repo.take_tasks(), ["lint-documents"]);
+
+    repo.change();
+    let (mut code, _said, waits) = commit(&["commit", "-am", "change"]);
+    assert!(waits);
+    assert!(repo.take_tasks().is_empty());
+    drop(turn);
+    assert!(code.wait().unwrap().success());
     assert_eq!(repo.take_tasks(), ["verify"]);
 }
 

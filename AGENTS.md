@@ -33,6 +33,10 @@ them differs: after a rebase, a merge or a commit made past the gate. A commit n
 record. To make a push run them again, for example after an update of Visual Studio, delete the file
 that `git rev-parse --git-path agent-watch-gate` names.
 
+Full gates of this repository's worktrees run one at a time: a second one says whose it waits for,
+and after 30 minutes runs beside it. `task verify` run by hand waits for nobody. A gate can
+therefore take longer than a ten-minute limit of an agent's tool: commit and push in the background.
+
 When a commit, or everything a push adds to its branch on the remote, changes only `docs/**/*.md`,
 `README.md`, `TROUBLESHOOTING.md`, `AGENTS.md` or `CLAUDE.md`, the gate runs only
 `task lint-documents`. A test or a build that starts to read one of these files takes it off the

@@ -1,5 +1,6 @@
 //! Repository-local Git gates. Verify the same tree that Git is about to record or send.
 mod changes;
+mod turn;
 
 use std::{
     io::{self, BufRead},
@@ -61,11 +62,7 @@ pub fn run(command: &str) -> Result<(), String> {
             return Ok(());
         }
     }
-    if !is_what_goes_out(pushing)? {
-        return Err(format!(
-            "{command}: the working tree contains changes outside the commit being checked"
-        ));
-    }
+    refuse_other_changes(command, pushing)?;
     let passed = passed_checks(pushing);
     // Only a push takes the word of an earlier run: it sends what a commit has just checked.
     if pushing && passed.as_ref().is_some_and(PassedChecks::are_recorded) {
@@ -82,6 +79,10 @@ pub fn run(command: &str) -> Result<(), String> {
         // The rest of the files stands on the run that checked them: where that run is not
         // recorded here, neither is this one.
         let passed = passed.filter(|passed| !documents || passed.stands_on_recorded_files());
+        // Held until the checks end. The document checks take seconds and wait for nobody.
+        let _turn = if documents { None } else { turn::wait(command) };
+        refuse_another_commit(pushed.as_deref())?;
+        refuse_other_changes(command, pushing)?;
         run_checks(documents)?;
         refuse_another_commit(pushed.as_deref())?;
         // An edit made while the checks ran may be in what they built.
@@ -105,10 +106,19 @@ fn head() -> Result<String, String> {
 fn refuse_another_commit(pushed: Option<&str>) -> Result<(), String> {
     match pushed {
         Some(pushed) if head()? != pushed => {
-            Err("pre-push: another commit was checked out while the gate ran; push again".into())
+            Err("pre-push: another commit was checked out before the gate ended; push again".into())
         }
         _ => Ok(()),
     }
+}
+
+fn refuse_other_changes(command: &str, pushing: bool) -> Result<(), String> {
+    if is_what_goes_out(pushing)? {
+        return Ok(());
+    }
+    Err(format!(
+        "{command}: the working tree contains changes outside the commit being checked"
+    ))
 }
 
 /// Whether the working tree holds exactly what the commit or the push takes.
