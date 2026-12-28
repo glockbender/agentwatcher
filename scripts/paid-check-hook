@@ -6,6 +6,9 @@ bin="$CARGO_TARGET_DIR/debug/agent-watch-git"
 case "$(uname -s)" in MINGW*|MSYS*) bin=$bin.exe ;; esac
 # Keep Cargo off the hot path. The readers live in src/hook and its subdirectories.
 if [ ! -x "$bin" ] || [ -n "$(find native/git-protection/src native/git-protection/Cargo.* -newer "$bin" -print -quit)" ]; then
+    # Desktop clients may not inherit the login shell's Cargo path.
+    PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"
+    . ./scripts/msvc-linker.sh || exit 2
     rustup run 1.98.1 cargo build --quiet --locked --manifest-path native/git-protection/Cargo.toml \
         --features paid-checks --bin agent-watch-git || exit 2
 fi

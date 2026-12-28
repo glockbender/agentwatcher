@@ -1458,47 +1458,29 @@ pub(super) const READS: [&str; 18] = [
 // Launchers and named parameters the Git reader cannot resolve.
 #[cfg(any(test, feature = "paid-checks"))]
 fn check_launcher(found: &Found, parsed: &mut Parsed) {
-    match found.elements.first() {
-        Some(Element::Dynamic {
-            source,
-            block: false,
-        }) => {
-            let mut words: Vec<_> = found.elements.iter().map(word).collect();
-            words[0].clone_from(source);
-            super::paid::observe(parsed, &words);
-        }
-        Some(Element::Text(name))
-            if matches!(
-                commands::program(name).as_str(),
-                "start-process" | "saps" | "start"
-            ) =>
-        {
-            let words: Vec<_> = found.elements.iter().map(word).collect();
-            let i = words
-                .iter()
-                .position(|w| w.eq_ignore_ascii_case("-FilePath"))
-                .map_or(1, |i| i + 1);
-            super::paid::observe(parsed, &words[i..]);
-        }
-        Some(Element::Text(name))
-            if matches!(
-                commands::program(name).as_str(),
-                "paid-check.ps1" | "powershell" | "pwsh"
-            ) =>
-        {
-            // The Git reader replaces -Name:value with a placeholder; here the name matters.
-            let words: Vec<_> = found
+    let start = match found.elements.first() {
+        Some(Element::Dynamic { block: false, .. }) => 0,
+        Some(Element::Text(name)) => match commands::program(name).as_str() {
+            "start-process" | "saps" | "start" => found
                 .elements
                 .iter()
-                .map(|e| match e {
-                    Element::Parameter { text, .. } => text.clone(),
-                    _ => word(e),
-                })
-                .collect();
-            super::paid::observe(parsed, &words);
-        }
-        _ => {}
-    }
+                .position(|e| word(e).eq_ignore_ascii_case("-FilePath"))
+                .map_or(1, |i| i + 1),
+            "paid-check.ps1" | "powershell" | "pwsh" => 0,
+            _ => return,
+        },
+        _ => return,
+    };
+    // Preserve $codex and -OwnerAgreedToPrompts:1, not the Git reader's placeholder.
+    let words: Vec<_> = found.elements[start..]
+        .iter()
+        .map(|e| match e {
+            Element::Dynamic { source, .. } => source.clone(),
+            Element::Parameter { text, .. } => text.clone(),
+            _ => word(e),
+        })
+        .collect();
+    super::paid::observe(parsed, &words);
 }
 
 fn apply(

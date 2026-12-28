@@ -9,8 +9,21 @@ pub(super) fn observe(parsed: &mut Parsed, words: &[String]) {
     let name = commands::program(program);
     let args = &words[i + 1..];
     let first = args.first().map_or("", String::as_str);
+    if args.len() == 2
+        && matches!(first, "exec" | "e" | "review")
+        && matches!(args[1].as_str(), "--help" | "-h")
+        && name == "codex"
+    {
+        return;
+    }
     // Unknown routes may use a subscription. Only operations known not to send a prompt are free.
     let paid = match name.trim_start_matches('$') {
+        "claude" if first == "auto-mode" => !args.get(1).is_some_and(|s| {
+            matches!(
+                s.as_str(),
+                "defaults" | "config" | "reset" | "--help" | "-h"
+            )
+        }),
         "claude" => {
             args.iter()
                 .any(|a| matches!(a.as_str(), "-p" | "--print" | "--bg"))
@@ -23,7 +36,6 @@ pub(super) fn observe(parsed: &mut Parsed, words: &[String]) {
                         | "agents"
                         | "doctor"
                         | "auth"
-                        | "auto-mode"
                         | "plugin"
                         | "mcp"
                         | "update"
@@ -45,9 +57,16 @@ pub(super) fn observe(parsed: &mut Parsed, words: &[String]) {
                 | "completion"
                 | "debug"
         ),
-        "devtool" | "vm.sh" | "stage.sh" => words[..i]
+        "devtool" | "agent-watch-devtool" | "vm.sh" | "stage.sh" => parsed.media_count,
+        "sh" | "bash" | "zsh" if parsed.media_count => args
             .iter()
-            .any(|arg| arg.starts_with("AW_OWNER_AGREED_TO_PROMPTS=")),
+            .find(|arg| !arg.starts_with('-'))
+            .is_some_and(|script| {
+                matches!(
+                    commands::program(script).as_str(),
+                    "devtool" | "vm.sh" | "stage.sh"
+                )
+            }),
         "paid-check.ps1" => approved_runner(args),
         "powershell" | "pwsh" => args.iter().enumerate().any(|(j, arg)| {
             commands::program(arg) == "paid-check.ps1" && approved_runner(&args[j + 1..])
@@ -193,6 +212,13 @@ mod tests {
                         "task test-git-upgrade",
                         "python3 scripts/probe-memory-connection.py",
                         "claude --version",
+                        "claude auto-mode config",
+                        "claude auto-mode defaults",
+                        "codex exec --help",
+                        "codex review --help",
+                        "codex exec --help; mkdir -p .claude",
+                        "scripts/devtool media take menu",
+                        "vm.sh up bare",
                         "claude agents --json --all",
                         "codex --version",
                         "codex app-server",
@@ -248,6 +274,20 @@ mod tests {
             ("Bash", "bash -c 'codex exec hi'"),
             ("Bash", "echo $(claude -p hi)"),
             ("Bash", "claude agents -p hi"),
+            ("Bash", "claude auto-mode critique"),
+            ("Bash", "codex exec -- '--help'"),
+            (
+                "Bash",
+                "AW_OWNER_AGREED_TO_PROMPTS=2 sh scripts/devtool media take menu",
+            ),
+            (
+                "Bash",
+                "export AW_OWNER_AGREED_TO_PROMPTS=46; .claude/skills/readme-media/scripts/vm.sh shoot",
+            ),
+            (
+                "PowerShell",
+                "Start-Process -FilePath $codex -ArgumentList 'exec hi'",
+            ),
             (
                 "Bash",
                 "AW_OWNER_AGREED_TO_PROMPTS=1 scripts/devtool media take start",

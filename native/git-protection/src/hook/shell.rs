@@ -33,6 +33,8 @@ pub(super) struct Command {
 pub(super) struct Parsed {
     #[cfg(any(test, feature = "paid-checks"))]
     pub(super) paid: usize,
+    #[cfg(any(test, feature = "paid-checks"))]
+    pub(super) media_count: bool,
     pub(super) parents: Vec<usize>,
     /// Only the commands the policy reads: `git`, `cd` and `pushd`.
     pub(super) commands: Vec<Command>,
@@ -58,6 +60,8 @@ impl Parsed {
         Self {
             #[cfg(any(test, feature = "paid-checks"))]
             paid: 0,
+            #[cfg(any(test, feature = "paid-checks"))]
+            media_count: text.contains("AW_OWNER_AGREED_TO_PROMPTS="),
             parents: vec![0],
             commands: Vec::new(),
             total: 0,
