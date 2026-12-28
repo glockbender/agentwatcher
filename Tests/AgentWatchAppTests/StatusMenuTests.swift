@@ -196,7 +196,9 @@ final class StatusMenuTests: XCTestCase {
             system: .init(isOn: { true }, turn: { _ in }, openSystemSettings: {}), refusal: "Not this copy.")
         menu.menuWillOpen(menu.menu)
         // The answer AppKit asks for, not `isEnabled` after `update()`: in a full run on a busy Mac that
-        // took 12 seconds and greyed every line.
+        // took 12 seconds and greyed every line. AppKit asks when these two hold.
+        XCTAssertTrue(menu.menu.autoenablesItems)
+        XCTAssertTrue(menu.loginItem?.target === menu)
         XCTAssertFalse(menu.validateMenuItem(try XCTUnwrap(menu.loginItem)))
         XCTAssertEqual(menu.loginItem?.state, .off)
         XCTAssertEqual(menu.loginItem?.toolTip, "Not this copy.")

@@ -808,8 +808,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     func toggleLoginStart() {
         loginStart.set(!loginStart.isOn)
         if loginStart.problem != nil {
-            mainWindow.settings.go(.general)
-            showWidgetSettings()
+            presentSettings(at: .general)
         }
     }
 
@@ -992,11 +991,11 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     @objc private func openSettings() { showWidgetSettings() }
 
-    private func presentSettings() {
+    private func presentSettings(at page: SettingsPage? = nil) {
         openSettingsFileAgain()
         loginStart.read()
         willShow(mainWindow.window)
-        mainWindow.presentSettings()
+        mainWindow.presentSettings(at: page)
     }
 
     private func willShow(_ window: NSWindow?, on screen: NSScreen? = nil) {

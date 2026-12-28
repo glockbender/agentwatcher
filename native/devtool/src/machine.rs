@@ -209,7 +209,19 @@ impl Run {
         };
         let mut result = guest(args);
         if let (Ok(()), Some(args)) = (&result, after_restart) {
-            result = self.restart(&mut vm).and_then(|()| guest(args));
+            // The report already holds what passed before, so it is no proof for this part.
+            let written = || fs::read_to_string(self.share.join("out/result.txt")).map(|r| r.len());
+            let before = written().unwrap_or(0);
+            result = self
+                .restart(&mut vm)
+                .and_then(|()| guest(args))
+                .and_then(|()| {
+                    if written().unwrap_or(0) > before {
+                        Ok(())
+                    } else {
+                        Err("The guest reported nothing after its restart".into())
+                    }
+                });
         }
         let report = fs::read_to_string(self.share.join("out/result.txt")).map_err(|err| {
             format!(
@@ -247,7 +259,13 @@ impl Run {
             io(fs::read_to_string(&answer))
         };
         let booted = |vm: &Machine| asked(vm, &["sysctl", "-n", "kern.bootsessionuuid"]);
-        let before = booted(vm)?;
+        let mut before = Err("The guest was not asked".to_owned());
+        wait(120, || {
+            before = booted(vm);
+            before.is_ok() || self.interrupted.load(Ordering::Relaxed)
+        })
+        .map_err(|e| format!("The guest did not name its start: {e}"))?;
+        let before = before?;
         // The connection goes with the guest, so how this ends says nothing.
         let _ = bounded(
             &mut cmd(
@@ -271,8 +289,10 @@ impl Run {
         .map_err(|e| format!("The guest did not restart: {e}"))?;
         self.desktop(vm)?;
         let tool = format!("{MOUNTED}/devtool");
-        wait(120, || asked(vm, &["test", "-x", &tool]).is_ok())
-            .map_err(|e| format!("The shared folder did not come back: {e}"))
+        wait(120, || {
+            self.interrupted.load(Ordering::Relaxed) || asked(vm, &["test", "-x", &tool]).is_ok()
+        })
+        .map_err(|e| format!("The shared folder did not come back: {e}"))
     }
 
     fn desktop(&self, vm: &mut Machine) -> R {

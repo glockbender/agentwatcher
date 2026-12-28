@@ -572,6 +572,17 @@ impl Suite {
         self.ax("switched", &[label]).map(|v| v.trim().to_owned())
     }
 
+    /// The first answer: the page may be on screen before its switches are.
+    fn switched_at_last(&self, label: &str) -> R<String> {
+        let mut last = Err("The switch was not read".to_owned());
+        wait(45, || {
+            last = self.switched(label);
+            last.is_ok()
+        })
+        .or_else(|_| last.clone().map(|_| ()))?;
+        last
+    }
+
     /// A process that has just started opens its window on the chats.
     fn general_from_the_first_tab(&self) -> R {
         self.open()?;
@@ -592,7 +603,7 @@ impl Suite {
         self.open()?;
         wait(45, || self.pid().is_ok())?;
         self.general_from_the_first_tab()?;
-        if self.switched("Start at Login")? != "0" {
+        if self.switched_at_last("Start at Login")? != "0" {
             return Err("It is on before anybody turned it on".into());
         }
         self.ax("switch", &["Start at Login"])?;
@@ -661,7 +672,7 @@ fn started_by_itself(suite: &Suite) -> R {
         return Err("The window opened at login".into());
     }
     suite.general_from_the_first_tab()?;
-    if suite.switched("Start at Login")? != "1" {
+    if suite.switched_at_last("Start at Login")? != "1" {
         return Err("The switch is off after a start at login".into());
     }
     // Off again, in the menu this time, and the switch follows.
