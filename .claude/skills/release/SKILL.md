@@ -87,15 +87,18 @@ description: Use when releasing the Agent Watch app — «выпусти рел�
 4. `git push origin HEAD:main` — одинаково с `main` и с ветки worktree. Если коммит
    прошёл проверку в этом же worktree, пуш добавит к ней только `task probe-update`; иначе
    повторит её всю. `git-guard` спросит владельца.
-5. `git tag -a vX.Y.Z -m "Agent Watch X.Y.Z"`, затем `git push origin vX.Y.Z`.
-6. `release.yml`: id из `gh run list --workflow release.yml --limit 1`, затем
+5. `gh workflow run swift.yml --ref main` и дождаться зелёного: Swift машины GitHub старше нашего, и
+   PR его не ждут. Без этого ошибка сборки найдётся в `release.yml`, когда тег уже отправлен. Прогон
+   отменён без единого шага — машины не нашлось: `gh run rerun <id> --failed`.
+6. `git tag -a vX.Y.Z -m "Agent Watch X.Y.Z"`, затем `git push origin vX.Y.Z`.
+7. `release.yml`: id из `gh run list --workflow release.yml --limit 1`, затем
    `gh run watch <id> --exit-status`.
-7. Файлы Windows: попросить сессию на машине Windows собрать выпуск из коммита версии
+8. Файлы Windows: попросить сессию на машине Windows собрать выпуск из коммита версии
    (`release.ps1`, `docs/distribution-windows.md`), проверить его в Windows Sandbox
    (`sandbox-check.ps1` — окна, `update-sandbox.ps1` — установка и обновление) и загрузить в
    черновик четыре файла. Сессия Windows отвечает, что проверила и загрузила; это не ответ
    владельца и не вопрос ему.
-8. Черновик: `./scripts/probe-release.sh vX.Y.Z` — архив, его сумма, `--strict`, фид с версией,
+9. Черновик: `./scripts/probe-release.sh vX.Y.Z` — архив, его сумма, `--strict`, фид с версией,
    адресом архива и подписью под `SUPublicEDKey`, единственная запись фида; файлы Windows, подпись
    их ленты и пакет, который она называет. Текст —
    `gh release view vX.Y.Z --json body`: начинается с `## What changed` и раздела.
