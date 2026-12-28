@@ -17,11 +17,13 @@ use std::{
 };
 
 /// Records its call. A file `fail-<task>` beside the log makes that task fail, a file `edit` makes
-/// it change a tracked file, and a file `commit` makes it check out another commit.
+/// it change a tracked file, a file `stage` makes it stage that change too, and a file `commit`
+/// makes it check out another commit.
 const TASK: &str = "#!/bin/sh
 folder=$(dirname \"$TASK_LOG\")
 echo \"$1\" >> \"$TASK_LOG\"
 [ ! -e \"$folder/edit\" ] || echo edited >> tracked
+[ ! -e \"$folder/stage\" ] || { echo staged >> tracked; git add tracked; }
 [ ! -e \"$folder/commit\" ] || git commit --quiet --no-verify --allow-empty -m meanwhile
 [ ! -e \"$folder/fail-$1\" ]
 ";
@@ -275,6 +277,30 @@ fn checks_of_files_that_changed_meanwhile_are_not_remembered() {
 }
 
 #[test]
+fn a_push_fails_when_other_files_were_checked_instead() {
+    let repo = Repository::new();
+    {
+        let _editing = repo.instruct("edit");
+        assert!(!repo.push().status.success());
+    }
+    assert_eq!(repo.take_tasks(), ["verify"]);
+}
+
+#[test]
+fn a_commit_fails_when_other_files_were_staged_meanwhile() {
+    let repo = Repository::new();
+    repo.change();
+    assert_succeeded(&repo.git(&["add", "tracked"]));
+    {
+        let _staging = repo.instruct("stage");
+        assert!(!repo.git(&["commit", "-m", "change"]).status.success());
+    }
+    assert_eq!(repo.take_tasks(), ["verify"]);
+
+    assert_succeeded(&repo.git(&["commit", "-m", "change"]));
+}
+
+#[test]
 fn a_push_fails_when_another_commit_was_checked_instead() {
     let repo = Repository::new();
     {
@@ -283,7 +309,8 @@ fn a_push_fails_when_another_commit_was_checked_instead() {
     }
     assert_eq!(repo.take_tasks(), ["verify"]);
 
-    repo.assert_push_runs(&["verify", "probe-update"]);
+    // The other commit holds the same files.
+    repo.assert_push_runs(&["probe-update"]);
 }
 
 #[test]
@@ -383,6 +410,53 @@ fn a_document_does_not_carry_unchecked_code_from_another_branch() {
 }
 
 #[test]
+fn a_forced_push_that_takes_code_away_runs_everything() {
+    let repo = Repository::new();
+    repo.change();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "past the gate"]));
+    fs::write(repo.worktree.join("tracked"), "repaired\n").unwrap();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "the repair"]));
+    repo.assert_push_runs(&["verify", "probe-update"]);
+    assert_succeeded(&repo.git(&["reset", "--quiet", "--hard", "HEAD~1"]));
+    repo.commit_document(&["--no-verify"]);
+
+    assert_succeeded(&repo.git(&["push", "--quiet", "--force", "origin", "topic"]));
+
+    assert_eq!(repo.take_tasks(), ["verify", "probe-update"]);
+}
+
+#[test]
+fn a_new_branch_of_documents_runs_only_their_checks_when_it_grew_from_a_checked_branch() {
+    let repo = Repository::new();
+    let publish_as = |branch: &str| {
+        let to = format!("HEAD:refs/heads/{branch}");
+        assert_succeeded(&repo.git(&["push", "--quiet", "--no-verify", "origin", &to]));
+    };
+    let push_new = |branch: &str| {
+        let to = format!("HEAD:refs/heads/{branch}");
+        assert_succeeded(&repo.git(&["push", "--quiet", "origin", &to]));
+        repo.take_tasks()
+    };
+    publish_as("main");
+    repo.commit_document(&["--no-verify"]);
+    assert_eq!(push_new("a"), ["lint-documents", "probe-update"]);
+
+    // Code that only another branch has, then the same code inside a merge into the checked one.
+    repo.change();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "past the gate"]));
+    publish_as("side");
+    repo.commit_document(&["--no-verify"]);
+    assert_eq!(push_new("b"), ["verify", "probe-update"]);
+    assert_succeeded(&repo.git(&["switch", "--quiet", "--detach", "origin/main"]));
+    let merge = ["merge", "--quiet", "--no-ff", "--no-edit", "origin/side"];
+    assert_succeeded(&repo.git(&merge));
+    publish_as("main");
+    assert_succeeded(&repo.git(&["switch", "--quiet", "topic"]));
+    repo.commit_document(&["--no-verify"]);
+    assert_eq!(push_new("c"), ["verify", "probe-update"]);
+}
+
+#[test]
 fn a_document_committed_with_code_runs_everything() {
     let repo = Repository::new();
     repo.change();
@@ -428,13 +502,22 @@ fn a_full_gate_waits_for_the_one_in_another_worktree_and_documents_do_not() {
 }
 
 #[test]
-fn a_push_with_a_merge_in_it_runs_everything() {
+fn a_push_with_a_merge_of_code_runs_everything() {
     let repo = Repository::new();
     repo.publish();
     assert_succeeded(&repo.git(&["switch", "--quiet", "-c", "side"]));
-    repo.commit_document(&["--no-verify"]);
+    repo.change();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "past the gate"]));
     assert_succeeded(&repo.git(&["switch", "--quiet", "topic"]));
-    assert_succeeded(&repo.git(&["merge", "--quiet", "--no-ff", "--no-edit", "side"]));
+    let merge = [
+        "merge",
+        "--quiet",
+        "--no-verify",
+        "--no-ff",
+        "--no-edit",
+        "side",
+    ];
+    assert_succeeded(&repo.git(&merge));
 
     repo.assert_push_runs(&["verify", "probe-update"]);
 }

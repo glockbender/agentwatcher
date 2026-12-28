@@ -10,40 +10,59 @@ fn is_document(path: &str) -> bool {
     }
 }
 
-/// `git diff` and `git log` quote no name when it ends with a zero byte, and without renames a
-/// source moved into `docs/` still shows where it was.
+/// Git quotes no name when it ends with a zero byte, and without renames a source moved into
+/// `docs/` still shows where it was.
 fn are_documents(listed: &[u8]) -> bool {
     let mut paths = listed
-        .split(|byte| *byte == 0 || *byte == b'\n')
+        .split(|byte| *byte == 0)
         .filter(|path| !path.is_empty())
         .peekable();
     paths.peek().is_some() && paths.all(|path| std::str::from_utf8(path).is_ok_and(is_document))
 }
 
-const NAMES: [&str; 3] = ["--name-only", "--no-renames", "-z"];
-
-/// Anything unusual, such as no change at all or a first commit, is not only documents.
-pub(super) fn commit_adds_only_documents() -> bool {
-    let listed = git(&[&["diff", "--cached"][..], &NAMES, &["HEAD"]].concat());
-    listed.is_ok_and(|listed| are_documents(&listed))
+/// Whether what `compared` names differ in documents and in nothing else. No difference at all, or
+/// a commit unknown here, is anything but that.
+fn differ_only_in_documents(compared: &[&str]) -> bool {
+    let names = ["diff", "--name-only", "--no-renames", "-z"];
+    git(&[&names, compared].concat()).is_ok_and(|listed| are_documents(&listed))
 }
 
-/// Whether every pushed branch gains only documents over the commit it `replaced`. That another
-/// branch has the rest is not enough: it may have got there past the checks. Only a new branch has
-/// nothing better to be compared with. A merge, or a commit unknown here, means more than
-/// documents.
-pub(super) fn push_adds_only_documents(replaced: &[String]) -> bool {
+pub(super) fn commit_changes_only_documents() -> bool {
+    differ_only_in_documents(&["--cached", "HEAD"])
+}
+
+/// Whether what every pushed branch holds differs only in documents from files that have passed the
+/// checks: those the branch had on the remote, or, for a new branch, those it grew from.
+///
+/// The files are compared, not the commits added: a forced push can also take a commit away.
+pub(super) fn push_changes_only_documents(replaced: &[String]) -> bool {
     replaced.iter().all(|replaced| {
-        let known = if replaced.bytes().all(|byte| byte == b'0') {
-            "--remotes"
+        if replaced.bytes().any(|byte| byte != b'0') {
+            differ_only_in_documents(&[replaced, "HEAD"])
         } else {
-            replaced
-        };
-        let added = ["HEAD", "--not", known];
-        git(&[&["rev-list", "--merges"][..], &added].concat()).is_ok_and(|merges| merges.is_empty())
-            && git(&[&["log", "--format="][..], &NAMES, &added].concat())
-                .is_ok_and(|listed| are_documents(&listed))
+            CHECKED_BRANCHES.iter().any(|branch| {
+                grew_from(branch).is_some_and(|start| differ_only_in_documents(&[&start, "HEAD"]))
+            })
+        }
     })
+}
+
+/// The branches that work is merged into. CI runs every check on them, which no other branch on the
+/// remote can promise.
+const CHECKED_BRANCHES: [&str; 2] = [
+    "refs/remotes/origin/main",
+    "refs/remotes/origin/claude/rust-rows-and-transcripts",
+];
+
+/// The commit of `branch` that `HEAD` grew from. A commit that came into `branch` inside a merge does
+/// not count: only the merge was checked.
+fn grew_from(branch: &str) -> Option<String> {
+    let start = String::from_utf8(git(&["merge-base", "HEAD", branch]).ok()?).ok()?;
+    let own = String::from_utf8(git(&["rev-list", "--first-parent", branch]).ok()?).ok()?;
+    let start = start.trim();
+    own.lines()
+        .any(|commit| commit == start)
+        .then(|| start.to_owned())
 }
 
 #[cfg(test)]

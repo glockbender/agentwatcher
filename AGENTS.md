@@ -37,9 +37,10 @@ Full gates of this repository's worktrees run one at a time: a second one says w
 and after 30 minutes runs beside it. `task verify` run by hand waits for nobody. A gate can
 therefore take longer than a ten-minute limit of an agent's tool: commit and push in the background.
 
-When a commit, or everything a push adds to its branch on the remote, changes only `docs/**/*.md`,
-`README.md`, `TROUBLESHOOTING.md`, `AGENTS.md` or `CLAUDE.md`, the gate runs only
-`task lint-documents`. A test or a build that starts to read one of these files takes it off the
+When a commit changes only `docs/**/*.md`, `README.md`, `TROUBLESHOOTING.md`, `AGENTS.md` or
+`CLAUDE.md`, the gate runs only `task lint-documents`. So does a push whose files differ only in
+these from what its branch has on the remote, or, for a new branch, from the commit of `main` or
+`claude/rust-rows-and-transcripts` it grew from. A test or a build that starts to read one of these files takes it off the
 list in `native/devtool/src/gates/changes.rs`.
 
 "Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the

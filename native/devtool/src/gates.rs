@@ -69,9 +69,9 @@ pub fn run(command: &str) -> Result<(), String> {
         println!("{command}: these files have already passed the checks here; not repeating them");
     } else {
         let documents = if pushing {
-            changes::push_adds_only_documents(&replaced)
+            changes::push_changes_only_documents(&replaced)
         } else {
-            changes::commit_adds_only_documents()
+            changes::commit_changes_only_documents()
         };
         if documents {
             println!("{command}: only documents change; running only their checks");
@@ -83,8 +83,13 @@ pub fn run(command: &str) -> Result<(), String> {
         let _turn = if documents { None } else { turn::wait(command) };
         refuse_another_commit(pushed.as_deref())?;
         refuse_other_changes(command, pushing)?;
+        let checked = tree(pushing);
         run_checks(documents)?;
-        refuse_another_commit(pushed.as_deref())?;
+        if pushing {
+            refuse_other_changes(command, pushing)?;
+        } else {
+            refuse_another_tree(checked.as_deref())?;
+        }
         // An edit made while the checks ran may be in what they built.
         if let Some(passed) = passed
             && is_what_goes_out(pushing).is_ok_and(|clean| clean)
@@ -93,6 +98,7 @@ pub fn run(command: &str) -> Result<(), String> {
             passed.record();
         }
     }
+    refuse_another_commit(pushed.as_deref())?;
     if pushing { check_the_release() } else { Ok(()) }
 }
 
@@ -107,6 +113,17 @@ fn refuse_another_commit(pushed: Option<&str>) -> Result<(), String> {
     match pushed {
         Some(pushed) if head()? != pushed => {
             Err("pre-push: another commit was checked out before the gate ended; push again".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Git reads the index again after the gate, so a file staged since the checks began would be
+/// committed without them.
+fn refuse_another_tree(checked: Option<&str>) -> Result<(), String> {
+    match (checked, tree(false)) {
+        (Some(checked), Some(tree)) if tree != checked => {
+            Err("pre-commit: other files were staged before the gate ended; commit again".into())
         }
         _ => Ok(()),
     }
