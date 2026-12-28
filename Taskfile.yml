@@ -65,6 +65,12 @@ tasks:
       - task: lint-rust
       - swift format lint --configuration .swift-format --recursive --parallel --strict Sources Tests WidgetExtension
       - swift format lint --configuration .swift-format --strict Package.swift
+      - task: lint-documents
+
+  lint-documents:
+    desc: Check the shape of TROUBLESHOOTING.md, the documents and the list of measurements
+    cmds:
+      # All a gate runs when only documents change (native/devtool/src/gates/changes.rs).
       - ./scripts/devtool check-troubleshooting
       - ./scripts/devtool check-docs
       - ./scripts/devtool measurements --check

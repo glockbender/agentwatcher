@@ -1,4 +1,7 @@
 //! Repository-local Git gates. Verify the same tree that Git is about to record or send.
+mod changes;
+mod turn;
+
 use std::{
     io::{self, BufRead},
     path::PathBuf,
@@ -16,12 +19,14 @@ fn git(args: &[&str]) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
-fn needs_branch_check(lines: impl BufRead, head: &str) -> Result<bool, String> {
-    let mut branches = false;
+/// The commit each pushed branch has on the remote now, all zeros for a new branch. Tags and
+/// deletions are left out.
+fn commits_replaced(lines: impl BufRead, head: &str) -> Result<Vec<String>, String> {
+    let mut replaced = Vec::new();
     for line in lines.lines() {
         let line = line.map_err(|e| e.to_string())?;
         let fields: Vec<_> = line.split_whitespace().collect();
-        let [_, local, remote, _] = fields.as_slice() else {
+        let [_, local, remote, old] = fields.as_slice() else {
             return Err("Invalid Git pre-push input".into());
         };
         if local.bytes().all(|b| b == b'0') || remote.starts_with("refs/tags/") {
@@ -32,9 +37,9 @@ fn needs_branch_check(lines: impl BufRead, head: &str) -> Result<bool, String> {
                 "pre-push: check out the commit being pushed before running the gate".into(),
             );
         }
-        branches = true;
+        replaced.push((*old).to_owned());
     }
-    Ok(branches)
+    Ok(replaced)
 }
 
 // Git exports its repository location to hooks. Every test Git process must discover its own working directory.
@@ -49,24 +54,42 @@ fn isolate_repository(command: &mut Command) -> Result<(), String> {
 pub fn run(command: &str) -> Result<(), String> {
     let pushing = command == "pre-push";
     let pushed = if pushing { Some(head()?) } else { None };
-    if let Some(pushed) = &pushed
-        && !needs_branch_check(io::stdin().lock(), pushed)?
-    {
-        println!("pre-push: only tags or deletions; skipping the branch gate");
-        return Ok(());
+    let mut replaced = Vec::new();
+    if let Some(pushed) = &pushed {
+        replaced = commits_replaced(io::stdin().lock(), pushed)?;
+        if replaced.is_empty() {
+            println!("pre-push: only tags or deletions; skipping the branch gate");
+            return Ok(());
+        }
     }
-    if !is_what_goes_out(pushing)? {
-        return Err(format!(
-            "{command}: the working tree contains changes outside the commit being checked"
-        ));
-    }
+    refuse_other_changes(command, pushing)?;
     let passed = passed_checks(pushing);
     // Only a push takes the word of an earlier run: it sends what a commit has just checked.
     if pushing && passed.as_ref().is_some_and(PassedChecks::are_recorded) {
         println!("{command}: these files have already passed the checks here; not repeating them");
     } else {
-        run_checks()?;
+        let documents = if pushing {
+            changes::push_changes_only_documents(&replaced)
+        } else {
+            changes::commit_changes_only_documents()
+        };
+        if documents {
+            println!("{command}: only documents change; running only their checks");
+        }
+        // The rest of the files stands on the run that checked them: where that run is not
+        // recorded here, neither is this one.
+        let passed = passed.filter(|passed| !documents || passed.stands_on_recorded_files());
+        // Held until the checks end. The document checks take seconds and wait for nobody.
+        let _turn = if documents { None } else { turn::wait(command) };
         refuse_another_commit(pushed.as_deref())?;
+        refuse_other_changes(command, pushing)?;
+        let checked = tree(pushing);
+        run_checks(documents)?;
+        if pushing {
+            refuse_other_changes(command, pushing)?;
+        } else {
+            refuse_another_tree(checked.as_deref())?;
+        }
         // An edit made while the checks ran may be in what they built.
         if let Some(passed) = passed
             && is_what_goes_out(pushing).is_ok_and(|clean| clean)
@@ -75,6 +98,7 @@ pub fn run(command: &str) -> Result<(), String> {
             passed.record();
         }
     }
+    refuse_another_commit(pushed.as_deref())?;
     if pushing { check_the_release() } else { Ok(()) }
 }
 
@@ -88,10 +112,30 @@ fn head() -> Result<String, String> {
 fn refuse_another_commit(pushed: Option<&str>) -> Result<(), String> {
     match pushed {
         Some(pushed) if head()? != pushed => {
-            Err("pre-push: another commit was checked out while the gate ran; push again".into())
+            Err("pre-push: another commit was checked out before the gate ended; push again".into())
         }
         _ => Ok(()),
     }
+}
+
+/// Git reads the index again after the gate, so a file staged since the checks began would be
+/// committed without them.
+fn refuse_another_tree(checked: Option<&str>) -> Result<(), String> {
+    match (checked, tree(false)) {
+        (Some(checked), Some(tree)) if tree != checked => {
+            Err("pre-commit: other files were staged before the gate ended; commit again".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn refuse_other_changes(command: &str, pushing: bool) -> Result<(), String> {
+    if is_what_goes_out(pushing)? {
+        return Ok(());
+    }
+    Err(format!(
+        "{command}: the working tree contains changes outside the commit being checked"
+    ))
 }
 
 /// Whether the working tree holds exactly what the commit or the push takes.
@@ -124,7 +168,7 @@ fn tree(pushing: bool) -> Option<String> {
 struct PassedChecks {
     file: PathBuf,
     tree: String,
-    text: String,
+    tools: String,
 }
 
 /// The record a passed run would leave. Without it the checks run and nothing is remembered.
@@ -140,19 +184,32 @@ fn passed_checks(pushing: bool) -> Option<PassedChecks> {
     let file = String::from_utf8(file).ok()?;
     Some(PassedChecks {
         file: file.trim_end_matches(['\r', '\n']).into(),
-        text: format!("{tree}\n{}", tool_versions()?),
+        tools: tool_versions()?,
         tree,
     })
 }
 
 impl PassedChecks {
+    fn text(&self, tree: &str) -> String {
+        format!("{tree}\n{}", self.tools)
+    }
+
+    fn record_names(&self, tree: &str) -> bool {
+        std::fs::read_to_string(&self.file).is_ok_and(|text| text == self.text(tree))
+    }
+
     fn are_recorded(&self) -> bool {
-        std::fs::read_to_string(&self.file).is_ok_and(|text| text == self.text)
+        self.record_names(&self.tree)
+    }
+
+    /// Whether the files of `HEAD`, which a commit changes, have passed the checks here.
+    fn stands_on_recorded_files(&self) -> bool {
+        tree(true).is_some_and(|head| self.record_names(&head))
     }
 
     /// A record that cannot be written costs the next push a full run, never this gate.
     fn record(&self) {
-        if let Err(error) = std::fs::write(&self.file, &self.text) {
+        if let Err(error) = std::fs::write(&self.file, self.text(&self.tree)) {
             eprintln!("{}: {error}", self.file.display());
         }
     }
@@ -184,7 +241,7 @@ fn tool_versions() -> Option<String> {
     Some(versions)
 }
 
-fn run_checks() -> Result<(), String> {
+fn run_checks(documents: bool) -> Result<(), String> {
     let index = if std::env::var_os("GIT_INDEX_FILE").is_some() {
         let index = git(&["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
         let index = String::from_utf8(index).map_err(|e| e.to_string())?;
@@ -193,9 +250,16 @@ fn run_checks() -> Result<(), String> {
         None
     };
     #[cfg(not(windows))]
-    return run_task("verify", index.as_deref());
+    return run_task(
+        if documents {
+            "lint-documents"
+        } else {
+            "verify"
+        },
+        index.as_deref(),
+    );
     #[cfg(windows)]
-    run_windows_checks(index.as_deref())
+    run_windows_checks(documents, index.as_deref())
 }
 
 /// What a push checks beside the files: the published release, whose probe is Unix only.
@@ -335,12 +399,16 @@ fn windows_checks() -> Vec<Vec<String>> {
 }
 
 #[cfg(windows)]
-fn run_windows_checks(index: Option<&str>) -> Result<(), String> {
+fn run_windows_checks(documents: bool, index: Option<&str>) -> Result<(), String> {
     let this = std::env::current_exe().map_err(|e| e.to_string())?;
     for step in windows_checks() {
         let Some((program, arguments)) = step.split_first() else {
             continue;
         };
+        // `devtool` runs the document checks and nothing else in this list.
+        if documents && program != "devtool" {
+            continue;
+        }
         println!("gate: {}", step.join(" "));
         let mut check = if program == "devtool" {
             Command::new(&this)
@@ -470,20 +538,16 @@ mod tests {
 
     #[test]
     fn a_mixed_push_checks_only_the_branches_being_sent() {
+        let replaced = |lines: &str| commits_replaced(lines.as_bytes(), "abc");
         assert!(
-            !needs_branch_check(
-                "tag def refs/tags/v1 000\nold 000 refs/heads/old abc\n".as_bytes(),
-                "abc"
-            )
-            .unwrap()
+            replaced("tag def refs/tags/v1 000\nold 000 refs/heads/old abc\n")
+                .unwrap()
+                .is_empty()
         );
-        assert!(
-            needs_branch_check(
-                "tag def refs/tags/v1 000\nmain abc refs/heads/main def\n".as_bytes(),
-                "abc"
-            )
-            .unwrap()
+        assert_eq!(
+            replaced("tag def refs/tags/v1 000\nmain abc refs/heads/main def\n").unwrap(),
+            ["def"]
         );
-        assert!(needs_branch_check("old def refs/heads/old abc\n".as_bytes(), "abc").is_err());
+        assert!(replaced("old def refs/heads/old abc\n").is_err());
     }
 }
