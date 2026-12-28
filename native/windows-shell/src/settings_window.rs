@@ -407,7 +407,7 @@ pub fn label(window: &AppWindow) {
     window.set_pages(strings(
         SIDEBAR.iter().map(|page| page.title_for(ICON_HOME)),
     ));
-    window.set_login_text(crate::login::TITLE.into());
+    window.set_login_text(general::START_AT_LOGIN.into());
     window.set_widget_heading("Widget".into());
     window.set_show_widget_text(general::SHOW_WIDGET.into());
     window.set_lock_position_text(general::LOCK_POSITION.into());

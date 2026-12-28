@@ -20,9 +20,6 @@ const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Star
 const DEBUG_RUN: &str = r"Software\AgentWatch\Debug\Run";
 const DEBUG_APPROVED: &str = r"Software\AgentWatch\Debug\StartupApproved";
 
-/// What the icon's menu and the General page call it.
-pub const TITLE: &str = "Start at Login";
-
 /// The two keys a build reads and writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Keys {

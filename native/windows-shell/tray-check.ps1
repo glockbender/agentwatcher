@@ -184,9 +184,14 @@ function Push-Cross { [TrayCheck]::PressCross((Get-Window)) }
 # picture says what was pressed.
 function Push-CloseWindow {
     $bar = $AE::RootElement.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Shell_TrayWnd')))
-    $button = $bar.FindAll('Descendants', $every) | Where-Object { $_.Current.ClassName -like 'Taskbar.TaskListButton*' }
-    # A debug build has no name of its own: the taskbar calls it by its file's.
-    $ours = $button | Where-Object { $_.Current.Name -like '*agent?watch*' } | Select-Object -First 1
+    # The taskbar draws the button some time after the window is on the screen.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $button = $bar.FindAll('Descendants', $every) | Where-Object { $_.Current.ClassName -like 'Taskbar.TaskListButton*' }
+        # A debug build has no name of its own: the taskbar calls it by its file's.
+        $ours = $button | Where-Object { $_.Current.Name -like '*agent?watch*' } | Select-Object -First 1
+        if (-not $ours) { Start-Sleep -Milliseconds 200 }
+    } while (-not $ours -and $clock.Elapsed.TotalSeconds -lt 5)
     if (-not $ours) { $script:menu = "among: $(@($button | ForEach-Object { $_.Current.Name }) -join ', ')"; return $false }
     $box = $ours.Current.BoundingRectangle
     Push-Element $ours $true

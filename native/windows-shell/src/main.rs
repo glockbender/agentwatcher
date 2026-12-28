@@ -84,7 +84,7 @@ use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::project_catalog::WatchDestination;
 use agent_watch_core::session;
 use agent_watch_core::session_reach::{self, SessionClick};
-use agent_watch_core::settings_pages::SettingsHistory;
+use agent_watch_core::settings_pages::{SettingsHistory, general};
 use agent_watch_core::settings_window::{OrderDemo, listed_parts};
 use agent_watch_core::setup_guide;
 use agent_watch_core::theme::Look;
@@ -1012,7 +1012,7 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
     tray.on_toggle_widget(toggle_widget);
     tray.on_open_projects(projects_page::show_projects);
     tray.on_open_settings(settings_pages::open_settings);
-    tray.set_login_line(login::TITLE.into());
+    tray.set_login_line(general::START_AT_LOGIN.into());
     tray.set_starts_at_login(login::starts_now());
     let switched = tray.as_weak();
     tray.on_toggle_login(move || {
