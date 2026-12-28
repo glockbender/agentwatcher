@@ -2,9 +2,9 @@
 
 **Статус:** принято 2026-12-28.
 
-Перед `claude -p`, `codex exec` и другим запуском, где отвечает настоящая модель, агент спрашивает
-владельца в чате. Ни правил `ask` в `.claude/settings.json`, ни хука, который остановил бы такую команду,
-в проекте нет.
+The agent checks [consent in the current chat](../paid-checks.md#when-to-ask) before a paid
+launch. It asks only if the run is not already covered. The project deliberately has no
+`ask` rule or blocking hook for `claude -p`, `codex exec` or other paid commands.
 
 ## Почему
 

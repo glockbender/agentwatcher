@@ -198,7 +198,7 @@ Windows можно поставить целиком: серые страниц�
 
 | Что | Для чего |
 |---|---|
-| Согласие на загрузку crates и на каждый [платный запуск](paid-checks.md) | Обновление Slint и библиотек, проверки с настоящей моделью |
+| Approval for crate downloads and [paid checks](paid-checks.md#when-to-ask) within the agreed scope | Slint and library updates, checks that use subscription quota or money |
 | Запущенная сессия на Mac | Проверки macOS |
 
 ## Что известно и не сделано
