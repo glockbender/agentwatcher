@@ -51,6 +51,16 @@ with unstaged or untracked files beside it, a push with uncommitted changes, or 
 that is not checked out. They run `task` without the `GIT_DIR` and `GIT_INDEX_FILE` Git hands a
 hook in a linked worktree: SwiftPM would read its package tags from this repository instead.
 
+**In CI** a pull request runs the Windows job in full and, when it changes Swift, `swift.yml`: the
+app and its tests compile with the runner's Swift, which is older than ours and refuses what ours
+takes. `task verify` runs on the runner after the merge, on `main` and on
+`claude/rust-rows-and-transcripts`, and before a release: look at the run after a merge, since no
+pull request waits for it. **From Windows** no gate has run the Mac's tests, so before merging a
+change to `native/`, `Fixtures/` or Swift start them for the branch and wait:
+`gh workflow run verify.yml --ref <branch>`. GitHub often has no free Mac and cancels such a job
+after 15 minutes without a step: that says nothing about the change. Restart it at once with
+`gh run rerun <run> --failed`.
+
 Add or update tests for every domain-state transition. Keep UI thin enough that important behaviour
 can be tested in `AgentWatchCoreTests` without launching an application.
 

@@ -1,17 +1,23 @@
 name: verify
 
+# The full gate runs on a Mac once a change is merged, and again before a release (release.yml). A
+# pull request does not wait for it: a push from a Mac has already passed `task verify` there, and
+# what that Mac cannot show, whether the runner's older Swift compiles the code, is in swift.yml.
+# A push from Windows has passed nothing of the Mac's: AGENTS.md says when to start this by hand.
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "claude/rust-rows-and-transcripts"]
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  # After a merge nothing else runs the full gate, so the next merge waits for it to end.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -23,50 +29,85 @@ jobs:
           xcode-select -p
           swift format --version
 
-      # The repository gate is `task verify`, so CI runs that one command rather
-      # than a second list of steps that can drift away from it.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt
 
-      - name: Install Task
-        run: brew install go-task
-
+      # The full gate is `task verify`, and CI runs that one command rather than a second list of
+      # its steps that can drift away from it.
       - name: Verify
-        run: task verify
+        run: |
+          brew install go-task
+          task verify
 
   # What Windows builds from this repository: the shared core, the hook sender and its lookup,
   # the Windows app's own package, Git protection and the half of the development tool that
   # needs no Unix. `task` is Unix only, so the commands are named here; the Windows gates keep
-  # their own list in native/devtool/src/gates.rs.
+  # their own list in native/devtool/src/gates.rs, and a test there compares the two.
   windows:
+    name: windows (${{ matrix.part }})
     runs-on: windows-latest
+    strategy:
+      # One part that fails says nothing about the others.
+      fail-fast: false
+      matrix:
+        include:
+          - part: core
+            lint: core sender lookup windows-app
+            test: core sender lookup windows-app devtool
+          - part: shell
+            lint: windows-shell
+            test: windows-shell
+          - part: git
+            lint: git-protection
+            test: git-protection
     defaults:
       run:
         shell: bash
+    env:
+      # One folder for the packages of a part: apart, each of them compiles the core again.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v5
 
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy
 
-      - name: Lint the core, the sender, the lookup, the Windows app and its shell, and Git protection
+      # Only the crates of others are kept. Most of what the shell's part compiles is Slint; the
+      # core's part has few of them.
+      - name: Keep the compiled dependencies
+        if: matrix.part != 'core'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: native/${{ matrix.test }} -> ../../target
+          # The action names neither the part nor the toolchain pinned here.
+          key: ${{ matrix.part }}-1.98.1
+
+      - name: Lint
         run: |
-          for package in core sender lookup windows-app windows-shell git-protection; do
+          for package in ${{ matrix.lint }}; do
             rustup run 1.98.1 cargo clippy --locked --all-targets \
               --manifest-path "native/$package/Cargo.toml" -- -D warnings
           done
 
-      # Git protection runs its rules, its Windows half and the transaction matrix here. The
-      # helper program the cases start in place of Git and hooks needs the fixture feature.
-      - name: Test the core, the sender, the lookup, the Windows app and its shell, the development tool and Git protection
+      # Git protection runs its rules and its Windows half here.
+      - name: Test
         run: |
-          for package in core sender lookup windows-app windows-shell devtool git-protection; do
+          for package in ${{ matrix.test }}; do
             rustup run 1.98.1 cargo test --locked --manifest-path "native/$package/Cargo.toml"
           done
+
+      # The helper program the cases start in place of Git and hooks needs the fixture feature.
+      # The files `task test-native-git` names: nothing in the others is behind the feature.
+      - name: Test Git protection's transactions
+        if: matrix.part == 'git'
+        run: |
           rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml \
-            --profile fixture --features mcp-fixture -- --test-threads=2
+            --profile fixture --features mcp-fixture --test push --test protocol --test cli \
+            -- --test-threads=2
 
       - name: Check the documents
+        if: matrix.part == 'core'
         run: |
           rustup run 1.98.1 cargo run --locked --quiet \
             --manifest-path native/devtool/Cargo.toml -- check-docs
