@@ -1,9 +1,8 @@
 //! What a session brings back from a previous launch, and what it must leave behind.
 
-mod support;
-
 use std::collections::BTreeSet;
 
+use crate::support::{claude_event, ingest, moment, seconds, shell};
 use agent_watch_core::history;
 use agent_watch_core::silence;
 use agent_watch_core::{
@@ -11,7 +10,6 @@ use agent_watch_core::{
     SessionContextTelemetry, SessionPhase, SessionSnapshot, SessionStateEngine,
     UserInputRequestKind,
 };
-use support::{claude_event, ingest, moment, seconds, shell};
 
 fn now() -> agent_watch_core::Moment {
     moment(1_700_000_000)

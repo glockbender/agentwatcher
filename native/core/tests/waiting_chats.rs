@@ -2,10 +2,9 @@
 //! `WaitingChatsTests` and `ProjectBrowserTests` are those cases; the window and the beacon's
 //! clicks are the caller's, played here by closures.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::moment;
 use agent_watch_core::project_catalog::{
     CHAT_GONE, CatalogChoice, CatalogEntry, CatalogFilter, CatalogScope, GitWorkingCopy,
     RECENT_LIMIT, WatchDestination, candidates, detail, has_unknown_project, profile_sessions,
@@ -19,7 +18,6 @@ use agent_watch_core::{
     ActivityKind, AgentSource, Moment, SessionActivity, SessionClientKind, SessionPhase,
     SessionSnapshot,
 };
-use support::moment;
 
 /// `testSession` of the Swift package: `<source>:session-<index>`, named `Session`.
 fn chat(
@@ -29,7 +27,7 @@ fn chat(
     client_kind: Option<SessionClientKind>,
     last_observed_at: Moment,
 ) -> SessionSnapshot {
-    let mut session = support::session_at_index(
+    let mut session = crate::support::session_at_index(
         index,
         source,
         agent_watch_core::SessionMode::Unknown,

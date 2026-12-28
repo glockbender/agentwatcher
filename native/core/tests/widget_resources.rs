@@ -5,10 +5,9 @@
 //! half — figures restated in a row already on screen, the width the column keeps — is drawing.
 //! The cases after them exist only here.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{moment, session, session_at_index};
 use agent_watch_core::resource_attribution;
 use agent_watch_core::widget_card::{
     CardMemory, hover_card_text, resource_card_lines, resource_card_lines_counting,
@@ -21,7 +20,6 @@ use agent_watch_core::{
     ResourceReport, ResourceUsage, SampledProcess, SessionClientKind, SessionMode, SessionPhase,
     SessionResources, SessionSnapshot, SharedAgentHost,
 };
-use support::{moment, session, session_at_index};
 
 const MEGABYTE: u64 = 1 << 20;
 
@@ -270,7 +268,7 @@ fn the_card_says_nothing_unless_watching_and_its_switch_are_on() {
         is_watching: false,
         ..watching(true, Some(reading.clone()))
     };
-    let no_process = support::session(
+    let no_process = crate::support::session(
         AgentSource::Claude,
         SessionMode::Unknown,
         SessionPhase::Idle,

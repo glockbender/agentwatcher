@@ -5,10 +5,9 @@
 //! caller's, played here by a fake that answers questions about processes. The click itself is
 //! `session_click`.
 
-mod support;
-
 use std::collections::{BTreeSet, VecDeque};
 
+use crate::support::{moment, seconds};
 use agent_watch_core::agent_folders::folder_label;
 use agent_watch_core::agents_heard::HeardFolder;
 use agent_watch_core::session_reach::{
@@ -22,7 +21,6 @@ use agent_watch_core::{
     AgentSource, DiscoveredAgentProcess, HookIngressRequest, JsonValue, Moment,
     RememberedAgentProcess, SessionClientKind, SessionMode, SessionPhase, SessionSnapshot,
 };
-use support::{moment, seconds};
 
 const AGENT: i32 = 52_671;
 const SHELL: i32 = 52_482;
@@ -39,7 +37,7 @@ fn session(
     phase: SessionPhase,
     client_kind: Option<SessionClientKind>,
 ) -> SessionSnapshot {
-    let mut session = support::session(source, SessionMode::Unknown, phase, now());
+    let mut session = crate::support::session(source, SessionMode::Unknown, phase, now());
     session.client_kind = client_kind;
     session
 }

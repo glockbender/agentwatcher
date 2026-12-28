@@ -4,8 +4,7 @@
 //! kernel and the terminal app, and writes down every line of the log. Sending the ending is the
 //! caller's: a case that checks what was sent checks what `end_agent` hands it.
 
-mod support;
-
+use crate::support::{moment, seconds};
 use agent_watch_core::session_reach::{
     AgentEnding, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, SessionReach,
     TabFocusAttempt, TerminalState, click, end_agent, menu_click, reach, viewer_worth_asking,
@@ -16,7 +15,6 @@ use agent_watch_core::{
     AgentSource, DiscoveredAgentProcess, Moment, SessionClientKind, SessionMode, SessionPhase,
     SessionSnapshot,
 };
-use support::{moment, seconds};
 
 const AGENT: i32 = 52_671;
 const SHELL: i32 = 52_482;
@@ -28,7 +26,8 @@ fn now() -> Moment {
 }
 
 fn row(phase: SessionPhase, client_kind: SessionClientKind) -> SessionSnapshot {
-    let mut session = support::session(AgentSource::Claude, SessionMode::Unknown, phase, now());
+    let mut session =
+        crate::support::session(AgentSource::Claude, SessionMode::Unknown, phase, now());
     session.client_kind = Some(client_kind);
     session.agent_process_id = Some(AGENT);
     session
@@ -428,7 +427,7 @@ fn the_card_says_a_click_asks_and_how_to_do_it_by_hand() {
 
 #[test]
 fn the_card_speaks_about_the_click_only_when_it_will_not_do_the_ordinary_thing() {
-    let live = support::session(
+    let live = crate::support::session(
         AgentSource::Claude,
         SessionMode::Unknown,
         SessionPhase::Executing,

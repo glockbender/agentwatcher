@@ -4,11 +4,10 @@
 //! their names — for those that run a watcher, the half about one read — and the rules they
 //! leave open; which case has no pair there is listed in `docs/rust-core-reads.md`.
 
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use crate::support::{moment, seconds, session_at_index};
 use agent_watch_core::codex_recovery::CodexQuestionRecovery;
 use agent_watch_core::freshness::DEFAULT_DISCONNECT_AFTER;
 use agent_watch_core::history::{self, RememberedWait, RememberedWaitEvidence};
@@ -23,7 +22,6 @@ use agent_watch_core::{
     AgentSource, AgentUsageLimits, AwaitedDialog, Moment, MonitoringFault, SessionMode,
     SessionPhase, SessionSnapshot, TranscriptFact, UserInputRequestKind,
 };
-use support::{moment, seconds, session_at_index};
 
 /// 02:09:57 on 5 September 2026, the moment the Swift cases start at.
 fn start() -> Moment {

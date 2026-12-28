@@ -3,12 +3,10 @@
 //! The cases the Swift `TranscriptReadScheduleTests` held, under their names; the schedule is
 //! the core's alone now.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::{moment, seconds};
 use agent_watch_core::{Moment, TranscriptReadSchedule};
-use support::{moment, seconds};
 
 const SCHEDULE: TranscriptReadSchedule = TranscriptReadSchedule {
     floor: Duration::from_secs(5),

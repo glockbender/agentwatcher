@@ -7,15 +7,13 @@
 //!
 //! The cases of `ElicitationTests` on the Swift side, under the same names.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{ingest, moment};
 use agent_watch_core::{
     ActivityKind, AgentSource, EventEnvelope, HookIngressRequest, JsonValue, Moment, SessionPhase,
     SessionSnapshot, SessionStateEngine, UserInputRequestKind, normalize_request,
 };
-use support::{ingest, moment};
 
 fn start() -> Moment {
     moment(3_000)

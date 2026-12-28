@@ -1,10 +1,9 @@
 //! The questions a Codex session asked and went on working beside: what keeps one open, what
 //! answers or cancels it, and what a restart brings back.
 
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::support::{ingest, moment, seconds};
 use agent_watch_core::history;
 use agent_watch_core::transcript_reader;
 use agent_watch_core::{
@@ -12,7 +11,6 @@ use agent_watch_core::{
     SessionClientKind, SessionPhase, SessionSnapshot, SessionStateEngine, TranscriptFact,
     UserInputRequestKind, label_for_raw_identifier,
 };
-use support::{ingest, moment, seconds};
 
 fn start() -> Moment {
     moment(1_234)

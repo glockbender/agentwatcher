@@ -1,8 +1,7 @@
 //! What the event log says about sessions. The cases named after `SessionSupervisorTests` check
 //! the words those cases look for; the rest pin every line in full.
 
-mod support;
-
+use crate::support::moment;
 use agent_watch_core::engine::{
     AgentEnd, Departure, DepartureReason, EventIngestionError, IngestNote, RowChange, Withholding,
 };
@@ -17,10 +16,9 @@ use agent_watch_core::{
     HookIngressError, MonitoringFault, SessionClientKind, SessionMode, SessionPhase,
     SessionSnapshot, TranscriptFact,
 };
-use support::moment;
 
 fn session(source: AgentSource) -> SessionSnapshot {
-    support::session(
+    crate::support::session(
         source,
         SessionMode::Unknown,
         SessionPhase::Idle,
@@ -32,7 +30,7 @@ fn session(source: AgentSource) -> SessionSnapshot {
 
 #[test]
 fn a_background_session_without_a_turn_gets_no_row_and_is_said_out_loud() {
-    let start = support::event(
+    let start = crate::support::event(
         AgentSource::Claude,
         "spare",
         EventKind::SessionStarted,
@@ -86,7 +84,7 @@ fn every_line_about_a_session_starts_with_its_agent_and_identifier() {
 
 #[test]
 fn each_withheld_row_is_said_in_its_own_words() {
-    let end = support::event(
+    let end = crate::support::event(
         AgentSource::Codex,
         "spare",
         EventKind::SessionEnded,
@@ -299,7 +297,7 @@ fn what_an_event_did_to_the_rows_is_said_in_order() {
         rows_that_left: Vec::new(),
         note,
     };
-    let mut start = support::event(
+    let mut start = crate::support::event(
         AgentSource::Claude,
         "session-0",
         EventKind::SessionStarted,

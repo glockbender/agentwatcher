@@ -3,18 +3,16 @@
 //!
 //! The rules are listed on `resource_attribution`.
 
-mod support;
-
 use std::collections::BTreeSet;
 
+use crate::support::resources::{
+    MEGABYTE, Sampled, after, assert_close, at_index, closed, codex_host, codex_marker, helper,
+    marker, process, row, start, table, table_with_hosts, thread, usage,
+};
 use agent_watch_core::resource_attribution::{report, root_process_ids, root_process_ids_of_all};
 use agent_watch_core::{
     AgentSource, DesktopApplication, HostPart, ProcessTable, ProcessorTicks, ResourcePart,
     ResourceReport, ResourceUsage, SessionSnapshot, SharedAgentHost,
-};
-use support::resources::{
-    MEGABYTE, Sampled, after, assert_close, at_index, closed, codex_host, codex_marker, helper,
-    marker, process, row, start, table, table_with_hosts, thread, usage,
 };
 
 fn host_helper(name: &str, folder: &str) -> HostPart {

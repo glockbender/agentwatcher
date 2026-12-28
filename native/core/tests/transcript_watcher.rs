@@ -6,11 +6,10 @@
 //! and answers each read handed out with what the file would have given — what one read finds
 //! from given bytes is `transcript_watch`'s and tested there.
 
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use crate::support::{moment, seconds, session_at_index};
 use agent_watch_core::history::RememberedWait;
 use agent_watch_core::transcript_watch::{LOCATE_GRACE, LOCATE_RETRY_INTERVAL};
 use agent_watch_core::transcript_watcher::{
@@ -21,7 +20,6 @@ use agent_watch_core::{
     SessionDescription, SessionMode, SessionPhase, SessionSnapshot, TranscriptFact,
     TranscriptSignals, UsageWindow,
 };
-use support::{moment, seconds, session_at_index};
 
 type Watcher = TranscriptWatcher<String>;
 type Steps = Vec<WatcherStep<String>>;

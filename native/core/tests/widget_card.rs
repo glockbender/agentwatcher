@@ -6,10 +6,9 @@
 //! colours and motion, which are the lamp scheme of the settings file. The cases after them
 //! exist only here.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{moment, seconds, session};
 use agent_watch_core::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER};
 use agent_watch_core::widget_card::{
     LampShape, dismiss_hint, hover_card_text, lamp_shape, lamp_word, monitoring_fault_summary,
@@ -24,7 +23,6 @@ use agent_watch_core::{
     SessionContextTelemetry, SessionFreshness, SessionMode, SessionPhase, SessionResources,
     SessionSnapshot, SessionThreadKind, UserInputRequestKind,
 };
-use support::{moment, seconds, session};
 
 const MEGABYTE: u64 = 1 << 20;
 

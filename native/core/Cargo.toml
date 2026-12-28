@@ -5,6 +5,11 @@ edition = "2024"
 rust-version = "1.98"
 description = "What Agent Watch knows on every system: what a hook says to the app, and what the app makes of it"
 publish = false
+# `tests/all.rs` names the test files, and one program runs them all.
+autotests = false
+
+[[test]]
+name = "all"
 
 [dependencies]
 serde = { version = "1.0.228", features = ["derive"] }

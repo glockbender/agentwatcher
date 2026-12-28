@@ -7,10 +7,9 @@
 //! cases differ only in that. `StatusMenuTests` asks the menu it built, and the case here asks for
 //! the line it was built from. The cases after them exist only here.
 
-mod support;
-
 use std::cell::RefCell;
 
+use crate::support::{moment, session_at_index};
 use agent_watch_core::menu::{
     MenuDetailLine, MenuSessionLine, NO_ACTIVE_SESSIONS, attention_name, machine_line,
     menu_session_lines, summary_line, usage_line, widget_line_title,
@@ -21,7 +20,6 @@ use agent_watch_core::{
     SessionAttention, SessionAttentionCounts, SessionClientKind, SessionMode, SessionPhase,
     SessionSnapshot, UsageWindow,
 };
-use support::{moment, session_at_index};
 
 const GIGABYTE: u64 = 1 << 30;
 

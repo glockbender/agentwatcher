@@ -10,10 +10,9 @@
 //! which keys, which words, a moment as seconds since 2001. A file the Swift app wrote is still
 //! to be read here (`docs/rust-core-plan.md`).
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{ingest, moment, seconds};
 use agent_watch_core::history;
 use agent_watch_core::memory_files::{
     read_resource_history, read_session_memory, resource_history_file, session_memory_file,
@@ -24,7 +23,6 @@ use agent_watch_core::{
     SessionClientKind, SessionContextTelemetry, SessionMode, SessionPhase, SessionResourceRecord,
     SessionSnapshot, SessionStateEngine, SessionThreadKind, UserInputRequestKind,
 };
-use support::{ingest, moment, seconds};
 
 /// The first of January 2001, UTC, where the file counts a moment from.
 const REFERENCE: i64 = 978_307_200;
@@ -577,7 +575,7 @@ fn replaced(bytes: &[u8], old: &str, new: &str) -> Vec<u8> {
 /// The Swift app's answers, measured on macOS 27.2 by the Mac session: four files its stores
 /// wrote, and how its decoder reads unusual input (`readings.jsonl`).
 fn fixture(name: &str) -> Vec<u8> {
-    let path = support::fixture("Memory").join(name);
+    let path = crate::support::fixture("Memory").join(name);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
@@ -686,8 +684,8 @@ fn the_files_rust_writes_are_the_ones_in_fixtures() {
         ("sessions-remembered-by-rust.json", sessions),
         ("session-resources-by-rust.json", resources),
     ] {
-        if support::records("memory_files") {
-            let path = support::fixture("Memory").join(name);
+        if crate::support::records("memory_files") {
+            let path = crate::support::fixture("Memory").join(name);
             std::fs::write(path, &bytes).expect("written");
         }
         assert_eq!(

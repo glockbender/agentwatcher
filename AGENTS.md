@@ -141,6 +141,8 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
+  Its tests are one program: name a new file under `native/core/tests/` in `all.rs`, or a case there
+  fails. The cases of one file run with `cargo test --test all <file>::`.
 - `sender` — the hook sender over `core`, asking the machine through `lookup`. The macOS bundle
   ships it as `AgentWatchSend`, and the Windows app writes the agents' hooks against it.
 - `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`

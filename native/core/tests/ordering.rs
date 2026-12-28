@@ -12,14 +12,12 @@
 //! Six cases before the last one have no twin on the Swift side: each is for a rule of the
 //! order that no case there tells apart.
 
-mod support;
-
+use crate::support::{claude_session, moment, seconds, session_at_index};
 use agent_watch_core::presence::RowDismissal;
 use agent_watch_core::{
     AgentSource, Moment, SessionBlock, SessionMode, SessionOrder, SessionOrdering, SessionPhase,
     SessionSnapshot, presence,
 };
-use support::{claude_session, moment, seconds, session_at_index};
 
 fn start() -> Moment {
     moment(10_000)

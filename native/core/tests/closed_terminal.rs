@@ -5,15 +5,13 @@
 //! before this it said `idle`, or `no signal` after a restart, and a click raised the IDE,
 //! which had no tab left to show.
 
-mod support;
-
+use crate::support::{claude_event, claude_session, event, ingest, moment, seconds};
 use agent_watch_core::presence;
 use agent_watch_core::{
     AgentSource, DiscoveredAgentProcess, EventEnvelope, EventKind, Moment, RowDismissal,
     SessionAttention, SessionClientKind, SessionPhase, SessionSnapshot, SessionStateEngine,
     Withholding,
 };
-use support::{claude_event, claude_session, event, ingest, moment, seconds};
 
 fn started() -> Moment {
     moment(1_700_000_000)

@@ -2,8 +2,6 @@
 //! `localizedCaseInsensitiveContains` answered: `Fixtures/Search/contains.json`, recorded by
 //! `SearchFixtureTests` on macOS 27.2 with English as the system language.
 
-mod support;
-
 use agent_watch_core::text::contains_ignoring_case;
 use serde_json::Value;
 
@@ -20,7 +18,7 @@ const KNOWN: &[(&str, &str)] = &[
 
 #[test]
 fn every_match_is_as_in_swift() {
-    let path = support::fixture("Search/contains.json");
+    let path = crate::support::fixture("Search/contains.json");
     let recording: Value =
         serde_json::from_slice(&std::fs::read(&path).expect("the fixture")).expect("JSON");
     let cases = recording["cases"].as_array().expect("cases");

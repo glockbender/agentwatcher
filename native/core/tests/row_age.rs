@@ -6,10 +6,8 @@
 //!
 //! The rule is written once per way into a row. This asks every one of them at once.
 
-mod support;
-
+use crate::support::{claude_event, ingest, moment, seconds};
 use agent_watch_core::{ActivityKind, EventKind, Moment, SessionStateEngine, TranscriptFact};
-use support::{claude_event, ingest, moment, seconds};
 
 type Write = fn(&mut SessionStateEngine, Moment);
 

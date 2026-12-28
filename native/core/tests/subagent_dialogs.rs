@@ -5,15 +5,13 @@
 //! wait tell one agent's events from another's. The sequence is the one recorded on the
 //! evening the row was wrong.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{ingest, moment};
 use agent_watch_core::{
     AgentSource, EventEnvelope, HookIngressRequest, JsonValue, Moment, SessionPhase,
     SessionStateEngine, UserInputRequestKind, normalize_request,
 };
-use support::{ingest, moment};
 
 fn start() -> Moment {
     moment(3_000)

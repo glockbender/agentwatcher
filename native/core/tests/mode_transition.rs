@@ -5,15 +5,13 @@
 //! The cases of `HookModeTransitionTests` on the Swift side, under the same names. Each hook
 //! goes the way a request off the channel does, redaction included.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{ingest, moment};
 use agent_watch_core::{
     AgentSource, EventEnvelope, HookIngressRequest, JsonValue, Moment, SessionMode, SessionPhase,
     SessionStateEngine, UserInputRequestKind, normalize_request,
 };
-use support::{ingest, moment};
 
 fn now() -> Moment {
     moment(10_000)

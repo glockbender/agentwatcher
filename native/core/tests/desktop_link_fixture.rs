@@ -1,13 +1,11 @@
 //! A desktop client's link to its own session, against `Fixtures/DesktopLink/links.json`, which
 //! `DesktopLinkFixtureTests` records over the bridge.
 
-mod support;
-
 use agent_watch_core::desktop_session_link::{claude, codex};
 use serde_json::Value;
 
 fn fixture() -> Value {
-    let path = support::fixture("DesktopLink/links.json");
+    let path = crate::support::fixture("DesktopLink/links.json");
     serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON")
 }
 

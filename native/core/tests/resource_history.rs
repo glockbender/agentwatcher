@@ -1,13 +1,13 @@
 //! What a closed session keeps: its peak memory and the CPU time the readings saw.
 
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::support::resources::{
+    MEGABYTE, Sampled, after, assert_close, process, row, start, table,
+};
 use agent_watch_core::resource_attribution::report;
 use agent_watch_core::resource_history::KeptResources;
 use agent_watch_core::{ResourceHistory, ResourceReport, SessionResourceRecord, SessionSnapshot};
-use support::resources::{MEGABYTE, Sampled, after, assert_close, process, row, start, table};
 
 /// One reading of a single agent process that every one of `sessions` could own.
 fn reading(

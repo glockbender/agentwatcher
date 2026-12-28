@@ -7,8 +7,6 @@
 //! `Disk` plays the file as the Swift app's file handle does: an append is refused when the file
 //! is gone or would pass its size, a rewrite when the folder refuses new files.
 
-mod support;
-
 use agent_watch_core::event::{EventEnvelope, EventKind};
 use agent_watch_core::event_log::{
     DiskStep, EventLog, MAXIMUM_FILE_BYTE_COUNT, bounded_entry, describe, entry, fits,
@@ -20,7 +18,7 @@ use agent_watch_core::wire::AgentSource;
 use serde_json::{Value, json};
 
 fn recorded(name: &str) -> Value {
-    let path = support::fixture("EventLog").join(name);
+    let path = crate::support::fixture("EventLog").join(name);
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_slice(&bytes).expect("JSON")
 }

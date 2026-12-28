@@ -5,17 +5,15 @@
 //! called it directly live on here under their names. The cases at the end never had a Swift
 //! counterpart: they hold what the Swift tests reach only through the engine.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{
+    background_shell, call_of, claude_session, moment, seconds, session, shell, subagent,
+};
 use agent_watch_core::{
     ActivityKind, AgentSource, AwaitedDialog, BackgroundWorkKind, Moment, MonitoringFault,
     SessionActivity, SessionEvent, SessionMode, SessionPhase, SessionSnapshot,
     UserInputRequestKind, reduce,
-};
-use support::{
-    background_shell, call_of, claude_session, moment, seconds, session, shell, subagent,
 };
 
 fn start() -> Moment {

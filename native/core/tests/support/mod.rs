@@ -1,8 +1,6 @@
 //! What the session tests share: a session as most of them need one, and moments counted in
 //! seconds from a start. The same shape as `testSession` in the Swift package's test support.
 
-#![allow(dead_code, reason = "each test file uses the part of this it needs")]
-
 pub mod resources;
 
 use std::path::PathBuf;

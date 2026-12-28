@@ -5,10 +5,9 @@
 //! asks the whole hover card whether it holds a text, the case here asks whether the card holds
 //! it as a whole line. The cases after them exist only here.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{ingest, moment, session};
 use agent_watch_core::widget_card::hover_card_text;
 use agent_watch_core::widget_row::{ContextStyle, ModelStyle, NameStyle};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
@@ -23,7 +22,6 @@ use agent_watch_core::{
     SessionClientKind, SessionContextTelemetry, SessionMode, SessionPhase, SessionSnapshot,
     SessionStateEngine, SessionThreadKind, UsageWindow, UserInputRequestKind, normalize_request,
 };
-use support::{ingest, moment, session};
 
 fn now() -> Moment {
     moment(1_000_000)
