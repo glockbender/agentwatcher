@@ -38,7 +38,8 @@ that `git rev-parse --git-path agent-watch-gate` names.
 The gates of this repository's worktrees run one at a time, but for those that check only
 documents: a second one says whose it waits for, and after 30 minutes runs beside it. `task verify` run by hand waits for nobody. A gate can
 therefore take longer than a ten-minute limit of an agent's tool: commit and push in the background,
-and change nothing in that worktree until it ends, because a push stops when its files changed.
+and change nothing in that worktree until it ends: a push stops when its files changed, and a commit
+when other files were staged meanwhile.
 
 **What a gate leaves out** is decided by `affected_by` in `native/devtool/src/gates/changes.rs`
 (ADR-0077). A commit is compared with `HEAD`; a push with the commit of `main` or

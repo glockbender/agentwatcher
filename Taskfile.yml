@@ -197,8 +197,8 @@ tasks:
     desc: Press through the app's window in a clean macOS — hooks, trust in Codex, an agent's update, Quit in the Dock, the start at login
     cmds:
       # In a throwaway clone of aw-golden, like e2e-update and outside the gates for the same reason.
-      # Takes the agents' programs from this Mac's Claude and ChatGPT apps. Free: a local stand-in
-      # answers for the model.
+      # Takes the agents' programs from this Mac's Claude and ChatGPT apps; Claude Code also from
+      # the terminal's copies. Free: a local stand-in answers for the model.
       - ./scripts/devtool e2e-desktop
 
   build-sender:
