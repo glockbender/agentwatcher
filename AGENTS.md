@@ -23,8 +23,15 @@ Two gates, both installed by `task setup`:
 
 - **commit** — `task verify`: format, the document checks, tests, debug and release builds, app
   bundle.
-- **push** — `task verify-all`: the above plus the network probe of the published release
-  (`task probe-update`). A tag or a deletion is pushed without the gate.
+- **push** — the network probe of the published release (`task probe-update`), and before it
+  `task verify` when this worktree has not passed it with these very files yet. A tag or a deletion
+  is pushed without the gate. `task verify-all`, run by hand, always does both.
+
+A gate that passes writes the Git tree it checked and the versions of the system, Git and, on a
+Mac, Swift to `agent-watch-gate` in the worktree's Git folder. A push repeats the checks when any of
+them differs: after a rebase, a merge or a commit made past the gate. A commit always runs them. To
+make a push run them again, for example after an update of Visual Studio, delete the file that
+`git rev-parse --git-path agent-watch-gate` names.
 
 "Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the
 pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
@@ -35,7 +42,7 @@ formatting of all nine packages, Clippy on `core`, `sender`, `lookup`, `windows-
 `windows-shell` and `git-protection`, the tests of `core`, `sender`, `lookup`, `windows-app`, `windows-shell`, `devtool`
 and `git-protection` (with its fixture
 invocation), and the three document checks. The
-push gate adds nothing there: the release probe is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
+push gate adds nothing there: the release probe is Unix only, so a push of what a commit has checked runs nothing. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
 C runtime on its own, commit from a Developer prompt (`vcvars64.bat`): `scripts/devtool` then
 names the Visual Studio linker, because Git Bash puts its own `link` first on `PATH`.
 
@@ -208,8 +215,8 @@ cases that open real windows on Windows are `#[ignore]`d. Run them by hand with
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
 - **`task lint-rust` checks the formatting of all nine packages and runs Clippy on `core`,
-  `sender`, `lookup`, `windows-app`, `core-ffi` and `git-protection`.** It is part of `task lint`, so both
-  gates run it. Format with
+  `sender`, `lookup`, `windows-app`, `core-ffi` and `git-protection`.** It is part of `task lint`, so every
+  full gate runs it. Format with
   `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation

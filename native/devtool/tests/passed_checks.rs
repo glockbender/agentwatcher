@@ -1,0 +1,314 @@
+//! When a push repeats the checks and when it takes the word of the commit gate.
+//!
+//! The hooks here start the built program itself, and `task` and the tools it asks for their
+//! versions are recorders: how a hook reaches the program through `scripts/devtool` is tested
+//! beside `hooks.rs`. Windows has no `task` for the gates to call.
+
+#![cfg(unix)]
+
+use std::{
+    env, fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+    sync::atomic::{AtomicU32, Ordering},
+};
+
+/// Records its call. A file `fail-<task>` beside the log makes that task fail, a file `edit` makes
+/// it change a tracked file, and a file `commit` makes it check out another commit.
+const TASK: &str = "#!/bin/sh
+folder=$(dirname \"$TASK_LOG\")
+echo \"$1\" >> \"$TASK_LOG\"
+[ ! -e \"$folder/edit\" ] || echo edited >> tracked
+[ ! -e \"$folder/commit\" ] || git commit --quiet --no-verify --allow-empty -m meanwhile
+[ ! -e \"$folder/fail-$1\" ]
+";
+
+/// A repository with the gates installed, worked on in a linked worktree.
+struct Repository {
+    base: PathBuf,
+    worktree: PathBuf,
+}
+
+impl Drop for Repository {
+    fn drop(&mut self) {
+        // The folder is this test's own; a file the system still holds is left behind.
+        let _ = fs::remove_dir_all(&self.base);
+    }
+}
+
+fn write_program(path: &Path, text: &str) {
+    fs::write(path, text).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[track_caller]
+fn assert_succeeded(done: &Output) {
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}
+
+impl Repository {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let base = env::temp_dir().join(format!(
+            "agent-watch-passed-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(base.join("bin")).unwrap();
+        fs::write(
+            base.join("gitconfig"),
+            "[user]\n\tname = Test\n\temail = test@example.invalid\n\
+             [commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n",
+        )
+        .unwrap();
+        let repository = Self {
+            worktree: base.join("worktree"),
+            base,
+        };
+        write_program(&repository.base.join("bin/task"), TASK);
+        repository.install_tools("1");
+        let base = &repository.base;
+        for arguments in [
+            &["init", "--quiet", "--bare", "remote.git"][..],
+            &["init", "--quiet", "main"],
+        ] {
+            assert_succeeded(&repository.git_in(base, arguments));
+        }
+        let main = base.join("main");
+        fs::write(main.join("tracked"), "text\n").unwrap();
+        for arguments in [
+            &["remote", "add", "origin", "../remote.git"][..],
+            &["add", "."],
+            &["commit", "--quiet", "-m", "first"],
+            &["worktree", "add", "--quiet", "-b", "topic", "../worktree"],
+        ] {
+            assert_succeeded(&repository.git_in(&main, arguments));
+        }
+        // Installed last, so that no gate has seen the commit above.
+        let hooks = main.join(".git/hooks");
+        fs::create_dir_all(&hooks).unwrap();
+        for gate in ["pre-commit", "pre-push"] {
+            let program = env!("CARGO_BIN_EXE_agent-watch-devtool");
+            write_program(
+                &hooks.join(gate),
+                &format!("#!/bin/sh\nexec \"{program}\" {gate}\n"),
+            );
+        }
+        repository
+    }
+
+    /// The tools whose versions a record names, on macOS and elsewhere.
+    fn install_tools(&self, version: &str) {
+        for name in ["swift", "xcrun", "sw_vers", "uname"] {
+            write_program(
+                &self.base.join("bin").join(name),
+                &format!("#!/bin/sh\necho {name} {version}\n"),
+            );
+        }
+    }
+
+    /// Git in `folder`, seeing no Git setting of this machine. The gate runs these tests inside a
+    /// commit, where `GIT_DIR` and `GIT_INDEX_FILE` name the real repository; left in place, they
+    /// would point the command at it.
+    fn git_in(&self, folder: &Path, arguments: &[&str]) -> Output {
+        let mut command = Command::new("git");
+        for (name, _) in env::vars_os() {
+            if name.to_string_lossy().starts_with("GIT_") {
+                command.env_remove(name);
+            }
+        }
+        let mut path = self.base.join("bin").into_os_string();
+        path.push(":");
+        path.push(env::var_os("PATH").unwrap());
+        command
+            .args(arguments)
+            .current_dir(folder)
+            .env("PATH", path)
+            .env("TASK_LOG", self.base.join("tasks"))
+            .env("GIT_CONFIG_GLOBAL", self.base.join("gitconfig"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap()
+    }
+
+    fn git(&self, arguments: &[&str]) -> Output {
+        self.git_in(&self.worktree, arguments)
+    }
+
+    fn change(&self) {
+        fs::write(self.worktree.join("tracked"), "changed\n").unwrap();
+    }
+
+    /// A commit of a change that the gate checked.
+    fn commit(&self) {
+        self.change();
+        assert_succeeded(&self.git(&["commit", "-am", "change"]));
+        assert_eq!(self.take_tasks(), ["verify"]);
+    }
+
+    fn push(&self) -> Output {
+        self.git(&["push", "--quiet", "origin", "topic"])
+    }
+
+    fn take_tasks(&self) -> Vec<String> {
+        let log = self.base.join("tasks");
+        let tasks = fs::read_to_string(&log)
+            .map(|text| text.lines().map(str::to_owned).collect())
+            .unwrap_or_default();
+        let _ = fs::remove_file(log);
+        tasks
+    }
+
+    #[track_caller]
+    fn assert_push_runs(&self, tasks: &[&str]) {
+        assert_succeeded(&self.push());
+        assert_eq!(self.take_tasks(), tasks);
+    }
+
+    /// A file that tells the recorder what to do, until the returned value is dropped.
+    fn instruct(&self, name: &str) -> Instruction {
+        let file = self.base.join(name);
+        fs::write(&file, "").unwrap();
+        Instruction(file)
+    }
+}
+
+struct Instruction(PathBuf);
+
+impl Drop for Instruction {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Git hands the hook the index in one of three ways; the last two are files made for this commit
+/// alone.
+#[test]
+fn a_push_does_not_repeat_the_checks_of_a_staged_an_all_or_a_partial_commit() {
+    for arguments in [
+        &["commit", "-m", "change"][..],
+        &["commit", "-a", "-m", "change"],
+        &["commit", "-m", "change", "tracked"],
+    ] {
+        let repo = Repository::new();
+        repo.change();
+        if arguments.len() == 3 {
+            assert_succeeded(&repo.git(&["add", "tracked"]));
+        }
+        assert_succeeded(&repo.git(arguments));
+        assert_eq!(repo.take_tasks(), ["verify"], "{arguments:?}");
+
+        assert_succeeded(&repo.push());
+
+        assert_eq!(repo.take_tasks(), ["probe-update"], "{arguments:?}");
+    }
+}
+
+#[test]
+fn a_push_checks_a_commit_made_past_the_gate() {
+    let repo = Repository::new();
+    repo.commit();
+    fs::write(repo.worktree.join("tracked"), "another change\n").unwrap();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "past the gate"]));
+
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+#[test]
+fn a_push_checks_what_only_another_worktree_has_checked() {
+    let repo = Repository::new();
+    repo.commit();
+    let other = repo.base.join("other");
+    assert_succeeded(&repo.git(&["worktree", "add", "--quiet", "-b", "other", "../other"]));
+
+    assert_succeeded(&repo.git_in(&other, &["push", "--quiet", "origin", "other"]));
+
+    assert_eq!(repo.take_tasks(), ["verify", "probe-update"]);
+}
+
+#[test]
+fn failed_checks_are_not_remembered_as_passed() {
+    let repo = Repository::new();
+    repo.change();
+    {
+        let _failing = repo.instruct("fail-verify");
+        assert!(!repo.git(&["commit", "-am", "change"]).status.success());
+    }
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "change"]));
+    repo.take_tasks();
+
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+#[test]
+fn a_push_whose_probe_failed_repeats_only_the_probe() {
+    let repo = Repository::new();
+    {
+        let _failing = repo.instruct("fail-probe-update");
+        assert!(!repo.push().status.success());
+    }
+    assert_eq!(repo.take_tasks(), ["verify", "probe-update"]);
+
+    repo.assert_push_runs(&["probe-update"]);
+}
+
+#[test]
+fn checks_of_files_that_changed_meanwhile_are_not_remembered() {
+    let repo = Repository::new();
+    {
+        let _editing = repo.instruct("edit");
+        repo.commit();
+    }
+    assert_succeeded(&repo.git(&["checkout", "--quiet", "--", "tracked"]));
+
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+#[test]
+fn a_push_fails_when_another_commit_was_checked_instead() {
+    let repo = Repository::new();
+    {
+        let _committing = repo.instruct("commit");
+        assert!(!repo.push().status.success());
+    }
+    assert_eq!(repo.take_tasks(), ["verify"]);
+
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+#[test]
+fn a_push_repeats_the_checks_after_a_tool_changed() {
+    let repo = Repository::new();
+    repo.commit();
+    repo.install_tools("2");
+
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+#[test]
+fn a_commit_always_runs_the_checks() {
+    let repo = Repository::new();
+    repo.commit();
+
+    assert_succeeded(&repo.git(&["commit", "--allow-empty", "-m", "the same files"]));
+
+    assert_eq!(repo.take_tasks(), ["verify"]);
+}
+
+#[test]
+fn a_gate_that_cannot_name_the_tree_checks_it_and_remembers_nothing() {
+    let repo = Repository::new();
+    // Another program holds the index; `git hook` starts the gate as a commit would.
+    let lock = repo.base.join("main/.git/worktrees/worktree/index.lock");
+    fs::write(&lock, "").unwrap();
+    assert_succeeded(&repo.git(&["hook", "run", "pre-commit"]));
+    fs::remove_file(&lock).unwrap();
+    assert_eq!(repo.take_tasks(), ["verify"]);
+
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}

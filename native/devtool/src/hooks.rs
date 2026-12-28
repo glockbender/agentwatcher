@@ -823,7 +823,10 @@ mod tests {
             assert_succeeded(&pushed);
             assert_eq!(
                 repo.take_log(),
-                ["task verify-all GIT_DIR=unset GIT_INDEX_FILE=unset"]
+                [
+                    "task verify GIT_DIR=unset GIT_INDEX_FILE=unset",
+                    "task probe-update GIT_DIR=unset GIT_INDEX_FILE=unset"
+                ]
             );
         }
     }
