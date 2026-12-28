@@ -17,6 +17,7 @@ protocol SettingsHost: AnyObject {
     /// Takes in what a person edited in the settings file.
     func openSettingsFileAgain()
     var isWidgetVisible: Bool { get }
+    var loginStart: LoginStart { get }
     var isEventDebugVisible: Bool { get }
     var checksForUpdatesOnLaunch: Bool { get set }
     /// Whether the app watches what the agents cost, and whether the menu shows it
@@ -57,6 +58,7 @@ final class SettingsModel: ObservableObject {
     let tooling: ToolingModel
     /// The question about Codex's trust, which two pages ask.
     let codexTrust: CodexTrust
+    let loginStart: LoginStart
     private(set) lazy var workingCopies = WorktreeDiskModel { [weak self] in
         await self?.worktreeSessionFolders()
     }
@@ -155,6 +157,7 @@ final class SettingsModel: ObservableObject {
         self.host = host
         self.version = version
         self.codexTrust = codexTrust
+        loginStart = host.loginStart
         tooling = ToolingModel(
             facts: { [weak host] in host?.toolingFacts() ?? .unavailable },
             act: { [weak host] press in host?.pressTooling(press) },

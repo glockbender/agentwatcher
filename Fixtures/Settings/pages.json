@@ -134,6 +134,14 @@
       "title" : "General",
       "words" : [
         {
+          "role" : "staticText",
+          "value" : "Start at Login"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
           "label" : "Widget",
           "role" : "heading"
         },
@@ -269,6 +277,14 @@
       "title" : "General",
       "words" : [
         {
+          "role" : "staticText",
+          "value" : "Start at Login"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
           "label" : "Widget",
           "role" : "heading"
         },
@@ -403,6 +419,14 @@
       "state" : "transcripts not read",
       "title" : "General",
       "words" : [
+        {
+          "role" : "staticText",
+          "value" : "Start at Login"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
         {
           "label" : "Widget",
           "role" : "heading"

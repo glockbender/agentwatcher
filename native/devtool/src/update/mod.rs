@@ -164,7 +164,7 @@ pub(super) fn host(args: &[String]) -> R {
     if let Some(version) = &published {
         args.extend(["published", version]);
     }
-    run.in_machine("aw-update", &args, Duration::from_secs(900))?;
+    run.in_machine("aw-update", &args, None, Duration::from_secs(900))?;
     run.passed()
 }
 

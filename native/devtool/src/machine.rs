@@ -154,8 +154,15 @@ impl Run {
     }
 
     /// Clones the machine, waits for its desktop, runs `args` of this tool in it and prints the
+    /// report. With `after_restart` the guest then restarts and runs those, which add to the same
     /// report. The clone is deleted whatever happens.
-    pub fn in_machine(&self, name: &str, args: &[&str], limit: Duration) -> R {
+    pub fn in_machine(
+        &self,
+        name: &str,
+        args: &[&str],
+        after_restart: Option<&[&str]>,
+        limit: Duration,
+    ) -> R {
         checked(
             cmd("swiftc", &["-O", "-target", "arm64-apple-macos14", "-o"])
                 .arg(self.share.join("ax"))
@@ -193,9 +200,29 @@ impl Run {
             .stderr(log)
             .spawn())?);
         self.desktop(&mut vm)?;
-        let mut c = cmd("tart", &["exec", &name]);
-        c.arg(format!("{MOUNTED}/devtool")).args(args);
-        let result = bounded(&mut c, limit, &self.interrupted);
+        let deadline = Instant::now() + limit;
+        let guest = |args: &[&str]| {
+            let mut c = cmd("tart", &["exec", &name]);
+            c.arg(format!("{MOUNTED}/devtool")).args(args);
+            let left = deadline.saturating_duration_since(Instant::now());
+            bounded(&mut c, left, &self.interrupted)
+        };
+        let mut result = guest(args);
+        if let (Ok(()), Some(args)) = (&result, after_restart) {
+            // The report already holds what passed before, so it is no proof for this part.
+            let written = || fs::read_to_string(self.share.join("out/result.txt")).map(|r| r.len());
+            let before = written().unwrap_or(0);
+            result = self
+                .restart(&mut vm)
+                .and_then(|()| guest(args))
+                .and_then(|()| {
+                    if written().unwrap_or(0) > before {
+                        Ok(())
+                    } else {
+                        Err("The guest reported nothing after its restart".into())
+                    }
+                });
+        }
         let report = fs::read_to_string(self.share.join("out/result.txt")).map_err(|err| {
             format!(
                 "Guest produced no report ({err}). {}. See {}",
@@ -218,6 +245,54 @@ impl Run {
     /// Nobody needs the files of a run that passed.
     pub fn passed(self) -> R {
         checked(Command::new("/usr/bin/trash").arg(&self.work))
+    }
+
+    fn restart(&self, vm: &mut Machine) -> R {
+        // Bounded: a guest on its way down may take a call and never answer it.
+        let asked = |vm: &Machine, args: &[&str]| -> R<String> {
+            let answer = self.work.join("guest-restart.txt");
+            let mut c = cmd("tart", &["exec", &vm.name]);
+            c.args(args)
+                .stdout(io(fs::File::create(&answer))?)
+                .stderr(Stdio::null());
+            bounded(&mut c, Duration::from_secs(30), &self.interrupted)?;
+            io(fs::read_to_string(&answer))
+        };
+        let booted = |vm: &Machine| asked(vm, &["sysctl", "-n", "kern.bootsessionuuid"]);
+        let mut before = Err("The guest was not asked".to_owned());
+        wait(120, || {
+            before = booted(vm);
+            before.is_ok() || self.interrupted.load(Ordering::Relaxed)
+        })
+        .map_err(|e| format!("The guest did not name its start: {e}"))?;
+        let before = before?;
+        // The connection goes with the guest, so how this ends says nothing.
+        let _ = bounded(
+            &mut cmd(
+                "tart",
+                &[
+                    "exec",
+                    &vm.name,
+                    "sudo",
+                    "-n",
+                    "/sbin/shutdown",
+                    "-r",
+                    "now",
+                ],
+            ),
+            Duration::from_secs(60),
+            &self.interrupted,
+        );
+        wait(300, || {
+            self.interrupted.load(Ordering::Relaxed) || booted(vm).is_ok_and(|now| now != before)
+        })
+        .map_err(|e| format!("The guest did not restart: {e}"))?;
+        self.desktop(vm)?;
+        let tool = format!("{MOUNTED}/devtool");
+        wait(120, || {
+            self.interrupted.load(Ordering::Relaxed) || asked(vm, &["test", "-x", &tool]).is_ok()
+        })
+        .map_err(|e| format!("The shared folder did not come back: {e}"))
     }
 
     fn desktop(&self, vm: &mut Machine) -> R {
@@ -279,6 +354,16 @@ impl Report {
     pub fn new(out: &Path) -> R<Self> {
         Ok(Self {
             file: io(fs::File::create(out.join("result.txt")))?,
+            failed: false,
+        })
+    }
+    /// Goes on with the report of the time before the restart.
+    pub fn again(out: &Path) -> R<Self> {
+        let file = fs::OpenOptions::new()
+            .append(true)
+            .open(out.join("result.txt"));
+        Ok(Self {
+            file: io(file)?,
             failed: false,
         })
     }

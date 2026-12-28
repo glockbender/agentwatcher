@@ -7,6 +7,7 @@ struct GeneralPane: View {
 
     var body: some View {
         Form {
+            LoginStartSection(login: model.loginStart)
             Section {
                 Toggle(SettingsWords.general.showWidget, isOn: showsWidget)
                     .help("Showing the widget also flashes it, so it is easy to find")
@@ -126,6 +127,27 @@ struct GeneralPane: View {
             get: { model.settings.transcriptPollInterval },
             set: { interval in model.update { model.settings.setTranscriptPollInterval(interval) } }
         )
+    }
+}
+
+/// Starting at login, which the menu offers too. Its own view, because macOS keeps the answer and
+/// the settings' stores never hear of a change.
+private struct LoginStartSection: View {
+    @ObservedObject var login: LoginStart
+
+    var body: some View {
+        Section {
+            Toggle(SettingsWords.general.startAtLogin, isOn: Binding(get: { login.isOn }, set: { login.set($0) }))
+                .disabled(!login.canChange)
+        } footer: {
+            if let refusal = login.refusal {
+                Footnote(refusal)
+            } else if let problem = login.problem {
+                SectionButtons(note: problem) {
+                    Button("Open Login Items…") { login.openSystemSettings() }
+                }
+            }
+        }
     }
 }
 

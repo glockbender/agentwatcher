@@ -355,6 +355,7 @@ Swift проверяет страницу Rows через `SettingsModel`, ко�
 | Страница | Слова | Модуль ядра |
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…» | виджет Windows при показе не вспыхивает |
+| General | почему эта копия не запускается при входе и почему macOS не послушалась | причины у каждой системы свои: `LoginStart.swift` и `login.rs` |
 | Edit Theme | группы Sphere и Menu | сферы в значке Windows нет, меню у каждой системы своё |
 | General | из чего состоит сочетание клавиш и что с ним сейчас | у каждой системы свои: `virtual_key_shortcut` и `ShortcutText.swift` |
 

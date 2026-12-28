@@ -137,6 +137,7 @@ fn each_page_has_the_title_the_core_gives_it() {
 fn the_general_page_says_the_cores_words() {
     let words = words("general", "a fresh file");
     for text in [
+        general::START_AT_LOGIN,
         general::SHOW_WIDGET,
         general::LOCK_POSITION,
         general::LOCK_POSITION_HELP,

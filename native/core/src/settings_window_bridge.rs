@@ -621,6 +621,7 @@ fn choices() -> Value {
 fn general_words() -> Value {
     use settings_pages::general;
     json!({
+        "startAtLogin": general::START_AT_LOGIN,
         "widget": general::WIDGET,
         "showWidget": general::SHOW_WIDGET,
         "lockPosition": general::LOCK_POSITION,

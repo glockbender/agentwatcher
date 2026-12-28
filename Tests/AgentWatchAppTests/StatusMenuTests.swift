@@ -24,6 +24,7 @@ final class StatusMenuTests: XCTestCase {
                 "---",
                 "Projects & Recent…",
                 "Settings…",
+                "Start at Login",
                 "---",
                 "Quit Agent Watch Completely",
             ]
@@ -164,6 +165,7 @@ final class StatusMenuTests: XCTestCase {
             ("Show Widget", "toggleWidget"),
             ("Projects & Recent…", "showProjects"),
             ("Settings…", "showWidgetSettings"),
+            ("Start at Login", "toggleLoginStart"),
             ("Quit Agent Watch Completely", "quit"),
         ]
 
@@ -172,6 +174,35 @@ final class StatusMenuTests: XCTestCase {
             try choose(XCTUnwrap(item(titled: title, in: menu.menu), "no line \(title)"))
             XCTAssertEqual(host.calls, [call], title)
         }
+    }
+
+    /// macOS keeps the answer and System Settings changes it too, so the mark is read at each opening.
+    func testTheLoginLineIsMarkedAsMacOSSaysWhenTheMenuOpens() throws {
+        let (menu, host, _) = try makeMenu()
+        var isOn = false
+        host.loginStart = LoginStart(
+            system: .init(isOn: { isOn }, turn: { _ in }, openSystemSettings: {}), refusal: nil)
+        menu.menuWillOpen(menu.menu)
+        XCTAssertEqual(menu.loginItem?.state, .off)
+        isOn = true
+        menu.menuWillOpen(menu.menu)
+        XCTAssertEqual(menu.loginItem?.state, .on)
+        XCTAssertTrue(menu.validateMenuItem(try XCTUnwrap(menu.loginItem)))
+    }
+
+    func testTheLoginLineIsGreyInACopyThatMayNotStartAtLogin() throws {
+        let (menu, host, _) = try makeMenu()
+        host.loginStart = LoginStart(
+            system: .init(isOn: { true }, turn: { _ in }, openSystemSettings: {}), refusal: "Not this copy.")
+        menu.menuWillOpen(menu.menu)
+        // The answer AppKit asks for, not `isEnabled` after `update()`: in a full run on a busy Mac that
+        // took 12 seconds and greyed every line. AppKit asks when these two hold.
+        XCTAssertTrue(menu.menu.autoenablesItems)
+        XCTAssertTrue(menu.loginItem?.target === menu)
+        XCTAssertFalse(menu.validateMenuItem(try XCTUnwrap(menu.loginItem)))
+        XCTAssertEqual(menu.loginItem?.state, .off)
+        XCTAssertEqual(menu.loginItem?.toolTip, "Not this copy.")
+        XCTAssertTrue(menu.validateMenuItem(try XCTUnwrap(menu.widgetItem)))
     }
 
     // MARK: - Sessions in the menu
@@ -716,6 +747,8 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
     func toggleWidget() { calls.append("toggleWidget") }
     func showProjects() { calls.append("showProjects") }
     func showWidgetSettings() { calls.append("showWidgetSettings") }
+    var loginStart = LoginStart.unavailable()
+    func toggleLoginStart() { calls.append("toggleLoginStart") }
     var toolingReading = ToolingFacts.unavailable
     func toolingFacts() -> ToolingFacts { toolingReading }
     func pressTooling(_ press: ToolingPress) { calls.append("pressTooling") }

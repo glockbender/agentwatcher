@@ -735,6 +735,8 @@
 | 26.6.2 | Открытое поверх чужого полноэкранного, остаётся на том же экране, и значка в Dock в это время нет: у приложения из Dock macOS показывает окно на обычном рабочем столе и переключает на него. | [menu-bar.md, «Значок в Dock»](menu-bar.md#значок-в-dock) |
 | 26.6.2 | Строка меню не годится: на столе её нет, пока впереди приложение без своего меню, а на полном экране она есть, если macOS велено её не скрывать. | [menu-bar.md, «Значок в Dock»](menu-bar.md#значок-в-dock) |
 | 26.6.2 | Такую просьбу приложение узнаёт по отправителю: её присылает сам Dock. | [menu-bar.md, «Значок в Dock»](menu-bar.md#значок-в-dock) |
+| 26.6.2 | - **Убрать приложение можно и в System Settings.** Переключатель тогда выключен, и включить его обратно можно из приложения. | [settings.md, «Запуск при входе»](settings.md#запуск-при-входе) |
+| 26.6.2 | Записи это не мешает: сборку заменили сборкой с другой подписью, и macOS запустила новую после перезагрузки. | [settings.md, «Запуск при входе»](settings.md#запуск-при-входе) |
 | 26.6.2 | **Клон машины `aw-golden` на Tart 2.40.1 окна не показывает**, и SIP в нём выключена (`csrutil status`): о TCC на настоящем Mac он ничего не говорит. | [tool-adapters.md, «На чьё имя macOS запишет доступ к съёмному тому»](proposals/tool-adapters.md#на-чьё-имя-macos-запишет-доступ-к-съёмному-тому) |
 | 26.6.2 | Вердикт для каждого способа — по полю `responsible` строки `AUTHREQ_ATTRIBUTION` журнала `tccd` (подсистема `com.apple.TCC`), а не только по окну. | [tool-adapters.md, «На чьё имя macOS запишет доступ к съёмному тому»](proposals/tool-adapters.md#на-чьё-имя-macos-запишет-доступ-к-съёмному-тому) |
 | 26.6.2 | Раньше снимать его нельзя: на снимок macOS отвечает вопросом о записи экрана, и вопрос забирает клавиатуру себе. | [window-check.md, «Когда случай не прошёл»](window-check.md#когда-случай-не-прошёл) |
@@ -744,10 +746,12 @@
 | 26.6.2 | An app that has just become an ordinary one is activated without its menu bar: the one of the app before stays, whatever the order and the pauses between the calls (measured on macOS 26.6.2). | `Sources/AgentWatchApp/DockPresence.swift` |
 | 26.6.2 | The request names the program that sent it (measured on macOS 26.6.2 for the Dock's own request). | `Sources/AgentWatchApp/DockPresence.swift` |
 | 26.6.2 | Either is enough: measured on macOS 26.6.2, there are no icons when Finder is told not to draw them. | `Sources/AgentWatchApp/FullScreenDot.swift` |
+| 26.6.2 | Measured on macOS 26.6.2: a build signed ad hoc and then replaced by another one was started at the next login. | `Sources/AgentWatchApp/LoginStart.swift` |
 | 26.6.2 | Without this macOS takes the person to the desktop the window was last on (measured on macOS 26.6.2). | `Sources/AgentWatchApp/MainWindowController.swift` |
 | 26.6.2 | Measured on macOS 26.6.2: a small SwiftUI form marked with the macOS 27 SDK draws them, the same one marked with 14.0 does not; the widget's own panel draws them although the app is marked 14.0. | `Sources/AgentWatchApp/WidgetBackdrop.swift` |
 | 26.6.2 | Whether the end is in view, not where the clip stops: measured on macOS 26.6.2, the clip stood 6 points past the end of a 2814-point log. | `Tests/AgentWatchAppTests/EventDebugLogTests.swift` |
 | 26.6.2 | Bounds measured on macOS 26.6.2: a desktop has Finder's icons over the whole screen or a strip at its top, and a full screen has neither. | `Tests/AgentWatchAppTests/FullScreenDotTests.swift` |
+| 26.6.2 | Measured on macOS 26.6.2. | `Tests/AgentWatchAppTests/LoginStartTests.swift` |
 | 26.6.2 | A wider page widens the window rather than being cut off (measured on macOS 26.6.2 and 15.3.1: 811 for a page that asked for 640), so this holds the window to its size. | `Tests/AgentWatchAppTests/ThemeEditingTests.swift` |
 | 26.6.2 | macOS 26 draws colour wells and pop-up buttons wider, measured on macOS 26.6.2: there the editor asks for 592, and the window opens at 790 instead of 760. | `Tests/AgentWatchAppTests/ThemeEditingTests.swift` |
 | 26.6.2 | With no program in front there is no menu bar either (measured on macOS 26.6.2). | `native/devtool/src/media/vm.rs` |

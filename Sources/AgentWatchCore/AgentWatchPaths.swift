@@ -34,13 +34,21 @@ public enum AgentWatchPaths {
     /// A release build ignores the variable entirely: a stray value in somebody's environment
     /// would hide their settings with no way to tell why.
     public static func applicationSupportDirectory(fileManager: FileManager = .default) -> URL? {
+        if let testSupportFolder {
+            return URL(fileURLWithPath: testSupportFolder, isDirectory: true)
+        }
+        return fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    }
+
+    /// Whether this is a test copy, which runs beside the installed one on a folder of its own.
+    public static var isTestCopy: Bool { testSupportFolder != nil }
+
+    private static var testSupportFolder: String? {
         #if DEBUG
             let sandbox = ProcessInfo.processInfo.environment["AGENT_WATCH_SUPPORT_DIR"]
-            if let sandbox, !sandbox.isEmpty {
-                return URL(fileURLWithPath: sandbox, isDirectory: true)
-            }
+            if let sandbox, !sandbox.isEmpty { return sandbox }
         #endif
-        return fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        return nil
     }
 
     /// The home folder each agent keeps its own folder in by default.

@@ -105,6 +105,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         return true
     }
 
+    /// The same for a page of the settings.
+    func turn(to page: SettingsPage) {
+        if window?.attachedSheet == nil { settings.go(page) }
+    }
+
     /// The waiting chats came over the open settings, and the window closed after one was chosen:
     /// the next opening finds the settings as they were left.
     func returnToSettings() {
@@ -135,7 +140,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// Opens the settings, or brings them forward. Not a toggle: the window is closed with its own
     /// close button.
-    func presentSettings() {
+    func presentSettings(at page: SettingsPage? = nil) {
+        if let page { turn(to: page) }
         if turn(to: .settings) { settingsAppear() }
         buildPages()
         if window?.isMiniaturized == true { window?.deminiaturize(nil) }

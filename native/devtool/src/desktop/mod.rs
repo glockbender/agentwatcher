@@ -1,6 +1,7 @@
 //! Press through the app's window in a disposable macOS guest, with the agents' own programs from
 //! this Mac's desktop apps beside it: connecting the agents, trust in Codex, the program to start,
-//! an update of a desktop app while Agent Watch runs, the tabs and Quit in the Dock.
+//! an update of a desktop app while Agent Watch runs, the tabs, Quit in the Dock and starting at
+//! login.
 //!
 //! Free: a stand-in on the guest's own address answers for the model, and nobody signs in.
 mod guest;
@@ -116,6 +117,7 @@ pub(super) fn host(args: &[String]) -> R {
         run.in_machine(
             "aw-desktop",
             &["desktop-guest", &old, &new],
+            Some(&["desktop-guest", "after-restart"]),
             Duration::from_secs(3600),
         )
     };

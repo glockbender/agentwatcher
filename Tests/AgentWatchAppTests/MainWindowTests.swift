@@ -144,6 +144,21 @@ final class MainWindowTests: XCTestCase {
         XCTAssertEqual(window.tabs.current, .projects)
     }
 
+    /// `Start at Login` in the menu brings the General page when macOS refuses.
+    func testAPageDoesNotTurnUnderAnOpenEditor() throws {
+        let window = try makeWindow()
+        window.settings.go(.gitProtection)
+        window.choose(.settings)
+        let own = WindowWithAnEditor()
+        window.window = own
+        window.turn(to: .general)
+        XCTAssertEqual(window.settings.page, .gitProtection)
+
+        own.editor = nil
+        window.turn(to: .general)
+        XCTAssertEqual(window.settings.page, .general)
+    }
+
     /// The scan outlives the page: its report is there on the way back.
     func testTheWorkingCopiesKeepTheirScan() throws {
         let window = try makeWindow()

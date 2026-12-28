@@ -194,6 +194,8 @@ impl SettingsHistory {
 
 /// The words of the General page that are not a setting's title.
 pub mod general {
+    /// The icon's menu says it too.
+    pub const START_AT_LOGIN: &str = "Start at Login";
     pub const WIDGET: &str = "Widget";
     pub const SHOW_WIDGET: &str = "Show widget";
     pub const LOCK_POSITION: &str = "Lock position";
