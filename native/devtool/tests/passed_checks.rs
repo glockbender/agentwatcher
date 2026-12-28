@@ -1,5 +1,5 @@
-//! What a gate runs: everything, only the document checks, or, at a push, nothing the commit gate
-//! has already run.
+//! What a gate runs: everything, the checks a change can affect, or, at a push, nothing the commit
+//! gate has already run.
 //!
 //! The hooks here start the built program itself, and `task` and the tools it asks for their
 //! versions are recorders: how a hook reaches the program through `scripts/devtool` is tested
@@ -466,6 +466,124 @@ fn a_document_committed_with_code_runs_everything() {
     repo.commit_document(&[]);
 
     assert_eq!(repo.take_tasks(), ["verify"]);
+}
+
+/// What a change of the Swift tests alone runs.
+const SWIFT: [&str; 4] = ["lint-documents", "lint-swift", "test-swift", "build"];
+
+impl Repository {
+    fn commit_swift_test(&self, name: &str) -> Output {
+        fs::create_dir_all(self.worktree.join("Tests")).unwrap();
+        fs::write(self.worktree.join("Tests").join(name), "text\n").unwrap();
+        assert_succeeded(&self.git(&["add", "Tests"]));
+        self.git(&["commit", "-m", "a test"])
+    }
+}
+
+#[test]
+fn a_commit_runs_what_its_files_can_affect_and_a_push_does_not_repeat_it() {
+    let repo = Repository::new();
+    repo.commit();
+
+    assert_succeeded(&repo.commit_swift_test("a.swift"));
+
+    assert_eq!(repo.take_tasks(), SWIFT);
+    repo.assert_push_runs(&["probe-update"]);
+}
+
+#[test]
+fn a_part_of_the_checks_does_not_make_unchecked_files_checked() {
+    let repo = Repository::new();
+    repo.publish();
+    repo.change();
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-am", "past the gate"]));
+
+    assert_succeeded(&repo.commit_swift_test("a.swift"));
+
+    assert_eq!(repo.take_tasks(), SWIFT);
+    repo.assert_push_runs(&["verify", "probe-update"]);
+}
+
+#[test]
+fn the_first_commit_on_a_checked_branch_is_not_checked_again_by_its_push() {
+    let repo = Repository::new();
+    assert_succeeded(&repo.git(&["push", "--quiet", "--no-verify", "origin", "HEAD:main"]));
+
+    assert_succeeded(&repo.commit_swift_test("a.swift"));
+
+    assert_eq!(repo.take_tasks(), SWIFT);
+    repo.assert_push_runs(&["probe-update"]);
+}
+
+/// A branch can come from Windows, whose gate has no Swift, or past a gate.
+#[test]
+fn a_push_checks_what_its_branch_brought_to_the_remote_unchecked() {
+    let repo = Repository::new();
+    assert_succeeded(&repo.git(&["push", "--quiet", "--no-verify", "origin", "HEAD:main"]));
+    fs::create_dir_all(repo.worktree.join("Sources")).unwrap();
+    fs::write(repo.worktree.join("Sources/a.swift"), "text\n").unwrap();
+    assert_succeeded(&repo.git(&["add", "Sources"]));
+    assert_succeeded(&repo.git(&["commit", "--no-verify", "-m", "past the gate"]));
+    repo.publish();
+
+    fs::create_dir_all(repo.worktree.join("scripts")).unwrap();
+    fs::write(repo.worktree.join("scripts/a.sh"), "text\n").unwrap();
+    assert_succeeded(&repo.git(&["add", "scripts"]));
+    assert_succeeded(&repo.git(&["commit", "-m", "a script"]));
+    let rust = ["lint-documents", "lint-rust", "test-rust"];
+    assert_eq!(repo.take_tasks(), rust);
+
+    repo.assert_push_runs(&[
+        "lint-documents",
+        "lint-rust",
+        "lint-swift",
+        "test-rust",
+        "test-swift",
+        "build",
+        "build-app",
+        "probe-update",
+    ]);
+}
+
+#[test]
+fn a_file_staged_while_the_gate_waits_its_turn_stops_the_commit() {
+    let repo = Repository::new();
+    repo.commit();
+    let turn = fs::File::create(repo.base.join("main/.git/agent-watch-gate.lock")).unwrap();
+    turn.lock().unwrap();
+    fs::create_dir_all(repo.worktree.join("Tests")).unwrap();
+    fs::write(repo.worktree.join("Tests/a.swift"), "text\n").unwrap();
+    assert_succeeded(&repo.git(&["add", "Tests"]));
+    let mut commit = repo
+        .git_command(&repo.worktree, &["commit", "-m", "a test"])
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = BufReader::new(commit.stderr.take().unwrap()).lines();
+    assert!(said.any(|line| line.unwrap().contains("waiting for the gate")));
+
+    fs::write(repo.worktree.join("tracked"), "changed again\n").unwrap();
+    assert_succeeded(&repo.git(&["add", "tracked"]));
+    drop(turn);
+
+    let said: String = said.map(Result::unwrap).collect();
+    assert!(!commit.wait().unwrap().success());
+    assert!(said.contains("other files were staged"), "{said}");
+    assert!(repo.take_tasks().is_empty());
+}
+
+#[test]
+fn a_failed_part_stops_the_commit() {
+    let repo = Repository::new();
+    repo.commit();
+    let failing = repo.instruct("fail-test-swift");
+
+    assert!(!repo.commit_swift_test("a.swift").status.success());
+
+    assert_eq!(repo.take_tasks(), SWIFT[..3]);
+    drop(failing);
+    assert_succeeded(&repo.commit_swift_test("a.swift"));
+    assert_eq!(repo.take_tasks(), SWIFT);
 }
 
 #[test]

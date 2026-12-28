@@ -3,6 +3,7 @@ mod changes;
 mod turn;
 
 use std::{
+    collections::BTreeSet,
     io::{self, BufRead},
     path::PathBuf,
     process::Command,
@@ -68,23 +69,30 @@ pub fn run(command: &str) -> Result<(), String> {
     if pushing && passed.as_ref().is_some_and(PassedChecks::are_recorded) {
         println!("{command}: these files have already passed the checks here; not repeating them");
     } else {
-        let documents = if pushing {
-            changes::push_changes_only_documents(&replaced)
+        // The choice is made from these files: one staged later was not in it.
+        let checked = tree(pushing);
+        let selection = if pushing {
+            changes::of_push(&replaced)
         } else {
-            changes::commit_changes_only_documents()
+            changes::of_commit(checked.as_deref())
         };
+        let documents = selection.as_ref().is_some_and(BTreeSet::is_empty);
         if documents {
             println!("{command}: only documents change; running only their checks");
         }
-        // The rest of the files stands on the run that checked them: where that run is not
-        // recorded here, neither is this one.
-        let passed = passed.filter(|passed| !documents || passed.stands_on_recorded_files());
+        // The rest of the files stands on the run that checked them: where that run is neither
+        // recorded here nor behind a branch work is merged into, this one is not recorded either.
+        let passed = passed.filter(|passed| {
+            selection.is_none() || passed.stands_on_recorded_files() || changes::head_is_checked()
+        });
         // Held until the checks end. The document checks take seconds and wait for nobody.
         let _turn = if documents { None } else { turn::wait(command) };
         refuse_another_commit(pushed.as_deref())?;
         refuse_other_changes(command, pushing)?;
-        let checked = tree(pushing);
-        run_checks(documents)?;
+        if !pushing {
+            refuse_another_tree(checked.as_deref())?;
+        }
+        run_checks(command, &selection)?;
         if pushing {
             refuse_other_changes(command, pushing)?;
         } else {
@@ -241,7 +249,7 @@ fn tool_versions() -> Option<String> {
     Some(versions)
 }
 
-fn run_checks(documents: bool) -> Result<(), String> {
+fn run_checks(command: &str, selection: &changes::Selection) -> Result<(), String> {
     let index = if std::env::var_os("GIT_INDEX_FILE").is_some() {
         let index = git(&["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
         let index = String::from_utf8(index).map_err(|e| e.to_string())?;
@@ -250,16 +258,23 @@ fn run_checks(documents: bool) -> Result<(), String> {
         None
     };
     #[cfg(not(windows))]
-    return run_task(
-        if documents {
-            "lint-documents"
-        } else {
-            "verify"
-        },
-        index.as_deref(),
-    );
+    {
+        let tasks = changes::tasks(selection);
+        if selection.as_ref().is_some_and(|groups| !groups.is_empty()) {
+            println!(
+                "{command}: this change can affect only: {}",
+                tasks.join(", ")
+            );
+        }
+        tasks
+            .into_iter()
+            .try_for_each(|task| run_task(task, index.as_deref()))
+    }
     #[cfg(windows)]
-    run_windows_checks(documents, index.as_deref())
+    {
+        let _ = command;
+        run_windows_checks(selection.is_some(), index.as_deref())
+    }
 }
 
 /// What a push checks beside the files: the published release, whose probe is Unix only.

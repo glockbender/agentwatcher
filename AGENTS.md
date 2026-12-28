@@ -21,39 +21,50 @@
 
 Two gates, both installed by `task setup`:
 
-- **commit** — `task verify`: format, the document checks, tests, debug and release builds, app
-  bundle.
+- **commit** — the parts of `task verify` that the changed files can affect. In full it is the
+  format, the document checks, tests, debug and release builds, app bundle.
 - **push** — the network probe of the published release (`task probe-update`), and before it
-  `task verify` when this worktree has not passed it with these very files yet. A tag or a deletion
+  the same parts when this worktree has not passed them with these very files yet. A tag or a deletion
   is pushed without the gate. `task verify-all`, run by hand, always does both.
 
 A gate that passes writes the Git tree it checked and the versions of the system, Git and, on a
-Mac, Swift to `agent-watch-gate` in the worktree's Git folder. A push repeats the checks when any of
+Mac, Swift to `agent-watch-gate` in the worktree's Git folder. One that left something out does so
+only when the files under the commit have passed here too, or are a commit of `main` or
+`claude/rust-rows-and-transcripts`. A push repeats the checks when any of
 them differs: after a rebase, a merge or a commit made past the gate. A commit never relies on the
 record. To make a push run them again, for example after an update of Visual Studio, delete the file
 that `git rev-parse --git-path agent-watch-gate` names.
 
-Full gates of this repository's worktrees run one at a time: a second one says whose it waits for,
-and after 30 minutes runs beside it. `task verify` run by hand waits for nobody. A gate can
+The gates of this repository's worktrees run one at a time, but for those that check only
+documents: a second one says whose it waits for, and after 30 minutes runs beside it. `task verify` run by hand waits for nobody. A gate can
 therefore take longer than a ten-minute limit of an agent's tool: commit and push in the background,
 and change nothing in that worktree until it ends, because a push stops when its files changed.
 
-When a commit changes only `docs/**/*.md`, `README.md`, `TROUBLESHOOTING.md`, `AGENTS.md` or
-`CLAUDE.md`, the gate runs only `task lint-documents`. So does a push whose files differ only in
-these from what its branch has on the remote, or, for a new branch, from the commit of `main` or
-`claude/rust-rows-and-transcripts` it grew from. A test or a build that starts to read one of these files takes it off the
-list in `native/devtool/src/gates/changes.rs`.
+**What a gate leaves out** is decided by `affected_by` in `native/devtool/src/gates/changes.rs`
+(ADR-0077). A commit is compared with `HEAD`; a push with the commit of `main` or
+`claude/rust-rows-and-transcripts` its branch grew from, unless it adds only documents to what the
+branch has on the remote.
+
+- The document checks always run, and nothing else for documents, `docs/images/` and
+  `CHANGELOG.md`.
+- The other groups are Rust, Git protection, Swift and the app bundle. A file no rule names, a
+  manifest or a lock, `Taskfile.yml` and the gates' own code run everything.
+- **A test or a build that starts to read a file of another folder changes the rule for that file in
+  the same commit**, with a row in the test beside it. Otherwise a change of the file passes without
+  the check that reads it.
+- `task verify` run by hand is always complete. Run it when you doubt the choice; a release does.
 
 "Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the
 pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
 
 **On Windows** there is no `task` and no Swift. `scripts/devtool setup`, run in Git Bash, installs
-the same hooks, and both gates run the list in `native/devtool/src/gates.rs` instead: the
+the same hooks, and both gates run the whole list in `native/devtool/src/gates.rs` instead, or for
+documents alone (`CHANGELOG.md` and the pictures are none there) only their checks. The list: the
 formatting of all nine packages, Clippy on `core`, `sender`, `lookup`, `windows-app`,
 `windows-shell` and `git-protection`, the tests of `core`, `sender`, `lookup`, `windows-app`, `windows-shell`, `devtool`
 and `git-protection` (with its fixture
 invocation), and the three document checks. The
-push gate adds nothing there: the release probe is Unix only, so a push of what a commit has checked runs nothing. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
+push gate adds nothing there: the release probe is Unix only, so a push of files the record names runs nothing. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
 C runtime on its own, commit from a Developer prompt (`vcvars64.bat`): `scripts/devtool` then
 names the Visual Studio linker, because Git Bash puts its own `link` first on `PATH`.
 

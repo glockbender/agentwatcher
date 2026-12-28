@@ -17,10 +17,13 @@ tasks:
   test:
     desc: Run unit tests
     cmds:
-      # The sender is an executable the tests look for on disk, so it is built first — and
-      # by the task that owns that command, rather than by a second copy of it here.
-      - task: build-sender
-      - task: core-ffi
+      - task: test-rust
+      - task: test-swift
+      - task: test-native-git
+
+  test-rust:
+    desc: Test the Rust packages of the app and of this repository's tools
+    cmds:
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/devtool/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection-e2e/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/core/Cargo.toml
@@ -28,8 +31,15 @@ tasks:
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/lookup/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/windows-app/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/core-ffi/Cargo.toml
+
+  test-swift:
+    desc: Run the Swift tests
+    cmds:
+      # The sender is an executable the tests look for on disk, so it is built first — and
+      # by the task that owns that command, rather than by a second copy of it here.
+      - task: build-sender
+      - task: core-ffi
       - swift test --parallel -Xswiftc -warnings-as-errors
-      - task: test-native-git
 
   test-native-git:
     desc: Test the Git hook and the one-shot confirmation executable
@@ -63,9 +73,14 @@ tasks:
     desc: Check Swift and Rust formatting and style, the shape of TROUBLESHOOTING.md, the documents, and the list of measurements
     cmds:
       - task: lint-rust
+      - task: lint-swift
+      - task: lint-documents
+
+  lint-swift:
+    desc: Check Swift formatting and style
+    cmds:
       - swift format lint --configuration .swift-format --recursive --parallel --strict Sources Tests WidgetExtension
       - swift format lint --configuration .swift-format --strict Package.swift
-      - task: lint-documents
 
   lint-documents:
     desc: Check the shape of TROUBLESHOOTING.md, the documents and the list of measurements
@@ -113,6 +128,8 @@ tasks:
   verify:
     desc: Run all local quality gates
     cmds:
+      # A gate runs these in parts when a change cannot affect all of them
+      # (native/devtool/src/gates/changes.rs); its test compares the parts with this list.
       - task: lint
       - task: test
       - task: build
