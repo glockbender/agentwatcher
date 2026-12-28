@@ -49,22 +49,18 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 
 ## Checks that cost money
 
-A check is paid when a real model answers in it: `claude -p`, `claude --bg`, `codex exec`, a new chat
-or a message in one. `docs/paid-checks.md` says which checks are paid and which are free.
+Prefer a free check: a recording or a verified local fixture with no external fallback. A real
+request that can spend a subscription or money is paid, including via a script, terminal or another
+agent. Treat unknown routes as paid. See `docs/paid-checks.md`.
 
-- **Before every paid run, tell the owner that it is paid, how many prompts it sends and to which
-  agent, and wait for a yes to that run.** A yes covers one run. This holds for every agent, and for a
-  run started by a script, a terminal panel or another program too.
-- **On Windows start a paid check only through `native/windows-shell/paid/paid-check.ps1`**, and record clips
-  only through the `readme-media` skill. Both start nothing until the command names the agreed
-  number of prompts. Never fill that number in without the yes. The one paid step outside them is
-  the first step of the `context-icon` skill.
-- `.claude/settings.json` makes Claude Code ask by itself about `paid-check.ps1` and about a direct
-  `claude -p` or `codex exec`, not about recording a clip. It sees the text of a command, not what a
-  script does: do not put a paid start into another script. `native/windows-app/tests/paid_checks.rs`
-  fails on one in a `.ps1`, `.sh` or `.py` file or a Git hook, and reads no other files.
-- Prefer a free check. Opening an existing chat, pressing a widget's row, listing hooks and asking for
-  the plan's limits send no prompt.
+- Before a paid check, name the agent and maximum prompt count. Ask for **платные проверки: раз**
+  as a separate user message for that run. **платные проверки: сессия** explicitly covers repeat
+  runs in this chat only, within the owner's limits. Reuse it without asking. Stop on revocation
+  (**платные проверки: стоп**), refusal, a limit reached or a new session. Never grant yourself
+  permission, pass it to another chat or work around a blocked launch.
+- Use `native/windows-shell/paid/paid-check.ps1` on Windows and `readme-media` for clips. Keep the
+  exact prompt count on each command even with session permission. The first step of `context-icon`
+  is the one paid exception to those routes. Do not hide a launch inside another script.
 
 ## Local development
 

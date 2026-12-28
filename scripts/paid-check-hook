@@ -1,0 +1,12 @@
+#!/bin/sh
+# Only this checkout, never the installed Git helper. Both clients block on exit 2.
+cd "$(dirname "$0")/.." || exit 2
+export CARGO_TARGET_DIR="$PWD/.build/paid"
+bin="$CARGO_TARGET_DIR/debug/agent-watch-git"
+case "$(uname -s)" in MINGW*|MSYS*) bin=$bin.exe ;; esac
+# Keep Cargo off the hot path. The readers live in src/hook and its subdirectories.
+if [ ! -x "$bin" ] || [ -n "$(find native/git-protection/src native/git-protection/Cargo.* -newer "$bin" -print -quit)" ]; then
+    rustup run 1.98.1 cargo build --quiet --locked --manifest-path native/git-protection/Cargo.toml \
+        --features paid-checks --bin agent-watch-git || exit 2
+fi
+"$bin" paid-check "$1" || exit 2

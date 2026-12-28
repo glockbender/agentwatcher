@@ -1395,7 +1395,13 @@ pub(super) fn read_into(
         while writes.next_if(|&&before| before <= i).is_some() {
             parsed.unread += 1;
         }
+        #[cfg(any(test, feature = "paid-checks"))]
+        let before = parsed.paid;
         apply(found, parsed, scope, depth, exact, filled, deadline)?;
+        #[cfg(any(test, feature = "paid-checks"))]
+        if parsed.paid == before {
+            check_launcher(found, parsed);
+        }
         waits |= mem::take(&mut parsed.waits) && !found.fed;
     }
     parsed.waits |= waits && !reading.refused;
@@ -1448,6 +1454,52 @@ pub(super) const READS: [&str; 18] = [
     "out-null",
     "out-host",
 ];
+
+// Launchers and named parameters the Git reader cannot resolve.
+#[cfg(any(test, feature = "paid-checks"))]
+fn check_launcher(found: &Found, parsed: &mut Parsed) {
+    match found.elements.first() {
+        Some(Element::Dynamic {
+            source,
+            block: false,
+        }) => {
+            let mut words: Vec<_> = found.elements.iter().map(word).collect();
+            words[0].clone_from(source);
+            super::paid::observe(parsed, &words);
+        }
+        Some(Element::Text(name))
+            if matches!(
+                commands::program(name).as_str(),
+                "start-process" | "saps" | "start"
+            ) =>
+        {
+            let words: Vec<_> = found.elements.iter().map(word).collect();
+            let i = words
+                .iter()
+                .position(|w| w.eq_ignore_ascii_case("-FilePath"))
+                .map_or(1, |i| i + 1);
+            super::paid::observe(parsed, &words[i..]);
+        }
+        Some(Element::Text(name))
+            if matches!(
+                commands::program(name).as_str(),
+                "paid-check.ps1" | "powershell" | "pwsh"
+            ) =>
+        {
+            // The Git reader replaces -Name:value with a placeholder; here the name matters.
+            let words: Vec<_> = found
+                .elements
+                .iter()
+                .map(|e| match e {
+                    Element::Parameter { text, .. } => text.clone(),
+                    _ => word(e),
+                })
+                .collect();
+            super::paid::observe(parsed, &words);
+        }
+        _ => {}
+    }
+}
 
 fn apply(
     found: &Found,

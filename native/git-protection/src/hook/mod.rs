@@ -1,6 +1,8 @@
 //! Claude and Codex use the same `PreToolUse` decision for shell commands.
 mod cmd;
 mod commands;
+#[cfg(any(test, feature = "paid-checks"))]
+pub(crate) mod paid;
 mod policy;
 mod powershell;
 mod shell;

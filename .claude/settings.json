@@ -1,41 +1,8 @@
 {
-  "permissions": {
-    "ask": [
-      "PowerShell(*paid-check.ps1* -O*)",
-      "PowerShell(*claude* -p)",
-      "PowerShell(*claude* -p *)",
-      "PowerShell(*claude* --print*)",
-      "PowerShell(*claude* --bg*)",
-      "PowerShell(claude \"*)",
-      "PowerShell(claude '*)",
-      "PowerShell(claude -* \"*)",
-      "PowerShell(claude -* '*)",
-      "PowerShell(*codex* exec)",
-      "PowerShell(*codex* exec *)",
-      "PowerShell(codex e *)",
-      "PowerShell(codex review*)",
-      "PowerShell(codex \"*)",
-      "PowerShell(codex '*)",
-      "PowerShell(codex -* \"*)",
-      "PowerShell(codex -* '*)",
-      "Bash(*paid-check.ps1* -O*)",
-      "Bash(*paid-check.ps1* -o*)",
-      "Bash(*claude* -p)",
-      "Bash(*claude* -p *)",
-      "Bash(*claude* --print*)",
-      "Bash(*claude* --bg*)",
-      "Bash(claude \"*)",
-      "Bash(claude '*)",
-      "Bash(claude -* \"*)",
-      "Bash(claude -* '*)",
-      "Bash(*codex* exec)",
-      "Bash(*codex* exec *)",
-      "Bash(codex e *)",
-      "Bash(codex review*)",
-      "Bash(codex \"*)",
-      "Bash(codex '*)",
-      "Bash(codex -* \"*)",
-      "Bash(codex -* '*)"
-    ]
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/scripts/paid-check-hook\" claude", "timeout": 120}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/scripts/paid-check-hook\" claude", "timeout": 120}]}],
+    "PreToolUse": [{"hooks": [{"type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/scripts/paid-check-hook\" claude", "timeout": 120}], "matcher": "^(Bash|PowerShell)$"}],
+    "SessionEnd": [{"hooks": [{"type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/scripts/paid-check-hook\" claude", "timeout": 3}]}]
   }
 }

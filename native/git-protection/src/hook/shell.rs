@@ -31,6 +31,8 @@ pub(super) struct Command {
 }
 
 pub(super) struct Parsed {
+    #[cfg(any(test, feature = "paid-checks"))]
+    pub(super) paid: usize,
     pub(super) parents: Vec<usize>,
     /// Only the commands the policy reads: `git`, `cd` and `pushd`.
     pub(super) commands: Vec<Command>,
@@ -54,6 +56,8 @@ pub(super) struct Parsed {
 impl Parsed {
     pub(super) fn new(text: &str) -> Self {
         Self {
+            #[cfg(any(test, feature = "paid-checks"))]
+            paid: 0,
             parents: vec![0],
             commands: Vec::new(),
             total: 0,
@@ -407,6 +411,8 @@ impl<'a, 'p> Parser<'a, 'p> {
             return Err(TOO_DEEP.into());
         }
         // Read already, inside a word of the command: `echo $(bash)`.
+        #[cfg(any(test, feature = "paid-checks"))]
+        super::paid::observe(self.parsed, &words);
         let mut waits = mem::take(&mut self.parsed.waits) || commands::waits(&words);
         let found = commands::embedded(&words, commands::program);
         let inner = exact && found == commands::embedded(&words, commands::exact);

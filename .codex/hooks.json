@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "sh \"$(git rev-parse --show-toplevel)/scripts/paid-check-hook\" codex", "commandWindows": "bash -c \"cd $(git rev-parse --show-cdup). && sh scripts/paid-check-hook codex\"", "timeout": 120}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "sh \"$(git rev-parse --show-toplevel)/scripts/paid-check-hook\" codex", "commandWindows": "bash -c \"cd $(git rev-parse --show-cdup). && sh scripts/paid-check-hook codex\"", "timeout": 120}]}],
+    "PreToolUse": [{"hooks": [{"type": "command", "command": "sh \"$(git rev-parse --show-toplevel)/scripts/paid-check-hook\" codex", "commandWindows": "bash -c \"cd $(git rev-parse --show-cdup). && sh scripts/paid-check-hook codex\"", "timeout": 120}], "matcher": "^(Bash|PowerShell)$"}],
+    "SessionEnd": [{"hooks": [{"type": "command", "command": "sh \"$(git rev-parse --show-toplevel)/scripts/paid-check-hook\" codex", "commandWindows": "bash -c \"cd $(git rev-parse --show-cdup). && sh scripts/paid-check-hook codex\"", "timeout": 3}]}]
+  }
+}

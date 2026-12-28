@@ -7,6 +7,8 @@ description = "Native one-shot Git push confirmations for Codex and Claude Code"
 publish = false
 
 [features]
+# Project hook only, not part of the installed Git helper.
+paid-checks = []
 # Test driver for the Git transaction matrix and the tests' helper program; deployment builds
 # use the CLI only.
 mcp-fixture = []

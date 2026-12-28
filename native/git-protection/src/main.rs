@@ -80,6 +80,10 @@ fn main() {
     system::answer_errors_without_windows();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
+        #[cfg(feature = "paid-checks")]
+        [cmd, host] if cmd == "paid-check" && matches!(host.as_str(), "codex" | "claude") => {
+            hook::paid::run(host)
+        }
         [cmd, arguments @ ..] if cmd == "hook" => hook::run(arguments),
         [cmd, request] if cmd == "push" => push_once(request),
         #[cfg(feature = "mcp-fixture")]

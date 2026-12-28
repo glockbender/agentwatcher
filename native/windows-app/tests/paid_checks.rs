@@ -1,6 +1,5 @@
-//! What keeps a check that costs money from starting by itself (`docs/paid-checks.md`): the rules
-//! that make Claude Code ask the owner, the runner that starts nothing without the owner's yes, and
-//! the rule that no other script starts a real agent. Free: a stand-in takes the agents' place.
+//! The shared project hook, the runner that checks the agreed count, and the script audit.
+//! No real models: the runner tests use stand-ins.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,98 +14,40 @@ fn json(path: &str) -> Value {
     serde_json::from_str(&fs::read_to_string(repository().join(path)).unwrap()).unwrap()
 }
 
-/// The patterns of the project's `ask` rules for `tool`.
-fn asked(tool: &str) -> Vec<String> {
-    let settings = json(".claude/settings.json");
-    settings["permissions"]["ask"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|rule| rule.as_str()?.strip_prefix(tool)?.strip_prefix('('))
-        .map(|rule| rule.strip_suffix(')').unwrap().to_owned())
-        .collect()
-}
-
-/// `*` stands for any text, as in Claude Code's rules.
-fn matches(pattern: &str, text: &str) -> bool {
-    let mut parts = pattern.split('*');
-    let Some(mut rest) = text.strip_prefix(parts.next().unwrap_or_default()) else {
-        return false;
-    };
-    let parts: Vec<_> = parts.collect();
-    let Some((last, middle)) = parts.split_last() else {
-        return rest.is_empty();
-    };
-    for part in middle {
-        let Some(at) = rest.find(part) else {
-            return false;
-        };
-        rest = &rest[at + part.len()..];
-    }
-    rest.ends_with(last)
-}
-
-/// Whether the owner is asked about `command` in `tool`. PowerShell's rules ignore case.
-fn asks(tool: &str, command: &str) -> bool {
-    let folded = |text: &str| {
-        if tool == "PowerShell" {
-            text.to_lowercase()
-        } else {
-            text.to_owned()
-        }
-    };
-    asked(tool)
-        .iter()
-        .any(|pattern| matches(&folded(pattern), &folded(command)))
-}
-
+/// The same hook handles both clients. Its command matrix lives beside the shell readers.
 #[test]
-fn a_command_that_costs_money_asks_the_owner() {
-    let runner = "native/windows-shell/paid/paid-check.ps1";
-    for command in [
-        format!("powershell -File {runner} -Scenario question -OwnerAgreedToPrompts 1"),
-        format!("& './{runner}' -OwnerAgreed 1 -Scenario question"),
-        "claude -p 'say hi'".to_owned(),
-        "claude --model haiku -p hi".to_owned(),
-        "& 'C:/Programs/claude.exe' -p hi".to_owned(),
-        "& $claude --print hi".to_owned(),
-        "claude --bg 'say hi'".to_owned(),
-        "claude 'say hi'".to_owned(),
-        "claude \"say hi\"".to_owned(),
-        "claude --model haiku 'say hi'".to_owned(),
-        "codex -m gpt-5 \"say hi\"".to_owned(),
-        "claude -p".to_owned(),
-        "codex exec 'say hi'".to_owned(),
-        "codex review --base main".to_owned(),
-        "codex \"say hi\"".to_owned(),
-        "& $codex exec --json hi".to_owned(),
-        "CODEX_HOME=/tmp/x /usr/local/bin/codex exec hi".to_owned(),
+fn both_clients_guard_the_same_events() {
+    for (client, path) in [
+        ("claude", ".claude/settings.json"),
+        ("codex", ".codex/hooks.json"),
     ] {
-        for tool in ["PowerShell", "Bash"] {
+        let settings = json(path);
+        let hooks = &settings["hooks"];
+        for event in [
+            "SessionStart",
+            "UserPromptSubmit",
+            "PreToolUse",
+            "SessionEnd",
+        ] {
+            let handler = &hooks[event][0]["hooks"][0];
+            assert_eq!(handler["type"], "command");
             assert!(
-                asks(tool, &command),
-                "{tool} runs without asking: {command}"
+                handler["command"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with(&format!("paid-check-hook\" {client}"))
             );
+            if client == "codex" {
+                assert!(
+                    handler["commandWindows"]
+                        .as_str()
+                        .unwrap()
+                        .contains("paid-check-hook codex")
+                );
+            }
         }
-    }
-    assert!(asks("PowerShell", "CLAUDE.EXE -P hi"));
-}
-
-#[test]
-fn a_free_command_does_not_ask() {
-    let runner = "native/windows-shell/paid/paid-check.ps1";
-    for command in [
-        format!("powershell -File {runner}"),
-        format!("powershell -File {runner} -Scenario question"),
-        "claude --version".to_owned(),
-        "claude agents --json --all".to_owned(),
-        "codex --version".to_owned(),
-        "codex app-server".to_owned(),
-        "cargo test --locked --manifest-path native/core/Cargo.toml".to_owned(),
-    ] {
-        for tool in ["PowerShell", "Bash"] {
-            assert!(!asks(tool, &command), "{tool} asks about: {command}");
-        }
+        assert_eq!(hooks["PreToolUse"][0]["matcher"], "^(Bash|PowerShell)$");
+        assert!(settings["permissions"]["ask"].is_null());
     }
 }
 
@@ -139,7 +80,29 @@ const WORDS_OF_A_START: [&str; 6] = [
 /// Whether a line of a script starts a real agent.
 fn starts_an_agent(line: &str) -> bool {
     let folded = line.to_lowercase();
-    asks("PowerShell", line)
+    // Source code can construct a command in pieces, so scan it more broadly than shell input.
+    let flag = |name: &str, flag: &str| {
+        folded
+            .split_once(name)
+            .is_some_and(|(_, tail)| tail.split_whitespace().any(|arg| arg == flag))
+    };
+    let prompt = |name: &str| {
+        folded.strip_prefix(name).is_some_and(|tail| {
+            tail.starts_with(" \"")
+                || tail.starts_with(" '")
+                || (tail.starts_with(" -") && (tail.contains(" \"") || tail.contains(" '")))
+        })
+    };
+    flag("claude", "-p")
+        || flag("codex", "exec")
+        || prompt("claude")
+        || prompt("codex")
+        || folded.starts_with("codex review")
+        || folded.starts_with("codex e ")
+        || folded
+            .split_once("claude")
+            .is_some_and(|(_, tail)| tail.contains(" --print") || tail.contains(" --bg"))
+        || (folded.contains("paid-check.ps1") && folded.contains(" -o"))
         || ((folded.contains("claude") || folded.contains("codex"))
             && WORDS_OF_A_START.iter().any(|word| line.contains(word)))
 }
