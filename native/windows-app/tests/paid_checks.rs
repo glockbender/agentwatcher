@@ -1,6 +1,6 @@
-//! What keeps a check that costs money from starting by itself (`docs/paid-checks.md`): the rules
-//! that make Claude Code ask the owner, the runner that starts nothing without the owner's yes, and
-//! the rule that no other script starts a real agent. Free: a stand-in takes the agents' place.
+//! What keeps a check that costs money from starting by itself (`docs/paid-checks.md`): the runner
+//! that starts nothing without the owner's yes, and the rule that no other script starts a real
+//! agent. Free: a stand-in takes the agents' place.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,101 +13,6 @@ fn repository() -> PathBuf {
 
 fn json(path: &str) -> Value {
     serde_json::from_str(&fs::read_to_string(repository().join(path)).unwrap()).unwrap()
-}
-
-/// The patterns of the project's `ask` rules for `tool`.
-fn asked(tool: &str) -> Vec<String> {
-    let settings = json(".claude/settings.json");
-    settings["permissions"]["ask"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|rule| rule.as_str()?.strip_prefix(tool)?.strip_prefix('('))
-        .map(|rule| rule.strip_suffix(')').unwrap().to_owned())
-        .collect()
-}
-
-/// `*` stands for any text, as in Claude Code's rules.
-fn matches(pattern: &str, text: &str) -> bool {
-    let mut parts = pattern.split('*');
-    let Some(mut rest) = text.strip_prefix(parts.next().unwrap_or_default()) else {
-        return false;
-    };
-    let parts: Vec<_> = parts.collect();
-    let Some((last, middle)) = parts.split_last() else {
-        return rest.is_empty();
-    };
-    for part in middle {
-        let Some(at) = rest.find(part) else {
-            return false;
-        };
-        rest = &rest[at + part.len()..];
-    }
-    rest.ends_with(last)
-}
-
-/// Whether the owner is asked about `command` in `tool`. PowerShell's rules ignore case.
-fn asks(tool: &str, command: &str) -> bool {
-    let folded = |text: &str| {
-        if tool == "PowerShell" {
-            text.to_lowercase()
-        } else {
-            text.to_owned()
-        }
-    };
-    asked(tool)
-        .iter()
-        .any(|pattern| matches(&folded(pattern), &folded(command)))
-}
-
-#[test]
-fn a_command_that_costs_money_asks_the_owner() {
-    let runner = "native/windows-shell/paid/paid-check.ps1";
-    for command in [
-        format!("powershell -File {runner} -Scenario question -OwnerAgreedToPrompts 1"),
-        format!("& './{runner}' -OwnerAgreed 1 -Scenario question"),
-        "claude -p 'say hi'".to_owned(),
-        "claude --model haiku -p hi".to_owned(),
-        "& 'C:/Programs/claude.exe' -p hi".to_owned(),
-        "& $claude --print hi".to_owned(),
-        "claude --bg 'say hi'".to_owned(),
-        "claude 'say hi'".to_owned(),
-        "claude \"say hi\"".to_owned(),
-        "claude --model haiku 'say hi'".to_owned(),
-        "codex -m gpt-5 \"say hi\"".to_owned(),
-        "claude -p".to_owned(),
-        "codex exec 'say hi'".to_owned(),
-        "codex review --base main".to_owned(),
-        "codex \"say hi\"".to_owned(),
-        "& $codex exec --json hi".to_owned(),
-        "CODEX_HOME=/tmp/x /usr/local/bin/codex exec hi".to_owned(),
-    ] {
-        for tool in ["PowerShell", "Bash"] {
-            assert!(
-                asks(tool, &command),
-                "{tool} runs without asking: {command}"
-            );
-        }
-    }
-    assert!(asks("PowerShell", "CLAUDE.EXE -P hi"));
-}
-
-#[test]
-fn a_free_command_does_not_ask() {
-    let runner = "native/windows-shell/paid/paid-check.ps1";
-    for command in [
-        format!("powershell -File {runner}"),
-        format!("powershell -File {runner} -Scenario question"),
-        "claude --version".to_owned(),
-        "claude agents --json --all".to_owned(),
-        "codex --version".to_owned(),
-        "codex app-server".to_owned(),
-        "cargo test --locked --manifest-path native/core/Cargo.toml".to_owned(),
-    ] {
-        for tool in ["PowerShell", "Bash"] {
-            assert!(!asks(tool, &command), "{tool} asks about: {command}");
-        }
-    }
 }
 
 fn scripts(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -126,26 +31,41 @@ fn scripts(folder: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// What only a start of an agent with a prompt says, where a script hands its words over one by one.
-const WORDS_OF_A_START: [&str; 6] = [
+/// What only a start of an agent with a prompt says: on one command line, or where a script hands
+/// its words over one by one. In small letters.
+const WORDS_OF_A_START: [&str; 11] = [
+    " -p ",
+    " --print ",
+    " --bg ",
+    " exec ",
+    " review ",
     "'-p'",
     "\"-p\"",
     "'exec'",
     "\"exec\"",
-    "--allowedTools",
+    "--allowedtools",
     "--permission-mode",
 ];
 
-/// Whether a line of a script starts a real agent.
+/// Whether a line of a script starts a real agent, or gives the runner the owner's consent.
 fn starts_an_agent(line: &str) -> bool {
-    let folded = line.to_lowercase();
-    asks("PowerShell", line)
-        || ((folded.contains("claude") || folded.contains("codex"))
-            && WORDS_OF_A_START.iter().any(|word| line.contains(word)))
+    let folded = format!("{} ", line.to_lowercase());
+    let named = folded.contains("claude") || folded.contains("codex");
+    folded.contains("owneragreed")
+        || named && WORDS_OF_A_START.iter().any(|word| folded.contains(word))
+        || ["claude", "codex"]
+            .iter()
+            .any(|agent| line.split(agent).skip(1).any(starts_with_a_prompt))
 }
 
-/// A rule sees the command, not what a script does, so a script that starts an agent past the
-/// runner would cost money without a word.
+/// Whether the words after an agent's name are a quoted prompt, with or without flags before it.
+fn starts_with_a_prompt(after: &str) -> bool {
+    let words = after.split(['|', ';', '&']).next().unwrap_or_default();
+    let quoted = |text: &str| text.starts_with(" '") || text.starts_with(" \"");
+    quoted(words) || words.starts_with(" -") && (words.contains(" '") || words.contains(" \""))
+}
+
+/// A script that starts an agent past the runner would cost money without a word.
 #[test]
 fn no_other_script_starts_a_real_agent() {
     let mut found = Vec::new();
@@ -161,6 +81,33 @@ fn no_other_script_starts_a_real_agent() {
         "Start-Process conhost -ArgumentList \"`\"$claude`\" --permission-mode default hi\""
     ));
     assert!(starts_an_agent("subprocess.run(['codex', 'exec', prompt])"));
+    for line in [
+        "powershell -File paid/paid-check.ps1 -Scenario question -OwnerAgreedToPrompts 1",
+        "& './paid/paid-check.ps1' -OwnerAgreed 1 -Scenario question",
+        "claude -p 'say hi'",
+        "claude --model haiku -p hi",
+        "& 'C:/Programs/claude.exe' -p hi",
+        "CLAUDE.EXE -P hi",
+        "& $claude --print hi",
+        "claude --bg 'say hi'",
+        "claude \"say hi\"",
+        "claude --model haiku 'say hi'",
+        "codex -m gpt-5 \"say hi\"",
+        "cat prompt | claude -p",
+        "codex review --base main",
+        "& $codex exec --json hi",
+    ] {
+        assert!(starts_an_agent(line), "passes unseen: {line}");
+    }
+    for line in [
+        "powershell -File paid/paid-check.ps1 -Scenario question",
+        "claude --version",
+        "claude agents --json --all",
+        "codex app-server",
+        "claude --version | grep '2.1'",
+    ] {
+        assert!(!starts_an_agent(line), "is free: {line}");
+    }
     for path in found {
         let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
         for line in text

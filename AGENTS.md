@@ -87,10 +87,10 @@ or a message in one. `docs/paid-checks.md` says which checks are paid and which 
   only through the `readme-media` skill. Both start nothing until the command names the agreed
   number of prompts. Never fill that number in without the yes. The one paid step outside them is
   the first step of the `context-icon` skill.
-- `.claude/settings.json` makes Claude Code ask by itself about `paid-check.ps1` and about a direct
-  `claude -p` or `codex exec`, not about recording a clip. It sees the text of a command, not what a
-  script does: do not put a paid start into another script. `native/windows-app/tests/paid_checks.rs`
-  fails on one in a `.ps1`, `.sh` or `.py` file or a Git hook, and reads no other files.
+- Nothing stops a direct `claude -p` or `codex exec`, so ask in the chat first. There is no
+  `ask` rule or hook for it on purpose (ADR-0076). Do not put a paid start into another script:
+  `native/windows-app/tests/paid_checks.rs` fails on one in a `.ps1`, `.sh` or `.py` file or a Git
+  hook, and reads no other files.
 - Prefer a free check. Opening an existing chat, pressing a widget's row, listing hooks and asking for
   the plan's limits send no prompt.
 
