@@ -1,9 +1,9 @@
 name: verify
 
-# The full gate runs on a Mac once a change is merged, and again before a release (release.yml). A
-# pull request does not wait for it: a push from a Mac has already passed `task verify` there, and
-# what that Mac cannot show, whether the runner's older Swift compiles the code, is in swift.yml.
-# A push from Windows has passed nothing of the Mac's: AGENTS.md says when to start this by hand.
+# In CI the full gate runs on a Mac at a release (release.yml), not after a merge: a push from a Mac
+# has already passed the gate there, and what that Mac cannot show, whether the runner's older Swift
+# compiles a pull request, is in swift.yml. A push from Windows has passed nothing of the Mac's:
+# AGENTS.md says when to start the job below by hand.
 on:
   push:
     branches: ["main", "claude/rust-rows-and-transcripts"]
@@ -12,12 +12,12 @@ on:
 
 concurrency:
   group: verify-${{ github.ref }}
-  # After a merge nothing else runs the full gate, so the next merge waits for it to end.
+  # A run started by hand or after a merge is not cut off by the next one.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5

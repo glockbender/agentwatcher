@@ -37,8 +37,8 @@ jobs:
       - name: Install Task
         run: brew install go-task
 
-      # The same gate as after every merge, run again here: a tag can point at any commit, including
-      # one that never went through a pull request.
+      # The only full run on a Mac in CI: nothing else there starts it by itself, and a tag can
+      # point at any commit, including one that never went through a pull request.
       - name: Verify
         run: task verify
 

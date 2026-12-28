@@ -3,6 +3,7 @@ name: swift
 # Compiles the app, its tests and the widget with the runner's Swift, which is older than ours and
 # refuses what ours takes. It runs only for a change to what that compiler reads: GitHub often has
 # no free Mac and cancels the job after 15 minutes, and no other change should wait for one.
+# A release starts it by hand on `main` before the tag.
 on:
   pull_request:
     paths:
@@ -12,6 +13,7 @@ on:
       - "Sources/**"
       - "native/core-ffi/**"
       - ".github/workflows/swift.yml"
+  workflow_dispatch:
 
 concurrency:
   group: swift-${{ github.ref }}
