@@ -39,8 +39,11 @@ func walk(_ element: AXUIElement, depth: Int = 0, _ visit: (AXUIElement) -> Bool
     return false
 }
 
+/// An app answers a press only once it has done what the press asks. On a busy Mac the switch of
+/// starting at login, which asks macOS, gave no answer in the time Accessibility waits by itself.
 func press(_ element: AXUIElement) {
     let enabled = (attribute(element, kAXEnabledAttribute) as? Bool) ?? true
+    AXUIElementSetMessagingTimeout(element, 60)
     let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
     guard result == .success else { fail("press failed: AXError \(result.rawValue), enabled=\(enabled)") }
 }
