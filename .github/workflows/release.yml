@@ -32,6 +32,12 @@ jobs:
         if: github.ref_type == 'tag'
         run: scripts/devtool ci app-version "$GITHUB_REF_NAME"
 
+      # Apart, so that no build script of a dependency runs beside the keys.
+      - name: Build the release tool
+        env:
+          CARGO_TARGET_DIR: .build/devtool
+        run: rustup run 1.98.1 cargo build --locked --manifest-path native/devtool/Cargo.toml
+
       # The certificate signs a small program here: a release without it would lose the macOS
       # permissions of every installed copy (ADR-0078).
       - name: Check that the signing keys are set up
