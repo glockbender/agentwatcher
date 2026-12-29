@@ -32,7 +32,7 @@ description: Use when releasing the Agent Watch app — «выпусти рел�
 - `gh secret list --repo glockbender/agentwatcher` содержит `SPARKLE_PRIVATE_KEY`, а
   `Resources/Info.plist` — `SUPublicEDKey`. Нет — `docs/distribution.md`, «Ключ подписи
   обновлений»: это делает владелец. Там же — `RELEASE_CERTIFICATE` и `RELEASE_CERTIFICATE_PASSWORD`,
-  а в репозитории — `native/devtool/release-certificate.sha1` (`docs/distribution.md`, «Сертификат
+  а в репозитории — `native/devtool/src/packaging/release-certificate.sha1` (`docs/distribution.md`, «Сертификат
   релизов»).
 - `tart list` содержит `aw-golden` (`.claude/skills/readme-media/vm.md`).
 - `native/windows-shell/feed-key.pub` не пуст: с 0.8.0 проверка черновика сверяет по нему подпись

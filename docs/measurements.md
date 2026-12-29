@@ -560,6 +560,7 @@
 | --- | --- | --- |
 | 27.3.1 | Кто сделал приложение, сертификат не говорит, и Gatekeeper отвергает бандл с ним так же, как ad-hoc. | [distribution.md, «Подпись: где мы сейчас»](distribution.md#подпись-где-мы-сейчас) |
 | 27.3.1 | Истёкшим сертификатом `codesign` подписать не может — отвечает `no identity found`, — отсюда и 20 лет. | [distribution.md, «Сертификат релизов»](distribution.md#сертификат-релизов) |
+| 27.3.1 | Measured on macOS 27.3.1: signed without it. | `native/devtool/src/packaging/signing.rs` |
 | 27.3.1 | Measured on macOS 27.3.1: by itself Accessibility waits 1.5 seconds for an answer. | `scripts/update-test/ax.swift` |
 | 27.2 | Файл весит 0,6 МБ против 2,7 МБ у отправителя Swift, а динамическая библиотека добавила бы каждому хуку загрузку ещё одного подписанного файла. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Когда пересмотреть»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#когда-пересмотреть) |
 | 27.2 | Без этого паника, вышедшая из функции `extern "C"`, завершает весь процесс вместе с приложением, а мониторинг обязан пропускать агента дальше при сбое. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Решение»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#решение) |
@@ -761,6 +762,7 @@
 | 26.6.2 | macOS 26 draws colour wells and pop-up buttons wider, measured on macOS 26.6.2: there the editor asks for 592, and the window opens at 790 instead of 760. | `Tests/AgentWatchAppTests/ThemeEditingTests.swift` |
 | 26.6.2 | With no program in front there is no menu bar either (measured on macOS 26.6.2). | `native/devtool/src/media/vm.rs` |
 | 26.6.2 | macOS 26 asks it at the first recording and again after a month (measured on macOS 26.6.2). | `native/devtool/src/media/vm/stand.rs` |
+| 26.6.2 | Measured on macOS 26.6.2: `no identity found`, and signed once it was on the list. | `native/devtool/src/packaging/signing.rs` |
 | 26.5 | Whether one application's windows, taken together, cover the screen edge to edge and top to bottom — below the notch where the screen has one: measured on macOS 26.5, a full-screen window there starts under the 33-point band. | `Sources/AgentWatchApp/FullScreenDot.swift` |
 | 26.5 | The chosen colour goes into the glass as a layer of its own rather than as the glass's `tintColor`: measured on macOS 26.5, a tint left Midnight and Graphite the same grey. | `Sources/AgentWatchApp/WidgetBackdrop.swift` |
 | 26.5 | Measured on macOS 26.5: under a notch a full-screen window starts below the 33-point band. | `Tests/AgentWatchAppTests/FullScreenDotTests.swift` |

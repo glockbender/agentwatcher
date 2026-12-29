@@ -217,7 +217,7 @@ usable signature`), но открыть это не мешает: тот же о
 
 Сертификат с ключом лежит в секретах CI `RELEASE_CERTIFICATE` (файл PKCS #12 в Base64) и
 `RELEASE_CERTIFICATE_PASSWORD` и в связке ключей владельца. Его хеш записан в
-`native/devtool/release-certificate.sha1`; он не секрет, его показывает `codesign -d -r-` у любой копии.
+`native/devtool/src/packaging/release-certificate.sha1`; он не секрет, его показывает `codesign -d -r-` у любой копии.
 
 - **CI** берёт сертификат из секретов, кладёт в отдельную связку ключей на время сборки и подписывает
   именно тем, чей хеш записан. Нет секрета или сертификат другой — `release.yml` останавливается в начале,
