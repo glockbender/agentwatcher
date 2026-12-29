@@ -127,8 +127,7 @@ fn trial(identity: &Identity) -> Result {
     signed
 }
 
-/// A keychain with one certificate, apart from the person's own ones, and gone when dropped. It is
-/// not put on the list of keychains: `codesign` is told its path.
+/// A keychain with one certificate, apart from the person's own ones, and gone when dropped.
 pub(crate) struct Keychain {
     folder: PathBuf,
 }
@@ -159,6 +158,17 @@ impl Keychain {
                 .args(["-s", "-k", &own])
                 .arg(&path),
         )?;
+        if !told_by_path()? {
+            let listed = output(cmd("security").args(["list-keychains", "-d", "user"]))?;
+            let listed = listed.lines().map(|line| line.trim().trim_matches('"'));
+            // Deleting the keychain takes it off the list again.
+            quiet(
+                cmd("security")
+                    .args(["list-keychains", "-d", "user", "-s"])
+                    .args(listed)
+                    .arg(&path),
+            )?;
+        }
         Ok(made)
     }
 
@@ -179,6 +189,18 @@ impl Drop for Keychain {
         let _ = quiet(cmd("security").arg("delete-keychain").arg(self.path()));
         let _ = fs::remove_dir_all(&self.folder);
     }
+}
+
+/// Whether `codesign` finds a certificate in a keychain it is told the path of. Before macOS 27 the
+/// keychain has to be on the person's list too. Measured on macOS 26.6.2: `no identity found`, and
+/// signed once it was on the list. Measured on macOS 27.3.1: signed without it.
+fn told_by_path() -> Result<bool> {
+    let version = output(cmd("sw_vers").arg("-productVersion"))?;
+    let major = version
+        .split('.')
+        .next()
+        .and_then(|n| n.parse::<u32>().ok());
+    Ok(major.is_some_and(|major| major >= 27))
 }
 
 /// Runs a step whose arguments hold a password: a failure names the step alone.
@@ -355,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn a_certificate_from_the_secrets_signs_without_touching_the_persons_keychains() {
+    fn a_certificate_from_the_secrets_signs_and_leaves_the_persons_keychains_as_they_were() {
         let keychains = || output(cmd("security").arg("list-keychains")).unwrap();
         let before = keychains();
         let made = Certificate::new("Agent Watch Test", 2).unwrap();
@@ -363,7 +385,7 @@ mod tests {
         let archive = decoded(std::str::from_utf8(&text).unwrap()).unwrap();
         assert_eq!(archive, made.archive);
         let keychain = Keychain::holding(&archive, &made.password).unwrap();
-        assert_eq!(keychains(), before);
+        assert_eq!(keychains() == before, told_by_path().unwrap());
 
         let folder = scratch(&std::env::temp_dir()).unwrap();
         let mut seen = Vec::new();
@@ -389,6 +411,7 @@ mod tests {
             seen[0]
         );
         assert!(!path.exists());
+        assert_eq!(keychains(), before);
     }
 
     #[test]
