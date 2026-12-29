@@ -3,6 +3,27 @@
 What changed in each release of Agent Watch, for the person updating it. An installed copy shows
 the versions newer than itself in its update window.
 
+## [0.10.0] - 2026-12-29
+
+### Added
+
+- **Start at Login** on a Mac opens Agent Watch by itself after you log in. Turn it on in the menu bar icon's menu or in **Settings → General**.
+- On Windows, **Start at Login** is also at the top of **Settings → General**, not only in the icon's menu.
+- **Program to start** in **Settings → Tooling** lets you choose which copy of Claude Code or Codex Agent Watch starts when it finds several.
+  ([More than one copy of an agent](https://github.com/glockbender/agentwatcher/blob/v0.10.0/docs/guide/connecting.md#more-than-one-copy-of-an-agent))
+
+### Changed
+
+- **Projects & Recent** and **Settings** are now one window. The clock and the gear at its top switch between them.
+- On a Mac, **Quit** in the Dock icon's menu closes the window and leaves Agent Watch running. To end the app, choose **Quit Agent Watch Completely** in the menu bar icon's menu.
+- To ask for your plan's limits or for trust in Codex, Agent Watch starts the desktop app's copy of the agent first. Your own sessions are not affected.
+
+### Fixed
+
+- On a Mac, **Trust in Codex…** is offered also when your only Codex is the one inside the ChatGPT app.
+- Installing Agent Watch's Codex hooks again keeps their place, so Codex no longer skips them until you trust them again.
+- **Trust in Codex…** waits up to a minute for Codex to answer, because its first start after an update can be slow.
+
 ## [0.9.0] - 2026-12-26
 
 ### Changed
