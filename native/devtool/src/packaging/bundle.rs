@@ -1,9 +1,10 @@
+use super::signing::Identity;
 use super::*;
 
 pub(super) struct Settings {
     pub(super) dev: bool,
     pub(super) git: bool,
-    pub(super) identity: Option<String>,
+    pub(super) identity: Option<Identity>,
 }
 
 impl Settings {
@@ -28,9 +29,7 @@ impl Settings {
         Ok(Self {
             dev,
             git,
-            identity: std::env::var("AGENT_WATCH_SIGNING_IDENTITY")
-                .ok()
-                .filter(|s| !s.is_empty()),
+            identity: named_identity(),
         })
     }
 
@@ -232,19 +231,11 @@ impl Settings {
                 &hooks.join("git-guard.sh"),
             )?;
         }
-        let identity = self.identity.clone().unwrap_or_else(|| {
-            let local = "Agent Watch Developer";
-            let identities = output(cmd("security").args(["find-identity", "-p", "codesigning"])).unwrap_or_default();
-            if identities.contains(&format!("\"{local}\"")) { local.into() } else {
-                eprintln!("warning: using ad-hoc signing. macOS permissions will be lost on rebuild. See AGENTS.md.");
-                "-".into()
-            }
-        });
-        let sign = || {
-            let mut c = cmd("codesign");
-            c.args(["--force", "--sign", &identity]);
-            c
-        };
+        let identity = self
+            .identity
+            .clone()
+            .unwrap_or_else(|| signing::local(root));
+        let sign = || identity.sign();
         run_cmd(sign().arg(executables.join("AgentWatchSend")))?;
         if self.git {
             run_cmd(sign().arg(executables.join("AgentWatchGit")))?;
@@ -257,6 +248,11 @@ impl Settings {
         )?;
         run_cmd(sign().arg(app))
     }
+}
+
+fn named_identity() -> Option<Identity> {
+    let name = std::env::var("AGENT_WATCH_SIGNING_IDENTITY").ok()?;
+    (!name.is_empty()).then(|| Identity::named(&name))
 }
 
 fn replace_string(path: &Path, key: &str, value: &str) -> Result {
@@ -289,9 +285,7 @@ while (Number(running().count) > 0) {
     let settings = Settings {
         dev: true,
         git,
-        identity: std::env::var("AGENT_WATCH_SIGNING_IDENTITY")
-            .ok()
-            .filter(|s| !s.is_empty()),
+        identity: named_identity(),
     };
     settings.build(root, "debug", Some(&bundle))?;
     if plist(&bundle.join("Contents/Info.plist"), "CFBundleIdentifier")?

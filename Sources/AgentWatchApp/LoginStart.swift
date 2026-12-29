@@ -7,8 +7,8 @@ import ServiceManagement
 ///
 /// macOS keeps the answer, and System Settings can change it behind the app's back, so there is no
 /// copy of it in the settings file: it is asked again whenever somebody is about to look at it.
-/// It holds across an update, although a published build carries no certificate and its signature
-/// differs each time. Measured on macOS 26.6.2: a build signed ad hoc and then replaced by another
+/// It holds across an update, even between builds whose signatures have nothing in common.
+/// Measured on macOS 26.6.2: a build signed ad hoc and then replaced by another
 /// one was started at the next login.
 ///
 /// macOS is never asked on the main thread: on a busy Mac it answers late, and the app would stand

@@ -32,13 +32,15 @@ fn reply(mut stream: TcpStream, root: &Path, archive: &Path) -> R {
         }
         [
             "feed",
-            name @ ("good.xml" | "drop.xml" | "stall.xml" | "error.xml" | "badsig.xml"),
+            name @ ("good.xml" | "drop.xml" | "stall.xml" | "error.xml" | "badsig.xml"
+            | "other-key.xml"),
         ] => ("ok", root.join("feeds").join(name), "application/xml"),
         [
             "zip",
             mode @ ("ok" | "drop" | "stall"),
             "AgentWatch-0.9.2.zip",
         ] => (*mode, archive.to_owned(), "application/octet-stream"),
+        ["zip", "other-key", _] => ("ok", root.join("other-key.zip"), "application/octet-stream"),
         _ => {
             io(stream.write_all(
                 b"HTTP/1.1 404 Missing\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",

@@ -101,6 +101,8 @@ fn up(scene: &mut Scene) -> Result {
         let log = fs::File::create(&path).map_err(|e| e.to_string())?;
         let status = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
             .env("AGENT_WATCH_FLAVOR", "production")
+            // The machine lets a copy with this certificate control Ghostty.
+            .env("AGENT_WATCH_SIGNING_IDENTITY", "Agent Watch Developer")
             .arg("build-app")
             .arg("debug")
             .arg(&scene.app)

@@ -2,7 +2,7 @@ use super::*;
 use serde_json::Value;
 use std::io::Write;
 
-const REPO: &str = "glockbender/agentwatcher";
+pub(super) const REPO: &str = "glockbender/agentwatcher";
 const SPARKLE_VERSION: &str = "2.10.0";
 const SPARKLE_SHA256: &str = "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c";
 
@@ -170,21 +170,15 @@ pub(super) fn release(root: &Path) -> Result {
         "CFBundleShortVersionString",
     )?;
     release_version(&version)?;
-    let identity = std::env::var("AGENT_WATCH_RELEASE_IDENTITY")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "-".into());
-    if identity == "-" {
-        eprintln!(
-            "warning: building an ad-hoc signed release. See docs/distribution.md for quarantine handling. Set AGENT_WATCH_RELEASE_IDENTITY for a Developer ID signature."
-        );
-    }
+    // Held to the end of the build: with it goes the key.
+    let (identity, _keychain) = signing::of_release(root)?;
     let app = bundle::Settings {
         dev: false,
         git: true,
-        identity: Some(identity),
+        identity: Some(identity.clone()),
     }
     .build(root, "release", None)?;
+    signing::verify(root, &identity, &app)?;
     let staging = scratch(&dist)?;
     let zip = format!("AgentWatch-{version}.zip");
     let archive = staging.join(&zip);

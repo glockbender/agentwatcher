@@ -287,6 +287,8 @@ impl Machine {
         check(
             Command::new(io(env::current_exe())?)
                 .env("AGENT_WATCH_FLAVOR", "production")
+                // The machine lets a copy with this certificate control Ghostty.
+                .env("AGENT_WATCH_SIGNING_IDENTITY", "Agent Watch Developer")
                 .args(["build-app", "debug"])
                 .arg(&bundle)
                 .stdout(io(log.try_clone())?)

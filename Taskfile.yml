@@ -145,9 +145,8 @@ tasks:
   release:
     desc: Package the release zip and disk image with their checksums, and the update feed when SPARKLE_PRIVATE_KEY is set
     cmds:
-      # Signs with AGENT_WATCH_RELEASE_IDENTITY when it names a Developer ID certificate and
-      # ad-hoc when it does not — never with the local development certificate, which means
-      # nothing to anybody who downloads the result.
+      # Signs with the certificate of the releases, from the secrets in CI and from the keychain on
+      # the owner's Mac. CI refuses to build without it; another Mac signs as `build-app` does.
       - ./scripts/devtool release
 
   verify-all:

@@ -3,6 +3,12 @@
 What changed in each release of Agent Watch, for the person updating it. An installed copy shows
 the versions newer than itself in its update window.
 
+## [Unreleased]
+
+### Changed
+
+- After updating on a Mac, macOS may ask once more whether Agent Watch may control Ghostty. Allow it: releases are now signed with one certificate, so later updates should keep the answer.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added

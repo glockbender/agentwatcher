@@ -108,8 +108,7 @@ Trash.
 ### On a Mac
 
 > [!NOTE]
-> Alpha builds are signed ad hoc, not with an Apple Developer ID, so macOS blocks them until
-> step 2 below.
+> Alpha builds are not signed with an Apple Developer ID, so macOS blocks them until step 2 below.
 
 1. Download `AgentWatch-<version>.dmg` from [Releases](https://github.com/glockbender/agentwatcher/releases),
    open it and drag Agent Watch to Applications.

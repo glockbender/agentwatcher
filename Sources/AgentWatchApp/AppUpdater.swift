@@ -19,8 +19,8 @@ import Sparkle
 ///   running and the one offered.
 ///
 /// An update is accepted when its EdDSA signature matches the key in `Info.plist`
-/// (`SUPublicEDKey`): the build is signed ad-hoc, so its Apple signature changes with every
-/// build and cannot be what proves the update came from here.
+/// (`SUPublicEDKey`). The certificate the bundle is signed with is our own and nobody vouches for
+/// it: macOS keeps the app's permissions by it, and it proves nothing about an update (ADR-0078).
 @MainActor
 final class AppUpdater: NSObject, PreferenceDefaults {
     private let reading: SettingsReading
