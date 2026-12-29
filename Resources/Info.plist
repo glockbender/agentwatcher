@@ -49,5 +49,7 @@
     <string>https://github.com/glockbender/agentwatcher/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key>
     <string>HqLleP2TkUNAzKZ55Uen7+N6UkahbGFyJyDUPRDYbFs=</string>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
 </dict>
 </plist>

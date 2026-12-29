@@ -110,8 +110,8 @@ route as paid. See [paid checks](docs/paid-checks.md).
 ## Local development
 
 - **A local bundle loses macOS permissions on every rebuild unless it is signed with a
-  certificate.** `task build-app` uses one called `Agent Watch Developer` when the keychain
-  holds it. To create it: Keychain Access → Certificate Assistant → Create a Certificate…, Self
+  certificate.** `task build-app` uses the certificate of the releases when the keychain holds it
+  (`docs/distribution.md`), and else one called `Agent Watch Developer`. To create that one: Keychain Access → Certificate Assistant → Create a Certificate…, Self
   Signed Root, Code Signing. It need not be trusted, so `security find-identity -v` will not list
   it.
 - **`task verify` replaces `dist/AgentWatch.app`.** Install hooks from a copy in

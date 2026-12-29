@@ -38,7 +38,7 @@ CI checks            ci app-version TAG, ci app-signing, ci draft TAG";
 /// on Unix alone, so that the rest — the document checks and the sentence counter — builds
 /// wherever the repository is edited.
 #[cfg(not(unix))]
-const UNIX_ONLY: [&str; 14] = [
+const UNIX_ONLY: [&str; 15] = [
     "update-guest",
     "desktop-guest",
     "e2e-desktop",
@@ -47,6 +47,7 @@ const UNIX_ONLY: [&str; 14] = [
     "build-app",
     "dev",
     "release",
+    "release-certificate",
     "probe-release",
     "sparkle-tools",
     "git-e2e",
@@ -107,9 +108,13 @@ fn run() -> Result<(), String> {
         "ci" => ci::run(rest),
         "changelog" | "appcast" | "release-notes" => notes::run(command, rest),
         #[cfg(unix)]
-        "core-ffi" | "build-app" | "dev" | "release" | "probe-release" | "sparkle-tools" => {
-            packaging::run(command, rest)
-        }
+        "core-ffi"
+        | "build-app"
+        | "dev"
+        | "release"
+        | "release-certificate"
+        | "probe-release"
+        | "sparkle-tools" => packaging::run(command, rest),
         #[cfg(unix)]
         "git-e2e" | "test-cli-close" | "test-git-upgrade" => git_tests::run(command, rest),
         "check-docs" | "check-troubleshooting" | "measurements" => documents::run(command, rest),

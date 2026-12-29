@@ -80,7 +80,13 @@ pub(super) fn run(args: &[String]) -> R {
         }
         ["app-signing"] => {
             check_env(&["SPARKLE_PRIVATE_KEY"])?;
-            bundle_value("SUPublicEDKey").map(|_| ())
+            bundle_value("SUPublicEDKey")?;
+            if bundle_value("SUVerifyUpdateBeforeExtraction")? != "true" {
+                return Err("The certificate alone would prove an update (ADR-0078)".into());
+            }
+            #[cfg(unix)]
+            super::packaging::signing::check_secrets(std::path::Path::new("."))?;
+            Ok(())
         }
         ["draft", tag] => draft(tag),
         _ => Err("ci app-version TAG | app-signing | draft TAG".into()),

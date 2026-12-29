@@ -2,6 +2,7 @@
 mod guest;
 mod server;
 use crate::machine::*;
+use crate::packaging::signing::{Certificate, Identity, Keychain};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -13,8 +14,8 @@ use std::{
 fn replace_plist(plist: &Path, key: &str, value: &str) -> R {
     checked(cmd("plutil", &["-replace", key, "-string", value]).arg(plist))
 }
-fn sign(app: &Path) -> R {
-    checked(cmd("codesign", &["--force", "--sign", "-"]).arg(app))?;
+fn sign(app: &Path, identity: &Identity) -> R {
+    checked(identity.sign().arg(app))?;
     checked(cmd("codesign", &["--verify", "--strict"]).arg(app))
 }
 fn feed(name: &str, mode: &str, signature: &str, share: &Path, changelog: &Path) -> R {
@@ -35,41 +36,59 @@ fn local_build(run: &Run) -> R {
     let Run { work, share, .. } = run;
     let exe = io(env::current_exe())?;
     let build = run.bundle("AGENT_WATCH_TEST_UPDATE_BUNDLE")?;
-    let public = output(
-        Command::new("swift")
-            .arg("scripts/update-test/testkey.swift")
-            .arg(work),
-    )?;
-    for (kind, version) in [("old", "0.9.0"), ("new", "0.9.2")] {
+    let update_key = |folder: &Path| -> R<String> {
+        mkdir(folder)?;
+        output(
+            Command::new("swift")
+                .arg("scripts/update-test/testkey.swift")
+                .arg(folder),
+        )
+    };
+    let other_key = work.join("other-key");
+    let (public, other_public) = (update_key(work)?, update_key(&other_key)?);
+    // As the releases are signed, with a certificate of this run alone.
+    let certificate = Certificate::new("Agent Watch Test", 2)?;
+    let keychain = Keychain::holding(&certificate.archive, &certificate.password)?;
+    let own = keychain.identity(&certificate.hash);
+    for (kind, version, identity, public) in [
+        ("old", "0.9.0", &own, &public),
+        // 0.10.0 and everything before it.
+        ("old-ad-hoc", "0.9.0", &Identity::ad_hoc(), &public),
+        ("new", "0.9.2", &own, &public),
+        // From somebody who has the certificate alone, not the key the updates are signed with.
+        ("other-key", "0.9.2", &own, &other_public),
+    ] {
         let app = share.join(kind).join("AgentWatch.app");
         checked(Command::new("ditto").arg(&build).arg(&app))?;
         let plist = app.join("Contents/Info.plist");
         for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
             replace_plist(&plist, key, version)?;
         }
-        replace_plist(&plist, "SUPublicEDKey", &public)?;
-        sign(&app)?;
+        replace_plist(&plist, "SUPublicEDKey", public)?;
+        sign(&app, identity)?;
     }
     let zip = share.join("serve/AgentWatch-0.9.2.zip");
-    checked(
-        cmd("ditto", &["-c", "-k", "--keepParent"])
-            .arg(share.join("new/AgentWatch.app"))
-            .arg(&zip),
-    )?;
+    let other_zip = share.join("serve/other-key.zip");
+    for (kind, zip) in [("new", &zip), ("other-key", &other_zip)] {
+        checked(
+            cmd("ditto", &["-c", "-k", "--keepParent"])
+                .arg(share.join(kind).join("AgentWatch.app"))
+                .arg(zip),
+        )?;
+    }
     let signer = PathBuf::from(output(&mut cmd(&exe, &["sparkle-tools"]))?).join("sign_update");
     let key = work.join("private.key");
-    let signature = output(
-        Command::new(&signer)
-            .arg("--ed-key-file")
-            .arg(&key)
-            .arg(&zip),
-    )?;
+    let signed = |key: &Path, zip: &Path| {
+        output(Command::new(&signer).arg("--ed-key-file").arg(key).arg(zip))
+    };
+    let signature = signed(&key, &zip)?;
+    let other_signature = signed(&other_key.join("private.key"), &other_zip)?;
     let other = work.join("other");
     io(fs::write(&other, b"not the archive"))?;
     let wrong = output(
-        Command::new(signer)
+        Command::new(&signer)
             .arg("--ed-key-file")
-            .arg(key)
+            .arg(&key)
             .arg("-p")
             .arg(other),
     )?;
@@ -83,6 +102,7 @@ fn local_build(run: &Run) -> R {
         ("stall", "stall", &signature),
         ("error", "error", &signature),
         ("badsig", "ok", &wrong),
+        ("other-key", "other-key", &other_signature),
     ] {
         feed(name, mode, sig, share, &changelog)?;
     }
@@ -149,17 +169,22 @@ pub(super) fn host(args: &[String]) -> R {
             for key in ["CFBundleVersion", "CFBundleShortVersionString"] {
                 replace_plist(&app.join("Contents/Info.plist"), key, version)?;
             }
-            sign(&app)?;
+            sign(&app, &Identity::ad_hoc())?;
         }
         published = Some(release.trim_start_matches('v').to_owned());
     } else {
         local_build(&run)?;
     }
-    checked(
-        cmd("ditto", &["-c", "-k", "--keepParent"])
-            .arg(share.join("old/AgentWatch.app"))
-            .arg(share.join("old.zip")),
-    )?;
+    for kind in ["old", "old-ad-hoc"] {
+        let app = share.join(kind).join("AgentWatch.app");
+        if app.exists() {
+            checked(
+                cmd("ditto", &["-c", "-k", "--keepParent"])
+                    .arg(app)
+                    .arg(share.join(format!("{kind}.zip"))),
+            )?;
+        }
+    }
     let mut args = vec!["update-guest"];
     if let Some(version) = &published {
         args.extend(["published", version]);

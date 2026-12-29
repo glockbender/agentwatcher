@@ -1,5 +1,6 @@
 mod bundle;
 mod distribution;
+pub(crate) mod signing;
 
 use std::ffi::OsStr;
 use std::fs;
@@ -10,7 +11,13 @@ type Result<T = ()> = std::result::Result<T, String>;
 
 fn cmd(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
-    command.env_remove("SPARKLE_PRIVATE_KEY");
+    for secret in [
+        "SPARKLE_PRIVATE_KEY",
+        "RELEASE_CERTIFICATE",
+        "RELEASE_CERTIFICATE_PASSWORD",
+    ] {
+        command.env_remove(secret);
+    }
     command
 }
 
@@ -128,6 +135,9 @@ pub fn run(command: &str, args: &[String]) -> Result {
         }
         "dev" if args.is_empty() || args == ["--git"] => bundle::dev(&root, !args.is_empty())?,
         "release" if args.is_empty() => distribution::release(&root)?,
+        "release-certificate" if args.is_empty() || args == ["--replace"] => {
+            signing::create(&root, !args.is_empty())?
+        }
         "sparkle-tools" if args.is_empty() => {
             println!("{}", distribution::sparkle_tools(&root)?.display())
         }

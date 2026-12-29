@@ -31,7 +31,9 @@ description: Use when releasing the Agent Watch app — «выпусти рел�
   может работать с git общего checkout, поэтому релиз идёт оттуда, где она есть.
 - `gh secret list --repo glockbender/agentwatcher` содержит `SPARKLE_PRIVATE_KEY`, а
   `Resources/Info.plist` — `SUPublicEDKey`. Нет — `docs/distribution.md`, «Ключ подписи
-  обновлений»: это делает владелец.
+  обновлений»: это делает владелец. Там же — `RELEASE_CERTIFICATE` и `RELEASE_CERTIFICATE_PASSWORD`,
+  а в репозитории — `native/devtool/release-certificate.sha1` (`docs/distribution.md`, «Сертификат
+  релизов»).
 - `tart list` содержит `aw-golden` (`.claude/skills/readme-media/vm.md`).
 - `native/windows-shell/feed-key.pub` не пуст: с 0.8.0 проверка черновика сверяет по нему подпись
   ленты Windows. Пуст — ключ ещё не создан; это делает владелец
@@ -83,8 +85,7 @@ description: Use when releasing the Agent Watch app — «выпусти рел�
    `task e2e-desktop` — окно, хуки обоих агентов и доверие Codex там же (`docs/window-check.md`).
 3. `task release` — zip и образ; zip распаковывается и проходит `codesign --verify --strict`,
    как его проверят установленные 0.3.0. Предупреждение о `SPARKLE_PRIVATE_KEY` здесь ожидаемо:
-   фид подписывает CI. В `dist/AgentWatch.app` после неё лежит сборка с подписью ad-hoc: копию для
-   своего Mac собирает `task build-app`. Затем `./scripts/devtool release-notes X.Y.Z` должен отработать без ошибки.
+   фид подписывает CI. Затем `./scripts/devtool release-notes X.Y.Z` должен отработать без ошибки.
 4. `git push origin HEAD:main` — одинаково с `main` и с ветки worktree. Если на
    эти файлы есть отметка о проверке (`AGENTS.md`), пуш добавит к ней только `task probe-update`; иначе
    повторит те проверки, на которые влияют изменения. `git-guard` спросит владельца.

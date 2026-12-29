@@ -7,6 +7,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # By hand on a branch: only whether the signing secrets work, in about a minute.
+  workflow_dispatch:
 
 # Enough to create the release, and measured: the repository's default token is read-only,
 # and this block still grants the write — the repository setting is the default, not a ceiling.
@@ -27,30 +29,41 @@ jobs:
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt
 
       - name: Check the bundle version and changelog against the tag
+        if: github.ref_type == 'tag'
         run: scripts/devtool ci app-version "$GITHUB_REF_NAME"
 
-      - name: Check that the update signing key is set up
+      # The certificate signs a small program here: a release without it would lose the macOS
+      # permissions of every installed copy (ADR-0078).
+      - name: Check that the signing keys are set up
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          RELEASE_CERTIFICATE: ${{ secrets.RELEASE_CERTIFICATE }}
+          RELEASE_CERTIFICATE_PASSWORD: ${{ secrets.RELEASE_CERTIFICATE_PASSWORD }}
         run: scripts/devtool ci app-signing
 
       - name: Install Task
+        if: github.ref_type == 'tag'
         run: brew install go-task
 
       # The only full run on a Mac in CI: nothing else there starts it by itself, and a tag can
       # point at any commit, including one that never went through a pull request.
       - name: Verify
+        if: github.ref_type == 'tag'
         run: task verify
 
       # Also signs the archive and writes appcast.xml, after checking the key against the bundle.
       - name: Package
+        if: github.ref_type == 'tag'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          RELEASE_CERTIFICATE: ${{ secrets.RELEASE_CERTIFICATE }}
+          RELEASE_CERTIFICATE_PASSWORD: ${{ secrets.RELEASE_CERTIFICATE_PASSWORD }}
         run: task release
 
       # A draft, not a published release. What is in the notes and whether the world sees it
       # are decisions for a person, and a draft is the only way this job can leave them one.
       - name: Draft the release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/devtool ci draft "$GITHUB_REF_NAME"

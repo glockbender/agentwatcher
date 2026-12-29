@@ -7,6 +7,8 @@ struct Suite {
     home: PathBuf,
     copy: PathBuf,
     ax: PathBuf,
+    /// The archive of the installed copy.
+    old: &'static str,
 }
 
 impl Suite {
@@ -31,7 +33,7 @@ impl Suite {
         mkdir(self.copy.parent().ok_or("Missing app directory")?)?;
         checked(
             cmd("ditto", &["-x", "-k"])
-                .arg(self.share.join("old.zip"))
+                .arg(self.share.join(self.old))
                 .arg(self.copy.parent().ok_or("Missing app directory")?),
         )?;
         let _ = cmd("defaults", &["delete", "com.glockbender.agentwatch"]).output();
@@ -74,6 +76,15 @@ impl Suite {
             )
             .arg(self.copy.join("Contents/Info.plist")),
         )
+    }
+    /// The words macOS knows the installed copy by, and keeps its permissions for.
+    fn known_by(&self) -> R<String> {
+        let shown = output(cmd("codesign", &["-d", "-r-"]).arg(&self.copy))?;
+        shown
+            .lines()
+            .find_map(|line| line.trim_start_matches("# ").strip_prefix("designated => "))
+            .map(str::to_owned)
+            .ok_or("codesign names no designated requirement".into())
     }
     fn evidence(&self, case: &str, pid: &str) {
         let _ = cmd("screencapture", &["-x"])
@@ -209,8 +220,31 @@ impl Suite {
         } else {
             Err("Update notes or controls differ from the expected offer".into())
         })?;
+        let known_by = self.known_by()?;
         self.press(&pid, "Install Update")?;
-        self.relaunch("retry-after-failure", &pid, "0.9.2")
+        self.relaunch("retry-after-failure", &pid, "0.9.2")?;
+        checked(
+            cmd("codesign", &["--verify", "--strict", "-R"])
+                .arg(format!("={known_by}"))
+                .arg(&self.copy),
+        )
+        .map_err(|e| format!("macOS would not know the updated copy again: {e}"))
+    }
+    /// A copy without a certificate takes the first release that has one.
+    fn first_certificate(&self, url: &str) -> R {
+        let case = "first-certificate";
+        self.fresh()?;
+        let before = self.known_by()?;
+        let pid = self.launch(case, Some(url))?;
+        self.offer(&pid)?;
+        self.press(&pid, "Install Update")?;
+        self.relaunch(case, &pid, "0.9.2")?;
+        let after = self.known_by()?;
+        if before.contains("cdhash") && after.contains("certificate leaf") {
+            Ok(())
+        } else {
+            Err(format!("Signed as {before}, then as {after}"))
+        }
     }
     // The person turns the checks on in Settings: the offer found then waits behind a badge on the
     // Dock icon, and shows itself when the window closes and takes the icon with it.
@@ -332,6 +366,7 @@ pub(super) fn run(args: &[String]) -> R {
         home,
         copy: PathBuf::from("/Applications/AgentWatch.app"),
         ax,
+        old: "old.zip",
     };
     let mut report = Report::new(&out)?;
     let url = |name: &str| format!("http://127.0.0.1:8123/feed/{name}.xml");
@@ -356,6 +391,7 @@ pub(super) fn run(args: &[String]) -> R {
                 ("download-dropped", "drop", 30),
                 ("download-stalled", "stall", 120),
                 ("bad-signature", "badsig", 30),
+                ("certificate-without-key", "other-key", 30),
             ] {
                 report.record(name, suite.failed_download(name, &url(feed), timeout))?;
             }
@@ -363,6 +399,8 @@ pub(super) fn run(args: &[String]) -> R {
                 suite.retry(&url("good"), |notes| report.record("changes-listed", notes));
             report.record("retry-after-failure", installation)?;
             report.record("no-write-access", suite.read_only(&url("good")))?;
+            suite.old = "old-ad-hoc.zip";
+            report.record("first-certificate", suite.first_certificate(&url("good")))?;
         }
         _ => return Err("Usage: update-guest [published VERSION]".into()),
     }

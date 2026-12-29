@@ -597,8 +597,8 @@ impl Suite {
         .map_err(|_| last.err().unwrap_or_default())
     }
 
-    /// The switch in the window, and the build replaced as an update replaces it: a published one
-    /// has no certificate, so its signature is another each time.
+    /// The switch in the window, and the build replaced as an update replaces it, by one signed
+    /// otherwise: so comes the first release with a certificate, and one with a new certificate.
     fn start_at_login(&self) -> R {
         self.open()?;
         wait(45, || self.pid().is_ok())?;
