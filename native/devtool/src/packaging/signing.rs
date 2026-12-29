@@ -6,7 +6,7 @@ use std::env::var;
 use std::io::Write;
 
 /// The SHA-1 of the certificate, in the form `codesign` takes and prints it.
-const PINNED: &str = "native/devtool/release-certificate.sha1";
+const PINNED: &str = "native/devtool/src/packaging/release-certificate.sha1";
 const NAME: &str = "Agent Watch Release";
 const BUNDLE: &str = "com.glockbender.agentwatch";
 /// The certificate with its key as a PKCS #12 file in Base64, and the password of that file.
